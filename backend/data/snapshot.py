@@ -19,14 +19,14 @@ def catalog():
         pk: {'title': title, 'classes_pk': []}
         for pk, title in Subject.objects.order_by('title').values_list('pk', 'title')
     }
-    for pk, group in Subject.classes_pk.through.objects.values_list('subject_id', 'class_id'):
+    for pk, group in Subject.classes_pk.through.objects.values_list('subject_id', 'class_id').iterator():
         subjects[pk]['classes_pk'].append(group)
     students = {
         pk: {'firstname': first, 'lastname': last, 'patronymic': middle, 'class_pk': group, 'subjects_pk': []}
         for pk, first, last, middle, group in Student.objects.order_by('lastname', 'firstname')
         .values_list('pk', 'firstname', 'lastname', 'patronymic', 'class_pk_id')
     }
-    for pk, subject in Student.subjects_pk.through.objects.values_list('student_id', 'subject_id'):
+    for pk, subject in Student.subjects_pk.through.objects.values_list('student_id', 'subject_id').iterator():
         students[pk]['subjects_pk'].append(subject)
     classes = {pk: {'title': title} for pk, title in Class.objects.order_by('title').values_list('pk', 'title')}
     return {
@@ -44,11 +44,13 @@ def lesson_records():
         fields['subject_pk'] = fields.pop('subject_pk_id')
         fields.update(graphs_pk=[], files_pk=[], penalties=[])
         lessons[pk] = fields
+    if not lessons:
+        return []
     for entry in LessonPenalty.objects.order_by('pk').values('lesson_id', 'pk', 'student_id', 'note', 'cancelled').iterator():
         lessons[entry.pop('lesson_id')]['penalties'].append(entry)
-    for pk, graph_pk in Lesson.graphs_pk.through.objects.order_by('pk').values_list('lesson_id', 'graph_id'):
+    for pk, graph_pk in Lesson.graphs_pk.through.objects.order_by('pk').values_list('lesson_id', 'graph_id').iterator():
         lessons[pk]['graphs_pk'].append(graph_pk)
-    for pk, file_pk in Lesson.files_pk.through.objects.values_list('lesson_id', 'file_id'):
+    for pk, file_pk in Lesson.files_pk.through.objects.values_list('lesson_id', 'file_id').iterator():
         lessons[pk]['files_pk'].append(file_pk)
     return records_by_id(lessons)
 
@@ -80,14 +82,15 @@ def final_grades(catalog_data, lessons, graphs):
         key = f'{year}:{group}:{subject}:{period}'
         for pk in fields['graphs_pk']:
             graph = graphs[pk]
+            weight = round(graph['weight'] * 10)
+            if weight <= 0:
+                continue
             for student, cell in graph['scores'].items():
                 score = cell['score'].strip()
                 if student not in roster or score not in {'1', '2', '3', '4', '5'}:
                     continue
-                weight = round(graph['weight'] * 10)
-                if weight > 0:
-                    points, total = totals.get((key, student), (0, 0))
-                    totals[key, student] = points + int(score) * weight, total + weight
+                points, total = totals.get((key, student), (0, 0))
+                totals[key, student] = points + int(score) * weight, total + weight
 
     grades = {}
     for (key, student), (points, total) in totals.items():
@@ -110,7 +113,9 @@ def graph_records():
         }
         for pk, label, note in Graph.objects.filter(pk__in=linked).values_list('pk', 'label', 'note')
     }
-    for pk, file_pk in Graph.files_pk.through.objects.values_list('graph_id', 'file_id'):
+    if not graphs:
+        return {}
+    for pk, file_pk in Graph.files_pk.through.objects.values_list('graph_id', 'file_id').iterator():
         if pk in graphs:
             graphs[pk]['files_pk'].append(file_pk)
     cells = Score.objects.filter(graph__in=linked).values_list(
@@ -125,7 +130,7 @@ def graph_records():
 def journal():
     data = catalog()
     lessons = lesson_records()
-    graphs = graph_records()
+    graphs = graph_records() if any(row['fields']['graphs_pk'] for row in lessons) else {}
     return {
         **data,
         'allLessons': lessons,

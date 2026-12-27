@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Count
 
 from .models import Graph, Lesson, Score, Student
-from .services import LESSON_MARKS, create_scores
+from .services import LESSON_MARKS, save_imported_scores
 from .snapshot import cell_fields
 
 
@@ -21,7 +21,7 @@ def valid_id(value):
 def apply_grades(params):
     check(isinstance(params, dict) and all(valid_id(params.get(k)) for k in
                                            ('lesson_pk', 'graph', 'group', 'subject')))
-    lesson = Lesson.objects.select_for_update().filter(
+    lesson = Lesson.objects.select_for_update().only('date').filter(
         pk=params['lesson_pk'], class_pk_id=params['group'], subject_pk_id=params['subject']
     ).first()
     check(lesson and lesson.date.isoformat() == params.get('date'))
@@ -35,7 +35,7 @@ def apply_grades(params):
     roster = set(Student.objects.filter(class_pk_id=params['group'], subjects_pk=params['subject'])
                  .values_list('pk', flat=True))
     cells = {}
-    for cell in Score.objects.select_for_update().filter(graph=graph):
+    for cell in Score.objects.select_for_update().defer('weight').filter(graph=graph):
         check(cell.student_pk_id not in cells)
         cells[cell.student_pk_id] = cell
     absent = set(Score.objects.filter(graph__in=lesson.graphs_pk.all(),
@@ -58,10 +58,5 @@ def apply_grades(params):
             updates.append(cell)
         else:
             inserts.append((graph, student, value))
-    if updates:
-        owners = Score.objects.filter(pk__in=[cell.pk for cell in updates]).annotate(total=Count('graph'))
-        check(not owners.exclude(total=1).exists())
-        Score.objects.bulk_update(updates, ['score'])
-    if inserts:
-        create_scores(inserts)
+    save_imported_scores(updates, inserts, check)
     return result
