@@ -27,7 +27,7 @@ $python = '.\backend\.venv\Scripts\python.exe'
 
 ## Остановка и смена пароля
 
-Сначала остановите туннель клавишами Ctrl+C в окне ngrok. Закрытие вкладки оставляет службы запущенными. После сохранения изменений остановите локальные службы командой `.\backend\.venv\Scripts\python.exe run.py stop`. Режим `run.py start` запускает их без открытия вкладки.
+Чтобы отключить только внешний доступ, нажмите Ctrl+C в окне ngrok или выполните `.\backend\.venv\Scripts\python.exe run.py stop-tunnel`. Закрытие вкладки оставляет службы запущенными. После сохранения изменений команда `.\backend\.venv\Scripts\python.exe run.py stop` остановит туннель и локальные службы. Режим `run.py start` запускает локальные службы без открытия вкладки.
 
 Для смены пароля выполните `.\backend\.venv\Scripts\python.exe backend/manage.py set_journal_password`. Введите пароль дважды. Хеш хранится в `backend/.journal-password`. Смена пароля завершает прежние сеансы.
 
@@ -58,6 +58,7 @@ npm.cmd --prefix frontend run build
 .\backend\check.ps1
 .\frontend\check.ps1
 .\devops\check.ps1
+.\backend\.venv\Scripts\python.exe -X utf8 devops/check_table.py
 ```
 
 Правила проверки и выпуска описаны в [AGENTS.md](AGENTS.md) и [SECURITY.md](SECURITY.md).

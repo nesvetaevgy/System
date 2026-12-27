@@ -57,7 +57,9 @@ class AccessTests(SimpleTestCase):
             with self.subTest(origin=origin):
                 client = self.sign_in(LOCAL, origin)
                 self.assertFalse(client.cookies['journal']['secure'])
-                self.assertEqual(client.get('/').status_code, 200)
+                response = client.get('/')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(b''.join(response.streaming_content), b'app')
                 self.assertEqual(client.get('/admin/').status_code, 404)
         direct = Client(HTTP_HOST='127.0.0.1:8000')
         self.assertEqual(direct.get('/interface/get_journal').status_code, 401)

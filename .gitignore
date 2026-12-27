@@ -126,7 +126,6 @@ node_modules/
 **/storageState.json
 
 # Из поставки nginx в Git хранится только конфигурация проекта
-/prx/*
 /proxy/*
 !/proxy/conf/
 /proxy/conf/*

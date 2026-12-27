@@ -179,7 +179,23 @@ def shortcut():
     """)
 
 
+def stop_tunnel():
+    powershell(r"""
+    $python = Join-Path (Get-Location).Path 'backend\.venv\Scripts\python.exe'
+    foreach ($agent in Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'") {
+        if ($agent.CommandLine -notlike '*http 127.0.0.1:8088 --inspect=false*') { continue }
+        $runner = Get-CimInstance Win32_Process -Filter "ProcessId=$($agent.ParentProcessId)"
+        if ($runner.CommandLine -notmatch 'run\.py"?\s+ngrok(\s|$)') { continue }
+        $venv = Get-CimInstance Win32_Process -Filter "ProcessId=$($runner.ParentProcessId)"
+        if ($runner.ExecutablePath -eq $python -or $venv.ExecutablePath -eq $python) {
+            Stop-Process -Id $agent.ProcessId
+        }
+    }
+    """)
+
+
 def stop():
+    stop_tunnel()
     # Only stop services identified by both the journal probe and their executable.
     if ready(80):
         subprocess.run([PROXY / 'nginx.exe', '-s', 'quit'], cwd=PROXY, check=True)
@@ -198,10 +214,10 @@ def stop():
 def main():
     parser = argparse.ArgumentParser(description='Электронный журнал')
     parser.add_argument('action', nargs='?', default='open',
-                        choices=['open', 'start', 'stop', 'shortcut', 'ngrok'])
+                        choices=['open', 'start', 'stop', 'shortcut', 'ngrok', 'stop-tunnel'])
     parser.add_argument('--domain', help='Назначенный домен ngrok')
     args = parser.parse_args()
-    actions = {'open': launch_once, 'start': start_services, 'stop': stop,
+    actions = {'open': launch_once, 'start': start_services, 'stop': stop, 'stop-tunnel': stop_tunnel,
                'shortcut': shortcut, 'ngrok': lambda: tunnel(args.domain)}
     actions[args.action]()
 
