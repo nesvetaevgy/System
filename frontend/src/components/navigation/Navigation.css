@@ -3,21 +3,22 @@
     align-items: center;
     gap: 8px;
 }
-#navigation { position: sticky; top: 0; z-index: 6; background: var(--canvas); }
+#navigation { position: sticky; top: 0; z-index: 6; background: transparent; }
 
 .topbar {
-    margin: 0 calc(-1 * var(--gutter));
-    padding: 12px var(--gutter);
+    margin: 0;
+    padding: 16px 0 0;
     gap: clamp(12px, 2vw, 32px);
-    background: var(--surface);
+    background: transparent;
     border-bottom: 1px solid transparent;
 }
 .brand {
     gap: 8px;
-    font: 400 var(--size-heading)/1.35 var(--font-heading);
-    letter-spacing: -.02em;
+    font: 700 25px/1.1 var(--font-heading);
+    letter-spacing: -.055em;
     color: var(--text);
 }
+.brand-mark { width: 35px; height: 35px; background: url(../../static/journal.svg) center/contain no-repeat; }
 .top-actions { margin-left: auto; gap: 6px; }
 .top-actions svg { width: 17px; height: 17px; }
 #navigation .button, .admin-link, .diary-sync {
@@ -46,13 +47,19 @@
     background: var(--surface-hover);
 }
 .admin-link:hover { border-color: var(--border); }
-#navigation [aria-pressed=true].button {
-    color: var(--accent-text);
-    background: var(--accent-soft);
+#navigation .button[aria-pressed=true],
+#navigation .button[aria-pressed=true]:hover {
+    color: #fff;
+    background: var(--text);
 }
-#navigation [aria-pressed=true].button:hover {
-    color: var(--accent-text);
-    background: var(--accent-soft-hover);
+#navigation .topbar > .group-button { background: transparent; }
+#navigation .top-actions :is(.diary-sync, .csv-trigger, .admin-link, .logout) {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border-subtle);
+}
+#navigation .top-actions :is(.diary-sync, .csv-trigger, .admin-link, .logout):hover {
+    background: var(--sun);
 }
 #navigation .topbar > .group-button .button {
     font: 400 var(--size-emphasis)/1.35 var(--font-ui);
@@ -90,8 +97,8 @@
 }
 #navigation .filters .button { height: 32px; padding: 0 11px; }
 #navigation .filters > .group-button .selected {
-    color: var(--accent-text);
-    background: var(--accent-soft);
+    color: var(--text);
+    background: var(--sun);
 }
 #navigation .filters > .group-button .selected:hover {
     background: var(--accent-soft-hover);
@@ -146,7 +153,12 @@
     text-overflow: ellipsis;
     cursor: pointer;
 }
-.mobile-filters select:first-child { color: var(--accent-pressed); }
+.mobile-filters select:first-child { background-color: var(--sun); font-weight: 600; }
+.mobile-filters select:nth-child(2) { background-color: var(--sky); }
+.mobile-filters select:nth-child(3) { background-color: var(--lilac); }
+.mobile-filters select:nth-child(4) { background-color: var(--blush); }
+.mobile-filters select { border: 0; color: var(--text); }
+.mobile-filters option { color: var(--text); background: white; }
 @media (max-width: 639px) {
     .mobile-filters select:nth-child(3):last-child { grid-column: 1 / -1; }
 }
@@ -156,8 +168,8 @@
 }
 @media (max-width: 960px) {
     .topbar { gap: 0; padding-block: 3px; flex-wrap: nowrap; }
-    .brand { gap: 6px; }
-    .brand img { width: 26px; height: 26px; }
+    .brand { gap: 5px; font-size: 20px; }
+    .brand-mark { width: 28px; height: 28px; }
     .top-actions { gap: 3px; }
     #navigation .diary-sync, #navigation .csv-trigger, .admin-link, .logout {
         min-width: 44px;
