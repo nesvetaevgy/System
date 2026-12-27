@@ -1,0 +1,381 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import axios from 'axios'
+import App from './App'
+import { JournalProvider } from './useJournal'
+
+jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }))
+
+const column = { label: 'Р/У', scores: {}, files_pk: [], note: '' }
+const journal = {
+    allSubjects: [{ pk: 3, fields: { title: 'Предмет', classes_pk: [2] } }],
+    allClasses: [{ pk: 2, fields: { title: '7А' } }],
+    allStudents: [{ pk: 1, fields: {
+        lastname: 'Ученик', firstname: 'Тест', subjects_pk: [3], class_pk: 2, his_egely: true
+    } }],
+    allLessons: [{ pk: 10, fields: {
+        subject_pk: 3, class_pk: 2, quarter: 1, date: '2026-09-10', graphs_pk: [8],
+        files_pk: [], tasks: [], puncts: [], theme: '', theme_fact: '', description: '', homework: ''
+    } }],
+    allGraphs: { 8: column },
+    allFiles: {}
+}
+
+const originalFetch = window.fetch
+const originalCrypto = window.crypto
+
+afterEach(() => {
+    window.fetch = originalFetch
+    Object.defineProperty(window, 'crypto', { configurable: true, value: originalCrypto })
+})
+
+function prepareSync() {
+    Object.defineProperty(window, 'crypto', {
+        configurable: true, value: { randomUUID: () => '11111111-2222-4333-8444-555555555555' }
+    })
+    const report = { status: 'ready', warnings: [], tables: [{
+        group: '7А', subject: 'Предмет', lessons: [
+            { date: '2026-09-10', label: 'Р/У', rows: [{ name: 'Ученик Тест', marks: ['4'], attendance: '' }] },
+            { date: '2026-09-10', label: 'Ответ', rows: [{ name: 'Ученик Тест', marks: ['5'], attendance: '' }] }
+        ]
+    }] }
+    const api = jest.fn(async (_url: string, options: RequestInit) => {
+        const { action } = JSON.parse(String(options.body))
+        const result = action === 'sync' ? report : [
+            { graph: 8, lesson: 10, label: 'Р/У', scores: { 1: { score: '4', note: '' } } },
+            { graph: 9, lesson: 10, label: 'ОТВ', scores: { 1: { score: '5', note: '' } } }
+        ]
+        return { ok: true, headers: { get: () => 'application/json' }, json: async () => ({ ok: true, result }) }
+    })
+    window.fetch = api as unknown as typeof fetch
+    return api
+}
+
+test('подсказки не сохраняются при фокусе и отмене', async () => {
+    const api = prepareSync()
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
+    const field = await screen.findByLabelText('Дневник.ру: 5') as HTMLInputElement
+    expect(field.value).toBe('')
+    fireEvent.focus(field)
+    fireEvent.blur(field)
+    expect(screen.getAllByRole('textbox')).toHaveLength(2)
+    fireEvent.click(screen.getByText('Не подтверждать'))
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    expect(axios.post).not.toHaveBeenCalled()
+    expect(api.mock.calls.map(([, options]) => JSON.parse(String(options.body)).action)).toEqual(['sync', 'close'])
+})
+
+test('пакетное подтверждение заменяет подсказки сохранёнными ячейками', async () => {
+    const api = prepareSync()
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
+    fireEvent.click(await screen.findByText('Подтвердить'))
+    expect(await screen.findByDisplayValue('5')).toBeTruthy()
+    expect(screen.getByDisplayValue('4')).toBeTruthy()
+    expect(screen.queryByText('Подтвердить')).toBeNull()
+    const data = JSON.parse(String(api.mock.calls[1][1].body))
+    expect(data.action).toBe('apply')
+    expect(data.changes).toHaveLength(2)
+    expect(data.changes[1].graph).toBeNull()
+})
+
+test('ввод в подсказку создаёт графу, сохраняет именно введённую оценку и оставляет другие подсказки', async () => {
+    const api = prepareSync()
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: {
+        pk: 9, fields: { ...column, label: 'ОТВ' }
+    } } }).mockResolvedValueOnce({ data: { result: [
+        { graph_pk: 9, score: { pk: 1, fields: { student_pk: 1, score: '3', note: '' } } }
+    ] } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
+    const field = await screen.findByLabelText('Дневник.ру: 5')
+    fireEvent.change(field, { target: { value: '3' } })
+    fireEvent.blur(field)
+    await waitFor(() => expect(screen.queryByLabelText('Дневник.ру: 5')).toBeNull())
+    expect(screen.getByDisplayValue('3')).toBeTruthy()
+    expect(screen.getByLabelText('Дневник.ру: 4')).toBeTruthy()
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(axios.post).toHaveBeenCalledTimes(2)
+})
+
+beforeEach(() => {
+    jest.clearAllMocks()
+    localStorage.clear()
+    jest.mocked(axios.get).mockResolvedValue({ data: { result: journal } })
+})
+
+test('пустой журнал оценок доступен, у ученика нет значков, отметка приходит с новой графой', async () => {
+    render(<JournalProvider><App /></JournalProvider>)
+    const field = await screen.findByRole('textbox') as HTMLInputElement
+    expect(screen.getByText('Ученик Тест')).toBeTruthy()
+    expect(screen.queryByRole('img')).toBeNull()
+    const cell = { score: 'Н', note: '' }
+    let finish!: () => void
+    jest.mocked(axios.post).mockImplementationOnce(() => new Promise(resolve => {
+        finish = () => resolve({ data: { result: [
+            { graph_pk: 8, score: { pk: 1, fields: { ...cell, student_pk: 1 } } }
+        ] } })
+    })).mockResolvedValueOnce({ data: { result: {
+        pk: 9, fields: { ...column, label: 'ОТВ', scores: { 1: cell } }
+    } } }).mockResolvedValueOnce({ data: { result: {
+        pk: 11, fields: { ...column, label: 'Д/Р', scores: {} }
+    } } })
+    fireEvent.change(field, { target: { value: 'Н' } })
+    fireEvent.blur(field)
+    fireEvent.click(screen.getByRole('button', { name: '10.09' }))
+    fireEvent.click(screen.getByText('ОТВ', { selector: '.button' }))
+    fireEvent.click(screen.getByText('Д/Р', { selector: '.button' }))
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1))
+    expect(axios.post).toHaveBeenCalledWith('/interface/update_score_score', {
+        lesson_pk: 10, graph_pk: 8, student_pk: 1, value: 'Н'
+    })
+    finish()
+    await waitFor(() => expect(screen.getAllByDisplayValue('Н')).toHaveLength(2))
+    expect(axios.post).toHaveBeenNthCalledWith(2, '/interface/create_lesson_graph', {
+        lesson_pk: 10, graph_label: 'ОТВ'
+    })
+    expect(await screen.findByText('Д/Р', { selector: '.table-graph_label' })).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledTimes(3)
+    expect(screen.getAllByDisplayValue('Н')).toHaveLength(2)
+    expect(axios.get).toHaveBeenCalledTimes(1)
+})
+
+test('ответ сервера обновляет и ранее редактированную ячейку, и соседнюю графу', async () => {
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [{ pk: 10, fields: { ...journal.allLessons[0].fields, graphs_pk: [8, 9] } }],
+        allGraphs: { 8: column, 9: { ...column, label: 'К/Р' } }
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    const [first, second] = await screen.findAllByRole('textbox')
+    const change = (graph_pk: number, score: string) => ({
+        graph_pk, score: { pk: graph_pk, fields: { score, note: '', student_pk: 1 } }
+    })
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: [change(8, '4')] } })
+        .mockResolvedValueOnce({ data: { result: [change(8, 'Д'), change(9, 'Д')] } })
+    fireEvent.change(first, { target: { value: '4' } })
+    fireEvent.blur(first)
+    await waitFor(() => expect(first.classList.contains('green')).toBe(true))
+    fireEvent.change(second, { target: { value: 'Д' } })
+    fireEvent.blur(second)
+    await waitFor(() => expect(screen.getAllByDisplayValue('Д')).toHaveLength(2))
+})
+
+test('отмена ввода, сохранение по Enter и цвет среднего', async () => {
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: [
+        { graph_pk: 8, score: { pk: 2, fields: { student_pk: 1, score: '5', note: '' } } }
+    ] } })
+    render(<JournalProvider><App /></JournalProvider>)
+    const field = await screen.findByRole('textbox') as HTMLInputElement
+    field.focus()
+    fireEvent.change(field, { target: { value: '2' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field.value).toBe('')
+    expect(axios.post).not.toHaveBeenCalled()
+    field.focus()
+    fireEvent.change(field, { target: { value: '5' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(field.classList.contains('purple')).toBe(true))
+    expect(axios.post).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('5,00').classList.contains('purple')).toBe(true)
+})
+
+test('таблица без повторной шапки и заметок, прежние задания доступны', async () => {
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [{ ...lesson, fields: { ...lesson.fields, tasks: [{ text: 'Пример задания' }] } }],
+        allGraphs: { 8: { ...column, note: 'Текст графы', scores: { 1: { score: '3', note: 'Текст оценки' } } } },
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    const field = await screen.findByDisplayValue('3')
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByText(/Занятий|Ученики|Заметки/)).toBeNull()
+    fireEvent.keyDown(document, { key: 'Alt', ctrlKey: true, altKey: true })
+    expect(screen.queryByRole('complementary')).toBeNull()
+    fireEvent.contextMenu(field)
+    expect(screen.queryByLabelText('Вес оценки')).toBeNull()
+    expect(screen.queryByLabelText('Вес графы')).toBeNull()
+    expect(screen.queryByPlaceholderText(/Заметка/)).toBeNull()
+    fireEvent.click(screen.getByText('Р/У'))
+    expect(screen.queryByText('Название графы')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Название графы' })).toBe(screen.getByDisplayValue('Р/У'))
+    expect(screen.queryByDisplayValue('Текст графы')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '10.09' }))
+    expect(screen.getByDisplayValue('Пример задания')).toBeTruthy()
+    expect(screen.getByPlaceholderText('Возможный ответ')).toBeTruthy()
+    expect(screen.getByLabelText('Дата занятия')).toBeTruthy()
+    const title = screen.getByRole('textbox', { name: 'Фактическая тема' })
+    expect(title.getAttribute('rows')).toBe('1')
+    fireEvent.pointerDown(title)
+    fireEvent.focus(title)
+    expect(title.hasAttribute('data-pointer-focus')).toBe(true)
+    fireEvent.blur(title)
+    fireEvent.focus(title)
+    expect(title.hasAttribute('data-pointer-focus')).toBe(false)
+    for (const name of ['Учебная программа', 'Описание занятия', 'Домашнее задание']) {
+        const field = screen.getByRole('textbox', { name }) as HTMLTextAreaElement
+        expect(field.placeholder).toBe(name)
+        expect(field.value).toBe('')
+        expect(screen.queryByText(name)).toBeNull()
+    }
+    expect(screen.getByRole('checkbox', { name: 'Меняемся тетрадями', checked: false })).toBeTruthy()
+    expect(screen.getByLabelText('Прикрепить файл')).toBeTruthy()
+    const description = screen.getByLabelText('Описание занятия')
+    const attach = screen.getByLabelText('Прикрепить файл')
+    const homework = screen.getByLabelText('Домашнее задание')
+    expect(description.compareDocumentPosition(attach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(attach.compareDocumentPosition(homework) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(axios.post).not.toHaveBeenCalled()
+})
+
+test('пустая четверть позволяет добавить первое занятие', async () => {
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: '2 четверть' }))
+    expect(screen.getByText(/пока нет занятий/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Добавить занятие' })).toBeTruthy()
+    expect(axios.get).toHaveBeenCalledTimes(1)
+})
+
+test('отмена удаления заполненной графы не отправляет запрос', async () => {
+    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allGraphs: { 8: { ...column, scores: { 1: { score: '4', note: '' } } } }
+    } } })
+    try {
+        render(<JournalProvider><App /></JournalProvider>)
+        fireEvent.click(await screen.findByText('10.09'))
+        fireEvent.click(screen.getByText('Р/У', { selector: '.button' }))
+        expect(confirm).toHaveBeenCalledTimes(1)
+        expect(axios.post).not.toHaveBeenCalled()
+        expect(screen.getByDisplayValue('4')).toBeTruthy()
+    } finally {
+        confirm.mockRestore()
+    }
+})
+
+test('вес вида работы из журнала пересчитывает среднее без ручного выставления веса', async () => {
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [{ pk: 10, fields: { ...journal.allLessons[0].fields, graphs_pk: [8, 9] } }],
+        allGraphs: {
+            8: { ...column, weight: 2, scores: { 1: { score: '5', note: '' } } },
+            9: { ...column, label: 'ОТВ', weight: 1, scores: { 1: { score: '3', note: '' } } },
+        }
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    expect((await screen.findByText('4,33')).classList.contains('green')).toBe(true)
+    fireEvent.contextMenu(screen.getByDisplayValue('5'))
+    expect(screen.queryByLabelText('Вес оценки')).toBeNull()
+    fireEvent.click(screen.getByText('Р/У'))
+    expect(screen.queryByLabelText('Вес графы')).toBeNull()
+    expect(axios.post).not.toHaveBeenCalled()
+})
+
+test('старшие классы показывают средние баллы двух семестров отдельно по учебным годам', async () => {
+    const lessons = [
+        [1, '2026-09-10'], [2, '2026-11-10'], [3, '2027-02-10'], [4, '2027-04-10'], [1, '2025-09-10'],
+    ].map(([quarter, date], index) => ({
+        pk: index + 1, fields: { ...journal.allLessons[0].fields, quarter, date, graphs_pk: [index + 1] },
+    }))
+    const allGraphs = Object.fromEntries(['5', '3', '4', '2', '1'].map((score, i) =>
+        [i + 1, { ...column, scores: { 1: { score, note: '' } } }]))
+    localStorage.setItem('schoolYear', '2026')
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: lessons, allGraphs,
+        allClasses: [{ pk: 2, fields: { title: '11А' } }],
+        finalGrades: { '2026:2:3:s2': { 1: 5 } },
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    expect(await screen.findByText('4,00')).toBeTruthy()
+    expect(screen.getByText('Средний')).toBeTruthy()
+    expect(screen.queryByLabelText('Четверть для новых занятий')).toBeNull()
+    expect(screen.queryByText('Итог')).toBeNull()
+    expect(screen.queryByLabelText(/Итог ·/)).toBeNull()
+    fireEvent.click(screen.getByText('2 семестр'))
+    expect(screen.getByText('3,00')).toBeTruthy()
+    fireEvent.click(screen.getByText('1 семестр'))
+    expect(screen.getByText('4,00')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Учебный год'), { target: { value: '2025' } })
+    expect(screen.getByText('1,00')).toBeTruthy()
+    expect(axios.post).not.toHaveBeenCalled()
+})
+
+test('занятие предупреждает о контрольной работе на следующем занятии', async () => {
+    const fields = journal.allLessons[0].fields
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [
+            { pk: 10, fields: { ...fields, date: '2026-09-10', graphs_pk: [8] } },
+            { pk: 11, fields: { ...fields, date: '2026-09-12', graphs_pk: [] } },
+            { pk: 12, fields: { ...fields, date: '2026-09-12', graphs_pk: [9] } },
+        ],
+        allGraphs: { 8: column, 9: { ...column, label: 'К/Р' } },
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    await screen.findByRole('img', { name: 'На следующем занятии контрольная работа' })
+    expect(screen.getAllByRole('img', { name: 'На следующем занятии контрольная работа' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: /10\.09/ }))
+    expect(screen.getByText('На следующем занятии контрольная работа.')).toBeTruthy()
+    expect(screen.getByText('12.09', { selector: 'time' })).toBeTruthy()
+    expect(axios.post).not.toHaveBeenCalled()
+})
+
+test('название графы можно изменить до восьми символов', async () => {
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Р/У' }))
+    const label = screen.getByDisplayValue('Р/У') as HTMLTextAreaElement
+    expect(label.maxLength).toBe(8)
+    fireEvent.change(label, { target: { value: 'Контроль' } })
+    fireEvent.blur(label)
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/interface/update_graph_label', {
+        lesson_pk: 10, graph_pk: 8, value: 'Контроль',
+    }))
+    expect(await screen.findByRole('button', { name: 'Контроль' })).toBeTruthy()
+})
+
+test.each([[1, 2], [2, 3]])('создание занятия в семестре %i без ручного выбора четверти', async (semester, quarter) => {
+    const lesson = journal.allLessons[0]
+    const latest = { ...lesson, fields: { ...lesson.fields, quarter: 2, date: '2026-11-10' } }
+    localStorage.setItem('schoolYear', '2026')
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: [latest], allClasses: [{ pk: 2, fields: { title: '10А' } }],
+    } } })
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: {
+        pk: 11, fields: { ...lesson.fields, date: '2027-01-01', quarter, graphs_pk: [] },
+    } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText(`${semester} семестр`))
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить занятие' }))
+    expect(await screen.findByPlaceholderText('Фактическая тема')).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledWith('/interface/create_lesson', { subject_pk: 3, class_pk: 2, quarter })
+})
+
+test('задание сохраняет ответ и баллы, в режиме обучения виден прогресс', async () => {
+    Object.defineProperty(window, 'crypto', { configurable: true, value: { randomUUID: () => 'task1' } })
+    jest.mocked(axios.post).mockResolvedValue({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    fireEvent.click(screen.getByText('+ Добавить задание'))
+    for (const [label, value] of [['Задание', '2 + 2'], ['Возможный ответ', '4']]) {
+        fireEvent.blur(screen.getByPlaceholderText(label), { target: { value } })
+    }
+    fireEvent.blur(screen.getByLabelText('Баллы за Р/У'), { target: { value: '2' } })
+    fireEvent.blur(screen.getByLabelText('Баллы за ОТВ'), { target: { value: '-1' } })
+    fireEvent.click(screen.getByLabelText('Режим обучения'))
+    fireEvent.change(screen.getByLabelText('Начислить баллы ученику'), { target: { value: 'Ученик Тест' } })
+    expect(screen.getByText('+2')).toBeTruthy()
+    expect(screen.getByText('-1')).toBeTruthy()
+    await waitFor(() => expect(axios.post).toHaveBeenLastCalledWith('/interface/update_lesson_tasks', {
+        lesson_pk: 10, value: [{ uuid: 'task1', text: '2 + 2', answer: '4', student_fullname: 'Ученик Тест',
+            yokes: { 'Р/У': '+2', 'ОТВ': '-1' } }],
+    }))
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')
+    fireEvent.click(screen.getByText('Выставляем оценки'))
+    fireEvent.click(screen.getByText('Задаём домашнее задание'))
+    fireEvent.click(screen.getByText('Пишем докладные при необходимости'))
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('3')
+    fireEvent.click(screen.getByText('Ученик Тест ×'))
+    expect(screen.queryByText('+2')).toBeNull()
+})

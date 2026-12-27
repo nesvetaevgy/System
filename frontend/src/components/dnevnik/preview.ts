@@ -1,0 +1,275 @@
+import { selectStudents } from '../../journalSelectors'
+import { Class, Graphs, Lesson, Pk, Student, Subject } from '../../types'
+
+interface Entry {
+    name: string
+    marks: string[]
+    attendance: string
+}
+
+export interface Source {
+    group: string
+    subject: string
+    lessons: { date: string, label: string, rows: Entry[] }[]
+}
+
+export interface Local {
+    allClasses: Class[]
+    allSubjects: Subject[]
+    allLessons: Lesson[]
+    allGraphs: Graphs
+    allStudents: Student[]
+}
+
+export interface Change {
+    lesson: Pk
+    group: Pk
+    subject: Pk
+    date: string
+    graph: Pk | null
+    label: string
+    cells: { student: Pk, before: string, value: string }[]
+}
+
+export interface Mapping {
+    lesson?: number
+    label?: string
+}
+
+export interface UnresolvedChange {
+    id: string
+    title: string
+    options: Lesson[]
+    label?: string
+    lesson?: Pk
+}
+
+export const labels = ['Р/У', 'ОТВ', 'П/Р', 'Р/Т', 'Д/Р', 'П Р', 'С/Р', 'К/Р', 'ВКР', 'ИКР']
+
+const aliases: [RegExp, string][] = [
+    [/домашн|д\/з|д\/р/i, 'Д/Р'],
+    [/итог.{1,30}контрол|(?:^|[^А-ЯЁA-Z])ик\/р/i, 'ИКР'],
+    [/входн.{1,30}контрол|(?:^|[^А-ЯЁA-Z])вк\/р/i, 'ВКР'],
+    // К/Р must not match the tail of ИК/Р or ВК/Р handled above.
+    [/контрольн|(?:^|[^А-ЯЁA-Z])к\/р/i, 'К/Р'],
+    [/практическ|п\/р/i, 'П/Р'],
+    [/самостоятельн|[сc]\/р/i, 'С/Р'],
+    [/рабоч.{1,5}тетрад|р\/т/i, 'Р/Т'],
+    [/ответ|опрос|отв$/i, 'ОТВ'],
+    [/работа на уроке|классная работа|р\/у/i, 'Р/У'],
+]
+
+function graphLabel(value: string) {
+    const parts = value.toUpperCase().split('·').map(part => part.trim())
+    const exact = parts.find(part => part === 'ИК/Р' || part === 'ВК/Р')
+    if (exact) return exact.replace('/', '')
+    return labels.find(label => parts.includes(label))
+        ?? aliases.find(([pattern]) => pattern.test(value))?.[1]
+}
+
+function normalize(value: string) {
+    return value.toLowerCase().replace(/ё/g, 'е').replace(/[^а-яa-z0-9]+/g, ' ').trim()
+}
+
+function classKey(title: string) {
+    return normalize(title).replace(/ /g, '').replace(/a/g, 'а').replace(/b/g, 'в')
+}
+
+function attendance(value: string) {
+    if (/^[нпбдо-]$/i.test(value)) return value.toUpperCase()
+    if (/^болел/i.test(value)) return 'Б'
+    if (/^опоздал/i.test(value)) return 'О'
+    if (/^(отсутствовал|пропуск)/i.test(value)) return 'Н'
+    return ''
+}
+
+function applicable(label: string, value: string) {
+    return label !== 'Д/Р' || !['Н', 'Д'].includes(value)
+}
+
+function isoDate(date: Date) {
+    return date.toISOString().slice(0, 10)
+}
+
+function makeRoster(students: Student[]) {
+    const names = new Map<string, Pk[]>()
+    for (const { pk, fields } of students) {
+        const name = normalize(`${fields.lastname} ${fields.firstname}`)
+        if (!names.has(name)) names.set(name, [])
+        names.get(name)!.push(pk)
+    }
+    function match(raw: string) {
+        let name = normalize(raw).replace(/^\d+ /, '')
+        const matches: Pk[] = []
+        // A source may append a patronymic. Keep all matching prefixes to detect ambiguity.
+        while (name) {
+            matches.push(...(names.get(name) ?? []))
+            const end = name.lastIndexOf(' ')
+            if (end < 0) break
+            name = name.slice(0, end)
+        }
+        return matches.length === 1 ? matches[0] : undefined
+    }
+    return { students, match }
+}
+
+export function preview(tables: Source[], local: Local, mappings: Record<string, Mapping>) {
+    const { allClasses, allSubjects, allStudents, allLessons, allGraphs } = local
+    const warnings = new Set<string>()
+    const unresolved: UnresolvedChange[] = []
+    const changes: Change[] = []
+    if (!tables.length) return { changes, warnings: [], unresolved }
+    const rosters = new Map<string, ReturnType<typeof makeRoster>>()
+    const byLesson = new Map<number, {
+        lesson: Lesson
+        columns: Map<string, Map<Pk, Set<string>>>
+        attendance: Map<Pk, Set<string>>
+        roster: ReturnType<typeof makeRoster>
+    }>()
+    const byDate = new Map<string, Lesson[]>()
+
+    for (const lesson of allLessons) {
+        const key = isoDate(lesson.fields.date)
+        if (!byDate.has(key)) byDate.set(key, [])
+        byDate.get(key)!.push(lesson)
+    }
+
+    function propose(values: Map<Pk, Set<string>>, pk: Pk, value: string) {
+        if (!values.has(pk)) values.set(pk, new Set())
+        values.get(pk)!.add(value)
+    }
+
+    tables.forEach((table, tableIndex) => {
+        const subjects = allSubjects.filter(subject =>
+            ` ${normalize(table.subject)} `.includes(` ${normalize(subject.fields.title)} `),
+        )
+        const subject = subjects.length === 1 ? subjects[0] : undefined
+        const group = classKey(table.group)
+        const classes = allClasses.filter(schoolClass => {
+            if (!subject?.fields.classes_pk.includes(schoolClass.pk)) return false
+            const title = schoolClass.fields.title
+            if (classKey(title) === group) return true
+            return normalize(subject.fields.title) === 'математика'
+                && classKey(title.replace(/\s*\(м\)\s*$/i, '')) === group
+        })
+
+        table.lessons.forEach((column, columnIndex) => {
+            const id = `${tableIndex}:${columnIndex}`
+            const title = `${table.group} · ${table.subject} · ${column.date} · ${column.label}`
+            const options = byDate.get(column.date) ?? []
+            const matches = options.filter(lesson =>
+                classes.length === 1
+                && subjects.length === 1
+                && lesson.fields.class_pk === classes[0].pk
+                && lesson.fields.subject_pk === subjects[0].pk,
+            )
+            const lesson = mappings[id]?.lesson
+                ? options.find(item => item.pk === mappings[id].lesson)
+                : matches.length === 1 ? matches[0] : undefined
+            const label = mappings[id]?.label || graphLabel(column.label)
+
+            if (!lesson || !label) {
+                if (!options.length) warnings.add(`${title}: нет местного занятия на эту дату.`)
+                else unresolved.push({ id, title, options, label, lesson: lesson?.pk })
+                return
+            }
+
+            if (!byLesson.has(lesson.pk)) {
+                const { class_pk, subject_pk } = lesson.fields
+                const key = `${class_pk}:${subject_pk}`
+                if (!rosters.has(key)) {
+                    rosters.set(key, makeRoster(selectStudents(allStudents, class_pk, subject_pk)))
+                }
+                byLesson.set(lesson.pk, {
+                    lesson,
+                    columns: new Map(),
+                    attendance: new Map(),
+                    roster: rosters.get(key)!,
+                })
+            }
+
+            const plan = byLesson.get(lesson.pk)!
+            if (!plan.columns.has(label)) plan.columns.set(label, new Map())
+            const scores = plan.columns.get(label)!
+
+            for (const row of column.rows) {
+                const pk = plan.roster.match(row.name)
+                if (pk === undefined) {
+                    warnings.add(`${table.group} · ${row.name}: нет однозначного совпадения.`)
+                    continue
+                }
+                const mark = attendance(row.attendance)
+                if (mark) propose(plan.attendance, pk, mark)
+                if (row.marks.length === 1 && /^[1-5]$/.test(row.marks[0])) {
+                    propose(scores, pk, row.marks[0])
+                } else if (row.marks.length) {
+                    warnings.add(`${title} · ${row.name}: проверьте ${row.marks.join(', ')} вручную.`)
+                }
+            }
+        })
+    })
+
+    for (const { lesson, columns, attendance: absences, roster } of Array.from(byLesson.values())) {
+        const { graphs_pk, class_pk, subject_pk, date } = lesson.fields
+        const inherited = new Map<Pk, string>()
+
+        for (const pk of graphs_pk) {
+            const { label, scores } = allGraphs[pk]
+            if (absences.size && !columns.has(label)) columns.set(label, new Map())
+            for (const [id, cell] of Object.entries(scores)) {
+                const value = cell.score.toUpperCase()
+                if (/^[НПД-]$/.test(value)
+                    && applicable(label, value)
+                    && (label !== 'Д/Р' || !inherited.has(+id))) {
+                    inherited.set(+id, value)
+                }
+            }
+        }
+
+        for (const [label, values] of Array.from(columns)) {
+            const existing = graphs_pk.filter(pk => allGraphs[pk].label === label)
+            if (existing.length > 1) {
+                warnings.add(`${isoDate(date)} · ${label}: несколько одинаковых граф.`)
+                continue
+            }
+
+            const graph = existing[0] ?? null
+            const cells: Change['cells'] = []
+
+            for (const student of roster.students) {
+                const pk = student.pk
+                const proposed = new Set(values.get(pk))
+                absences.get(pk)?.forEach(mark => {
+                    if (applicable(label, mark)) proposed.add(mark)
+                })
+                const previousMark = inherited.get(pk)
+                if (!graph && !proposed.size && previousMark && applicable(label, previousMark)) {
+                    proposed.add(previousMark)
+                }
+                if (proposed.size > 1) {
+                    warnings.add(`${student.fields.lastname} ${student.fields.firstname} · ${label}: противоречивые значения.`)
+                    continue
+                }
+                const value = Array.from(proposed)[0]
+                const before = graph ? allGraphs[graph].scores[pk]?.score ?? '' : ''
+                if (value && value !== before.toUpperCase()) {
+                    cells.push({ student: pk, before, value })
+                }
+            }
+
+            if (!graph || cells.length) {
+                changes.push({
+                    lesson: lesson.pk,
+                    group: class_pk,
+                    subject: subject_pk,
+                    date: isoDate(date),
+                    graph,
+                    label,
+                    cells,
+                })
+            }
+        }
+    }
+
+    return { changes, warnings: Array.from(warnings), unresolved }
+}

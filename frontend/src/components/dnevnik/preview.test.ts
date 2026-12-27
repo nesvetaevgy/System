@@ -1,0 +1,66 @@
+import { Lesson } from '../../types'
+import { Local, preview, Source } from './preview'
+
+const lesson = {
+    pk: 12, fields: { date: new Date('2026-09-10'), subject_pk: 3, class_pk: 2, graphs_pk: [8, 9] }
+} as Lesson
+const student = { pk: 1, fields: { lastname: 'Тест', firstname: 'Ученик', class_pk: 2, subjects_pk: [3] } }
+const local: Local = {
+    allSubjects: [{ pk: 3, fields: { title: 'История', classes_pk: [2] } }],
+    allClasses: [{ pk: 2, fields: { title: '7А' } }],
+    allStudents: [student], allLessons: [lesson],
+    allGraphs: {
+        8: { label: 'Р/У', scores: { 1: { score: '4', note: 'note' } }, note: '', files_pk: [] },
+        9: { label: 'Д/Р', scores: {}, note: '', files_pk: [] }
+    }
+}
+const source: Source = {
+    group: '7 «А»', subject: '7А · История', lessons: [{
+        date: '2026-09-10', label: 'Ответ', rows: [{ name: 'Тест Ученик', marks: [], attendance: 'д' }]
+    }]
+}
+
+test('предлагает новую графу и изменение существующей оценки, исключая Д/Р', () => {
+    const { changes } = preview([source], local, {})
+    expect(changes.map(c => c.label)).toEqual(['ОТВ', 'Р/У'])
+    expect(changes[1].cells).toEqual([{ student: 1, before: '4', value: 'Д' }])
+    expect(local.allGraphs[8].scores[1].score).toBe('4')
+    expect(lesson.fields.graphs_pk).toEqual([8, 9])
+})
+
+test.each([
+    ['ИК/Р', 'ИКР'],
+    ['ВК/Р', 'ВКР'],
+    ['Итоговая контрольная работа', 'ИКР'],
+    ['Входная контрольная работа', 'ВКР'],
+    ['К/Р', 'К/Р'],
+])('%s распознаётся как %s, а не как К/Р', (diaryLabel, expected) => {
+    const table = { ...source, lessons: [{ ...source.lessons[0], label: diaryLabel }] }
+    expect(preview([table], local, {}).changes[0].label).toBe(expected)
+})
+
+test.each(['6А', '6В'])('%s: выбирает математическую группу по предмету', group => {
+    const data = { ...local,
+        allClasses: [{ pk: 2, fields: { title: `${group} (м)` } }, { pk: 4, fields: { title: group } }],
+        allSubjects: [{ pk: 3, fields: { title: 'Математика', classes_pk: [2] } },
+            { pk: 5, fields: { title: 'Информатика', classes_pk: [4] } }],
+        allLessons: [lesson, { pk: 13, fields: { ...lesson.fields, class_pk: 4, subject_pk: 5 } }]
+    }
+    const table = { ...source, group, subject: `${group} · Математика` }
+    const plan = preview([table], data, {})
+    expect(plan.changes[0]).toMatchObject({ group: 2, lesson: 12, cells: [{ student: 1, value: 'Д' }] })
+    expect(preview([{ ...table, subject: 'Информатика' }], data, {}).changes[0].group).toBe(4)
+    data.allSubjects[0].fields.classes_pk.push(4)
+    expect(preview([table], data, {}).unresolved).toHaveLength(1)
+})
+
+test('не угадывает занятие и ученика при совпадении имён', () => {
+    const ambiguous = { ...local, allStudents: [student, { ...student, pk: 2 }],
+        allLessons: [lesson, { ...lesson, pk: 13 }] }
+    const pending = preview([source], ambiguous, {})
+    expect(pending.changes).toHaveLength(0)
+    expect(pending.unresolved).toHaveLength(1)
+    const mapped = preview([source], ambiguous, { '0:0': { lesson: 12 } })
+    expect(mapped.changes[0].cells).toHaveLength(0)
+    expect(mapped.warnings).toHaveLength(1)
+})

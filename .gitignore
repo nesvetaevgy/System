@@ -224,3 +224,28 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Journal: private settings, local tools and generated files
+.env.*
+!.env.example
+.django-secret-key
+*.pem
+*.key
+*.pfx
+*.p12
+*.sqlite3*
+*.db
+*.zip
+*.bak
+*.dump
+node_modules/
+.vscode/
+**/mediafiles/
+**/playwright-report/
+**/test-results/
+**/.auth/
+**/storageState.json
+/prx/*
+!/prx/conf/
+/prx/conf/*
+!/prx/conf/nginx.conf

@@ -1,0 +1,41 @@
+import { Graph, Pk } from '../../types'
+import { Change, Source } from './preview'
+
+export interface DiaryReport {
+    tables: Source[]
+    warnings: string[]
+}
+
+export interface DiaryStatus extends DiaryReport {
+    status: 'busy' | 'ready' | 'error'
+    message: string
+}
+
+export interface SavedChange {
+    lesson: Pk
+    graph: Pk
+    weight?: number
+    label: string
+    scores: Graph['fields']['scores']
+}
+
+export async function diaryRequest<T>(
+    session: string,
+    action: string,
+    changes?: Change[],
+): Promise<T> {
+    const response = await fetch('/interface/dnevnik', {
+        method: 'POST',
+        cache: 'no-store',
+        redirect: 'error',
+        keepalive: action === 'close',
+        headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session },
+        body: JSON.stringify({ action, changes }),
+    })
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error('Сервер журнала временно недоступен. Повторите загрузку.')
+    }
+    const data = await response.json()
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Ошибка чтения Дневник.ру.')
+    return data.result
+}

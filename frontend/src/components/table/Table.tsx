@@ -1,0 +1,174 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { averages } from '../../averages'
+import { nextControlDate } from '../../controlWork'
+import { schoolYear } from '../../journalSelectors'
+import { createLesson } from '../../lessons'
+import { participation } from '../../participation'
+import { applyScores, ScoreUpdate } from '../../scores'
+import { Lesson, Pk, Student } from '../../types'
+import { useJournal } from '../../useJournal'
+import { fetchPost, formatDate, isToday } from '../../utils'
+import { useDiary } from '../dnevnik/Dnevnik'
+import { IconWarning } from '../icon/Icon'
+import { ColumnActions, TableColumn } from './TableColumn'
+import './Table.css'
+
+interface TableProps extends Omit<ColumnActions, 'save'> {
+    year: number
+    setYear: (year: number) => void
+    period: string
+    subject: string
+    students: Student[]
+    lessons: Lesson[]
+    subjectPk: Pk
+    classPk: Pk
+    quarter: number
+}
+
+export default function Table({
+    year, setYear, period, subject, students, lessons, subjectPk, classPk, quarter, setDialog,
+}: TableProps) {
+    const { allGraphs, allLessons, setAllGraphs, setAllLessons } = useJournal()
+    const { hints, handled, createColumn, applying } = useDiary()
+    const ref = useRef<HTMLDivElement>(null)
+
+    const [creating, setCreating] = useState(false)
+    const semester = period.startsWith('s')
+    const periodTitle = semester ? 'семестр' : 'четверть'
+    const means = useMemo(() => averages(lessons, allGraphs, students), [lessons, allGraphs, students])
+    const highlight = useMemo(
+        () => participation(lessons, allGraphs, students, subject),
+        [lessons, allGraphs, students, subject],
+    )
+    const warnings = useMemo(() => new Map(
+        lessons.map(lesson => [lesson.pk, nextControlDate(allLessons, allGraphs, lesson)]),
+    ), [allLessons, allGraphs, lessons])
+
+    useEffect(() => {
+        if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth
+    }, [subjectPk, classPk, year, period, lessons.length])
+
+    useEffect(() => {
+        const table = ref.current
+        const first = table?.querySelector<HTMLElement>('.suggestion, .suggested-column')
+        if (!table || !first || table.contains(document.activeElement)) return
+        const pinned = table.querySelector('#table_students')?.clientWidth ?? 0
+        const summary = table.querySelector<HTMLElement>('.averages')?.offsetWidth ?? 0
+        const offset = first.getBoundingClientRect().left - table.getBoundingClientRect().left
+        if (offset < pinned || offset + first.offsetWidth > table.clientWidth - summary) {
+            table.scrollLeft += offset - pinned - 24
+        }
+    }, [hints, classPk, year, period, subjectPk])
+
+    async function addLesson() {
+        setCreating(true)
+        try {
+            const lessonQuarter = semester
+                ? lessons[lessons.length - 1]?.fields.quarter ?? (period === 's1' ? 1 : 3)
+                : quarter
+            const lesson = await createLesson({ subject_pk: subjectPk, class_pk: classPk, quarter: lessonQuarter })
+            setAllLessons(current => [...current, lesson])
+            setYear(schoolYear(lesson.fields.date))
+            setDialog({ type: 'updateLesson', lessonPk: lesson.pk })
+        } finally {
+            setCreating(false)
+        }
+    }
+
+    const save = useCallback(async (
+        lessonPk: Pk,
+        pk: Pk | null,
+        label: string,
+        studentPk: Pk,
+        value: string,
+        suggested: boolean,
+    ) => {
+        const graphPk = pk ?? await createColumn(lessonPk, label)
+        const changes = await fetchPost<ScoreUpdate[]>('update_score_score', {
+            lesson_pk: lessonPk,
+            graph_pk: graphPk,
+            student_pk: studentPk,
+            value,
+        })
+        setAllGraphs(current => applyScores(current, changes))
+        const applied = changes.some(change => change.graph_pk === graphPk)
+        if (suggested && applied) handled(lessonPk, label, studentPk)
+        return applied
+    }, [setAllGraphs, createColumn, handled])
+
+    return <section className="sheet" inert={applying}>
+        <div id="table" ref={ref}>
+            <div id="table_students">
+                <div className="students-heading" aria-hidden="true" />
+                {students.map(({ pk, fields }, index) =>
+                    <div key={pk} className="table-student">
+                        <div className="table-student_number">{index + 1}</div>
+                        <div className="table-student_fullname"
+                            data-wait={highlight.has(pk) || undefined}
+                            title={`${fields.lastname} ${fields.firstname}${highlight.has(pk) ? ' · Пора спросить на уроке' : ''}`}>
+                            {fields.lastname} {fields.firstname}
+                        </div>
+                    </div>,
+                )}
+            </div>
+            <div id="table_lessons">
+                {lessons.map(({ pk, fields }) => {
+                    const warning = warnings.get(pk)
+                    return <div className={`table-lesson${isToday(fields.date) ? ' today' : ''}`} key={pk}>
+                        <button type="button" className="table-lesson_date"
+                            title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}
+                            onClick={() => setDialog({ type: 'updateLesson', lessonPk: pk })}>
+                            {formatDate(fields.date)}
+                            {warning && <span className="table-lesson_warning" role="img"
+                                aria-label="На следующем занятии контрольная работа">
+                                <IconWarning />
+                            </span>}
+                        </button>
+                        <div className="table-graphs">
+                            {fields.graphs_pk.map(graphPk =>
+                                <TableColumn key={graphPk}
+                                    lessonPk={pk}
+                                    graphPk={graphPk}
+                                    graph={allGraphs[graphPk]}
+                                    suggestion={hints.get(pk)?.find(column => column.graph === graphPk)}
+                                    students={students}
+                                    save={save}
+                                    setDialog={setDialog}
+                                />,
+                            )}
+                            {hints.get(pk)?.filter(column => !column.graph).map(change =>
+                                <TableColumn key={`new:${change.label}`}
+                                    lessonPk={pk}
+                                    graphPk={null}
+                                    graph={{ label: change.label, scores: {}, files_pk: [], note: '' }}
+                                    suggestion={change}
+                                    students={students}
+                                    save={save}
+                                    setDialog={setDialog}
+                                />,
+                            )}
+                        </div>
+                    </div>
+                })}
+            </div>
+            <div className="next-lesson">
+                <button type="button" id="table_add" disabled={creating} onClick={addLesson}
+                    title="Добавить занятие" aria-label="Добавить занятие">
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18">
+                        <path d="M9 3v12M3 9h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                </button>
+            </div>
+            {!lessons.length && <div className="no-lessons">{semester ? 'В этом семестре' : 'В этой четверти'} пока нет занятий.</div>}
+            <div className="averages" aria-label="Средневзвешенный балл">
+                <div className="mean-heading" title={`Средневзвешенный балл за ${periodTitle}`}>Средний</div>
+                {students.map(student => {
+                    const mean = means.get(student.pk)
+                    return <div key={student.pk} className="mean">
+                        <span className={mean?.tone}>{mean?.text}</span>
+                    </div>
+                })}
+            </div>
+        </div>
+    </section>
+}

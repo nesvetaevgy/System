@@ -1,0 +1,52 @@
+.button {
+    height: var(--button-big_height);
+    flex: 0 0 auto;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0 12px;
+
+    border: 1px solid transparent;
+    border-radius: var(--button-big_border-radius);
+
+    font-family: var(--font-ui);
+    font-size: var(--size-body);
+    font-weight: 500;
+    line-height: 1;
+    color: var(--text-secondary);
+    white-space: nowrap;
+
+    background-color: transparent;
+    cursor: pointer;
+}
+.button:hover {
+    color: var(--text);
+    background-color: var(--surface-hover);
+}
+.button:active {
+    background-color: var(--accent-soft-active);
+}
+.button.selected {
+    color: var(--accent-text);
+    background-color: var(--accent-soft);
+}
+.button.selected:hover {
+    color: var(--accent-text);
+    background-color: var(--accent-soft-hover);
+}
+
+.group-button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+
+    padding: 4px;
+
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+
+    background-color: var(--surface);
+}

@@ -1,0 +1,122 @@
+(discover) => {
+    // Read rendered journal cells only. Never read form values, storage or scripts.
+    const empty = {tables: [], links: []}
+    if (location.protocol !== 'https:' || !/(^|\.)dnevnik\.ru$/.test(location.hostname)) return empty
+    const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden'
+    if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return empty
+    const text = node => (node?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 180)
+    const links = discover ? Array.from(document.querySelectorAll('a[href]'))
+        .filter(a => visible(a) && !a.hasAttribute('download'))
+        .map(a => a.href.split('#')[0]).slice(0, 150) : []
+    const headings = Array.from(document.querySelectorAll('h1,h2,.breadcrumbs,[aria-current=page],select'))
+        .filter(visible).map(node => text(node.selectedOptions?.[0] || node)).filter(Boolean)
+    const heading = headings.join(' · ') || document.title
+    const groupPattern = /(?:^|[^\d])((?:1[01]|[1-9])\s*[-–]?\s*["«]?[А-ЯЁA-Z])(?=["»\s.,·:()\-]|$)/iu
+    const months = ['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек']
+    const year = heading.match(/(20\d{2})\s*[–/-]\s*(?:20)?\d\d/)
+    const now = new Date()
+    const schoolYear = year ? Number(year[1]) : now.getFullYear() - (now.getMonth() < 7 ? 1 : 0)
+
+    function parseDate(value) {
+        const iso = value.match(/\b(20\d{2})-(\d\d)-(\d\d)\b/)
+        if (iso) return iso[0]
+        const numeric = value.match(/(?:^|\D)([0-3]?\d)[./]([01]?\d)(?:[./](\d{4}|\d{2}))?(?!\d)/)
+        const month = months.findIndex(m => value.toLowerCase().replace('мая','май').includes(m)) + 1
+        const day = Number(numeric?.[1] || value.match(/(?:^|\s)([0-3]?\d)(?:\s|$)/)?.[1])
+        const m = Number(numeric?.[2] || month)
+        if (!day || !m || day > 31 || m > 12) return ''
+        const y = Number(numeric?.[3] || value.match(/\b20\d\d\b/)?.[0]) || schoolYear + (m < 8 ? 1 : 0)
+        return `${y < 100 ? 2000+y : y}-${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`
+    }
+
+    function grid(table) {
+        const rows = table.rows ? Array.from(table.rows) : Array.from(table.querySelectorAll('[role=row]'))
+        const result = []
+        rows.filter(visible).slice(0, 180).forEach((row, i) => {
+            const cells = row.cells || row.querySelectorAll('[role=gridcell],[role=columnheader],[role=rowheader]')
+            let col = 0
+            result[i] ||= []
+            for (const cell of Array.from(cells).filter(visible).slice(0, 300)) {
+                while (result[i][col]) col++
+                for (let r = i; r < i + Math.min(cell.rowSpan || 1, 20); r++) {
+                    result[r] ||= []
+                    for (let c = col; c < col + Math.min(cell.colSpan || 1, 300); c++) result[r][c] = cell
+                }
+            }
+        })
+        return result
+    }
+
+    const namePattern = /^[А-ЯЁA-Z][а-яёa-z-]+(?:\s+[А-ЯЁA-Z][а-яёa-z.-]*){1,3}$/u
+    const nameHeader = /фамили|ученик|учащи|обучающ|ф\.?\s*и\.?\s*о\.?/i
+    const headerText = cell => {
+        const date = cell.dataset.date || cell.querySelector('time')?.dateTime || ''
+        const hint = cell.title || cell.querySelector('[title]')?.title || ''
+        return `${date} ${text(cell)} ${hint}`.trim()
+    }
+    const tables = []
+    let names = []
+    for (const table of Array.from(document.querySelectorAll('table,[role=grid]')).filter(visible)) {
+        if (table.closest('[aria-busy=true]')) continue
+        const rows = grid(table)
+        if (rows.length < 2) continue
+        const caption = text(table.caption)
+        const title = caption || heading
+        const group = `${title} ${heading}`.match(groupPattern)?.[1]?.replace(/[-–"«\s]/g, '') || ''
+        const subject = text(document.querySelector('select[id*="subject" i] option:checked, select[name*="subject" i] option:checked'))
+            || (caption ? `${caption} · ${heading}` : heading).slice(0, 220)
+        let nameCol = -1
+        let start = -1
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i]
+            const header = row.findIndex(cell => nameHeader.test(text(cell)))
+            if (header >= 0) { nameCol = header; continue }
+            const index = nameCol >= 0 ? nameCol : row.slice(0, 3).findIndex(cell =>
+                cell && cell.tagName !== 'TH' && namePattern.test(text(cell)))
+            if (index >= 0 && text(row[index]) && /[а-яёa-z]/i.test(text(row[index]))) {
+                nameCol = index
+                start = i
+                break
+            }
+        }
+        const split = start === -1 && names.length && rows.length > names.length
+        if (split) start = rows.length - names.length
+        if (start < 1) continue
+        const headers = rows.slice(0, start)
+        const body = rows.slice(start)
+        if (!split) names = body.map(row => text(row[nameCol]))
+        const lessons = []
+        const width = Math.max(...headers.map(row => row.length))
+        for (let col = 0; col < width; col++) {
+            if (col === nameCol) continue
+            const cells = [...new Set(headers.map(row => row[col]).filter(Boolean))]
+            const parts = cells.map(headerText)
+            const label = parts.join(' · ')
+            if (/средн|итог|процент/i.test(parts.at(-1) || '')) continue
+            const dateIndex = parts.findIndex(part => parseDate(part))
+            const date = (dateIndex >= 0 && parseDate(parts[dateIndex])) || parseDate(parts.join(' '))
+                || (/оценк|отметк|посещаем|присутств/i.test(label) && parseDate(title))
+            if (!date) continue
+            const entries = []
+            body.forEach((row, i) => {
+                const cell = row[col]
+                const name = names[i]
+                if (!name || !cell || nameHeader.test(name) || /^(итого|средн)/i.test(name)) return
+                const value = text(cell.querySelector('option:checked')) || text(cell) || cell.getAttribute('aria-label') || ''
+                const hint = cell.title || cell.querySelector('[title]')?.title || ''
+                const status = (value || hint).match(/(?:^|[\s,;])([нпбдо-]|болел[аи]?|отсутствовал[аи]?|опоздал[аи]?|пропуск)(?=$|[\s,;])/i)
+                const marks = value.match(/(?:^|[\s,/;])(?:[1-5][+-]?|н\/а|зач[её]т)(?=$|[\s,/;])/gi)
+                if (!status && !marks) return
+                entries.push({name, marks: marks?.map(mark => mark.replace(/^[\s,/;]+/, '')) || [],
+                    attendance: status ? status[1] : ''})
+            })
+            // Keep every work type separate, including headers spanning several columns.
+            lessons.push({date, label: label.slice(0, 180), rows: entries})
+        }
+        if (lessons.length) {
+            tables.push({group, subject, lessons})
+            names = []
+        }
+    }
+    return {tables, links}
+}

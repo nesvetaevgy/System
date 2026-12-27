@@ -1,0 +1,45 @@
+.memo {
+    width: min(720px, 96vw);
+    padding: 16px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+.memo::backdrop { background: rgb(0 0 0 / 25%); }
+.memo-page {
+    margin: 18px clamp(0px, 3vw, 36px) 30px;
+    font: 17px/1.45 "Times New Roman", serif;
+    overflow-wrap: anywhere;
+}
+.memo-page header { text-align: right; }
+.memo-page h2 { margin: 24px 0 18px; text-align: center; font: bold 1em/1.4 "Times New Roman", serif; }
+.memo-page p, .memo textarea { margin: 0; text-align: justify; white-space: pre-wrap; }
+.memo-page p { text-indent: 1.25cm; }
+.memo textarea {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--surface);
+    resize: vertical;
+    field-sizing: content;
+}
+.memo textarea.memo-reason { margin-top: 10px; min-height: 88px; padding: 8px; background: var(--surface-subtle); }
+.memo textarea::placeholder { color: var(--text-muted); }
+.memo-page footer, .memo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.memo-page footer { margin-top: 36px; justify-content: space-between; break-inside: avoid; }
+.memo-actions { justify-content: flex-end; }
+.memo-actions .button { padding-inline: 8px; }
+.memo [role=alert] { color: var(--no-reason-color); }
+.memo-print { display: none; }
+
+@media print {
+    @page journalMemo { size: A4; margin: 20mm 20mm 20mm 30mm; }
+    body:has(> .memo-print) > :not(.memo-print),
+    body:has(> .memo-print) .memo,
+    body:has(> .memo-print) .memo::backdrop { display: none !important; }
+    html:has(.memo-print), body:has(> .memo-print) { height: auto; background: white; }
+    .memo-print { display: block; page: journalMemo; margin: 0; color: black; font-size: 14pt; }
+}

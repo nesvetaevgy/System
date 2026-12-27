@@ -1,0 +1,25 @@
+.icon {
+    width: var(--icon-big_size);
+    height: var(--icon-big_size);
+    aspect-ratio: 1 / 1;
+
+    fill: var(--text-muted);
+}
+.icon:not(.input-files *):hover {
+    fill: var(--text);
+    cursor: pointer;
+}
+.icon.selected {
+    fill: var(--accent);
+}
+
+.icon.outline {
+    color: var(--text-secondary);
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.5;
+}
+.icon.outline > * { fill: none; }
+.icon.outline:not(.input-files *):hover { color: var(--text); }
+.icon.outline.selected { color: var(--accent); }

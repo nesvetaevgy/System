@@ -1,0 +1,143 @@
+.topbar, .brand, .top-actions, .filters, .quarters, .top-actions button, .admin-link {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#navigation { position: sticky; top: 0; z-index: 6; background: var(--canvas); }
+
+.topbar {
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 12px var(--gutter);
+    gap: clamp(12px, 2vw, 32px);
+    background: var(--surface);
+    border-bottom: 1px solid transparent;
+}
+.brand {
+    gap: 8px;
+    font: 400 var(--size-heading)/1.35 var(--font-heading);
+    letter-spacing: -.02em;
+    color: var(--text);
+}
+.top-actions { margin-left: auto; gap: 6px; }
+.top-actions svg { width: 17px; height: 17px; }
+#navigation .button, .admin-link, .diary-sync {
+    flex: none;
+    width: auto;
+    height: 34px;
+    padding: 0 12px;
+    color: var(--text-secondary);
+    background: transparent;
+    font: 500 var(--size-body) var(--font-ui);
+    border-radius: var(--radius-md);
+    text-decoration: none;
+    white-space: nowrap;
+}
+#navigation .diary-sync, #navigation .csv-trigger {
+    border: 1px solid transparent;
+    background: var(--surface-subtle);
+    color: var(--text);
+}
+.admin-link {
+    padding: 0 9px;
+    border: 1px solid transparent;
+}
+#navigation .button:hover, #navigation .diary-sync:hover, #navigation .csv-trigger:hover, .admin-link:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+.admin-link:hover { border-color: var(--border); }
+#navigation [aria-pressed=true].button {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+}
+#navigation [aria-pressed=true].button:hover {
+    color: var(--accent-text);
+    background: var(--accent-soft-hover);
+}
+#navigation .topbar > .group-button .button {
+    font: 400 var(--size-emphasis)/1.35 var(--font-ui);
+    --accent-text: var(--accent-pressed);
+}
+#navigation .group-button {
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 2px;
+    scrollbar-width: thin;
+}
+.topbar .group-button, .quarters .group-button {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+}
+.filters {
+    margin-top: var(--page-gap);
+    justify-content: space-between;
+    gap: var(--page-gap);
+}
+.filters > .group-button, .quarters {
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    border-radius: var(--radius-lg);
+}
+.quarters { flex: none; gap: 4px; }
+.quarters .group-button { flex: auto; }
+.quarters select + .group-button {
+    border-left: 1px solid var(--border-subtle);
+    border-radius: 0;
+    padding-left: 5px;
+}
+#navigation .filters .button { height: 32px; padding: 0 11px; }
+#navigation .filters > .group-button .selected {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+}
+#navigation .filters > .group-button .selected:hover {
+    background: var(--accent-soft-hover);
+}
+.quarters select {
+    padding: 0 22px 0 8px;
+    height: 32px;
+    font: 500 var(--size-body) var(--font-ui);
+    color: var(--text-secondary);
+    background-color: transparent;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+.quarters select:hover {
+    color: var(--text);
+    background-color: var(--surface-hover);
+}
+#navigation :focus-visible { outline-offset: -2px; }
+
+@media (max-width: 980px) {
+    .topbar { flex-wrap: wrap; gap: 8px; padding-block: 9px; }
+    .topbar .group-button { order: 3; width: 100%; }
+    #navigation .filters .button { font-size: var(--size-caption); padding: 0 8px; }
+}
+@media (max-width: 780px) {
+    .filters { flex-direction: column; align-items: stretch; gap: 7px; }
+    .filters > .group-button, .quarters { padding: 3px; }
+    .quarters { flex-wrap: wrap; }
+    .quarters select + .group-button {
+        border-left: 0;
+        padding-left: 0;
+    }
+    #navigation .quarters .button { flex: 1; padding: 0 2px; }
+    .quarters select { font-size: var(--size-caption); }
+    .quarters select:first-child { flex: 1 0 100%; }
+    .quarters .group-button { flex: 1 0 auto; }
+    #navigation .button, #navigation .diary-sync, #navigation .csv-trigger, .admin-link {
+        height: 30px;
+        font-size: var(--size-caption);
+        padding: 0 8px;
+    }
+    .brand { gap: 6px; }
+    .brand img { width: 27px; height: 27px; }
+    .top-actions { gap: 2px; }
+}
+@media (max-width: 380px) {
+    .top-actions svg { width: 14px; }
+}

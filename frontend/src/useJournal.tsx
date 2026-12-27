@@ -1,0 +1,91 @@
+import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
+import { ApiLesson, parseLesson } from './lessons'
+import { Class, Files, Graphs, Lesson, Student, Subject } from './types'
+import { fetchGet } from './utils'
+
+export interface JournalSnapshot {
+    allSubjects: Subject[]
+    allClasses: Class[]
+    allStudents: Student[]
+    allLessons: ApiLesson[]
+    allGraphs: Graphs
+    allFiles: Files
+}
+
+export async function loadJournal() {
+    const data = await fetchGet<JournalSnapshot>('get_journal')
+    return { ...data, allLessons: data.allLessons.map(parseLesson) }
+}
+
+function useJournalState() {
+    const [catalog, setCatalog] = useState<
+        Pick<JournalSnapshot, 'allSubjects' | 'allClasses' | 'allStudents'>
+    >()
+    const [allLessons, setAllLessons] = useState<Lesson[]>([])
+    const [allGraphs, setAllGraphs] = useState<Graphs>({})
+    const [allFiles, setAllFiles] = useState<Files>({})
+    const [failed, setFailed] = useState(false)
+
+    useEffect(() => {
+        let active = true
+        let retry: ReturnType<typeof setTimeout>
+
+        function load(attempt: number) {
+            loadJournal()
+                .then(({ allLessons, allGraphs, allFiles, allStudents, allSubjects, allClasses }) => {
+                    if (!active) return
+                    setAllLessons(allLessons)
+                    setAllGraphs(allGraphs)
+                    setAllFiles(allFiles)
+                    setCatalog({ allStudents, allSubjects, allClasses })
+                })
+                .catch(() => {
+                    if (!active) return
+                    if (attempt < 2) retry = setTimeout(() => load(attempt + 1), 600 * (attempt + 1))
+                    else setFailed(true)
+                })
+        }
+
+        load(0)
+        return () => {
+            active = false
+            clearTimeout(retry)
+        }
+    }, [])
+
+    const journal = catalog && {
+        ...catalog,
+        allLessons,
+        setAllLessons,
+        allGraphs,
+        setAllGraphs,
+        allFiles,
+        setAllFiles,
+    }
+
+    return { failed, journal }
+}
+
+const Journal = createContext<ReturnType<typeof useJournalState>['journal']>(undefined)
+
+export function JournalProvider({ children }: { children: ReactNode }) {
+    const { failed, journal } = useJournalState()
+
+    if (failed) {
+        return <div className="app-status" role="alert">
+            <button type="button" className="status-button" onClick={() => window.location.reload()}>
+                Не удалось загрузить журнал. Повторить
+            </button>
+        </div>
+    }
+    if (!journal) {
+        return <div className="app-status" role="status">Загрузка журнала…</div>
+    }
+    return <Journal.Provider value={journal}>{children}</Journal.Provider>
+}
+
+export function useJournal() {
+    const journal = useContext(Journal)
+    if (!journal) throw new Error('JournalProvider is missing')
+    return journal
+}

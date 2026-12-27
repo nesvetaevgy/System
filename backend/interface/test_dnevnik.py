@@ -1,0 +1,119 @@
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.test import SimpleTestCase
+from playwright.async_api import async_playwright
+
+from .dnevnik import DiaryError, Reader, dispatch, journal_url, scan
+
+
+class BrowserEndpointTests(SimpleTestCase):
+    def post(self, action, **headers):
+        return self.client.post('/interface/dnevnik', {'action': action}, content_type='application/json',
+                                HTTP_X_DIARY_SESSION=str(uuid4()), **headers)
+
+    @patch('interface.dnevnik.dispatch')
+    def test_only_local_browser_can_connect(self, dispatch):
+        self.assertEqual(self.post('open').status_code, 403)
+        self.assertEqual(self.post('open', HTTP_ORIGIN='https://invalid.example').status_code, 403)
+        self.assertEqual(self.post('open', HTTP_ORIGIN='http://127.0.0.1', HTTP_X_REAL_IP='192.0.2.1').status_code, 403)
+        self.assertEqual(self.post('save', HTTP_ORIGIN='http://127.0.0.1').status_code, 400)
+        dispatch.assert_not_called()
+        dispatch.return_value = {}
+        response = self.post('sync', HTTP_ORIGIN='http://127.0.0.1')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('no-store', response['Cache-Control'])
+
+    def test_links_are_restricted(self):
+        self.assertTrue(journal_url('https://schools.dnevnik.ru/marks.aspx?group=1'))
+        self.assertFalse(journal_url('https://schools.dnevnik.ru.example.org/marks.aspx?group=1'))
+        self.assertFalse(journal_url('https://schools.dnevnik.ru/marks.aspx?action=delete'))
+        self.assertFalse(journal_url('https://login.dnevnik.ru/login'))
+
+    def test_reconnect_keeps_window_but_discards_previous_results(self):
+        reader = Reader('first')
+        reader.state = {'status': 'ready', 'tables': [{}]}
+        with patch('interface.dnevnik._reader', reader), patch.object(Reader, 'start') as start:
+            with self.assertRaises(DiaryError):
+                dispatch('second', 'sync')
+            dispatch('first', 'close')
+            self.assertFalse(reader.stopping.is_set())
+            self.assertNotIn('tables', reader.state)
+            self.assertEqual(dispatch('second', 'sync')['status'], 'busy')
+            self.assertTrue(reader.requested.is_set())
+            self.assertEqual(reader.owner, 'second')
+            with self.assertRaises(DiaryError):
+                dispatch('first', 'status')
+            start.assert_not_called()
+
+
+class JournalBrowserTests(IsolatedAsyncioTestCase):
+    """Run the actual reader in a browser with all network requests intercepted."""
+
+    async def asyncSetUp(self):
+        playwright = await async_playwright().start()
+        self.addAsyncCleanup(playwright.stop)
+        browser = await playwright.chromium.launch(channel='chrome', headless=True)
+        self.addAsyncCleanup(browser.close)
+        self.context = await browser.new_context()
+        self.pages = {}
+        await self.context.route('**/*', lambda route: route.fulfill(
+            content_type='text/html; charset=utf-8', body=self.pages.get(route.request.url, '')
+        ))
+
+    async def show(self, path, html):
+        url = 'https://schools.dnevnik.ru/' + path
+        self.pages[url] = html
+        page = await self.context.new_page()
+        await page.goto(url)
+
+    async def test_open_tabs_and_date_headers(self):
+        await self.show('marks.aspx?group=1', '''
+            <h1>Журнал 7 «А» · Алгебра 2026/27</h1>
+            <table><tr><th rowspan="2">№</th><th rowspan="2">Фамилия и имя</th>
+              <th colspan="2">Сентябрь</th><th rowspan="2">Средний балл</th></tr>
+              <tr><th>01</th><th>03</th></tr>
+              <tr><td>1</td><td>Тест Первый</td><td>5</td><td>н</td><td>5</td></tr>
+              <tr><td>2</td><td>Тест Второй</td><td>4 / 5</td><td></td><td>4.5</td></tr>
+            </table>''')
+        await self.show('marks.aspx?group=2', '''
+            <h1>8Б · История</h1><table><tr><th>Ученик</th><th>15.10.2026</th></tr>
+            <tr><td>Тест Имя</td><td>3</td></tr></table>''')
+        result = await scan(self.context, lambda _: None)
+        first, second = result['tables']
+        self.assertEqual((first['group'], second['group']), ('7А', '8Б'))
+        self.assertEqual([col['date'] for col in first['lessons']], ['2026-09-01', '2026-09-03'])
+        self.assertEqual(first['lessons'][0]['rows'][1]['marks'], ['4', '5'])
+        self.assertEqual(first['lessons'][1]['rows'][0]['attendance'], 'н')
+        self.assertEqual(second['lessons'][0]['date'], '2026-10-15')
+
+    async def test_math_heading_with_table_caption(self):
+        await self.show('marks.aspx?group=6', '''
+            <h1>Математика</h1><table><caption>6 «А»</caption>
+            <tr><th>ФИО</th><th>15.10.2026 · Ответ</th></tr>
+            <tr><td>Тест Имя</td><td>5</td></tr></table>''')
+        table = (await scan(self.context, lambda _: None))['tables'][0]
+        self.assertEqual(table['group'], '6А')
+        self.assertIn('Математика', table['subject'])
+
+    async def test_discovery_waits_for_delayed_journal(self):
+        await self.show('list', '<a href="/marks.aspx?group=1">7А</a>')
+        self.pages['https://schools.dnevnik.ru/marks.aspx?group=1'] = '''
+            <table><tr><td>Загрузка</td></tr></table>
+            <script>setTimeout(() => document.body.innerHTML = `<h1>7А</h1>
+            <table><tr><th>ФИО</th><th>2026-10-15</th></tr>
+            <tr><td>Тест Имя</td><td>4</td></tr></table>`, 750)</script>'''
+        self.assertEqual(len((await scan(self.context, lambda _: None))['tables']), 1)
+        self.assertEqual(len(self.context.pages), 1)
+
+    async def test_distinct_work_types_on_one_date(self):
+        await self.show('marks.aspx?group=3', '''
+            <h1>Журнал 9В</h1>
+            <table><tr><th rowspan="2">Ученик</th><th colspan="2">01.11.2026</th>
+              <th>01.11.2026</th></tr>
+              <tr><th>Ответ</th><th>Д/Р</th><th>К/Р</th></tr>
+              <tr><td>Тест Имя</td><td>5</td><td>4</td><td>3</td></tr>
+            </table>''')
+        lessons = (await scan(self.context, lambda _: None))['tables'][0]['lessons']
+        self.assertEqual([lesson['rows'][0]['marks'] for lesson in lessons], [['5'], ['4'], ['3']])

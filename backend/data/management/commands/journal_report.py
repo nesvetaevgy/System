@@ -1,0 +1,79 @@
+import json
+from collections import Counter
+from datetime import date
+
+from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Count
+
+from data.models import Class, Lesson, Subject
+from data.services import LESSON_MARKS
+
+
+class Command(BaseCommand):
+    help = 'Сводка журнала в JSON без личных данных учеников. Только чтение.'
+
+    def add_arguments(self, parser):
+        parser.add_argument('report', choices=['catalog', 'summary', 'lessons'], nargs='?', default='summary')
+        parser.add_argument('--class-id', type=int)
+        parser.add_argument('--subject-id', type=int)
+        parser.add_argument('--quarter', type=int, choices=range(1, 5))
+        parser.add_argument('--since', type=date.fromisoformat)
+        parser.add_argument('--until', type=date.fromisoformat)
+        parser.add_argument('--limit', type=int, default=50)
+        parser.add_argument('--offset', type=int, default=0)
+
+    def handle(self, *args, **options):
+        report = options['report']
+        since, until = options['since'], options['until']
+        if since and until and since > until:
+            raise CommandError('--since должен быть не позже --until')
+        limit, offset = options['limit'], options['offset']
+        if not 1 <= limit <= 200 or offset < 0:
+            raise CommandError('Допустимы --limit 1..200 и --offset >= 0')
+        filters = {
+            'class_pk_id': options['class_id'], 'subject_pk_id': options['subject_id'],
+            'quarter': options['quarter'], 'date__gte': since, 'date__lte': until,
+        }
+        filters = {key: value for key, value in filters.items() if value is not None}
+        lessons = Lesson.objects.filter(**filters)
+        if report == 'catalog':
+            if filters:
+                raise CommandError('Для фильтрации используйте summary или lessons')
+            result = {
+                'classes': list(Class.objects.order_by('title').values('id', 'title')),
+                'subjects': list(Subject.objects.order_by('title').values('id', 'title')),
+            }
+        elif report == 'lessons':
+            rows = lessons.values('id', 'date', 'class_pk_id', 'subject_pk_id', 'quarter').annotate(
+                graphs=Count('graphs_pk', distinct=True),
+                score_entries=Count('graphs_pk__scores_pk'),
+            ).order_by('-date', '-id')
+            result = {'total': lessons.count(), 'lessons': list(rows[offset:offset + limit])}
+        else:
+            result = summarize(lessons)
+        return json.dumps({'report': report, **result}, default=str, ensure_ascii=False)
+
+
+def summarize(lessons):
+    field = 'graphs_pk__scores_pk__score'
+    counts = lessons.values(field).annotate(total=Count('graphs_pk__scores_pk'))
+    grades, marks = Counter(), Counter()
+    other = 0
+    for row in counts:
+        value = row[field]
+        if value in ('2', '3', '4', '5'):
+            grades[value] += row['total']
+        elif value and value.upper() in LESSON_MARKS:
+            marks[value.upper()] += row['total']
+        elif value:
+            other += row['total']
+    total = sum(grades.values())
+    points = sum(int(grade) * count for grade, count in grades.items())
+    return {
+        'lessons': lessons.count(),
+        'graphs': lessons.aggregate(total=Count('graphs_pk'))['total'],
+        'grades': grades,
+        'average_grade': round(points / total, 2) if total else None,
+        'marks_by_cell': marks,
+        'other_nonempty_cells': other,
+    }

@@ -1,0 +1,275 @@
+.sheet {
+    --mean-width: 76px;
+    --score-size: 28px;
+    --row: 38px;
+    --head: 32px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+.next-lesson {
+    position: sticky;
+    top: 0;
+    flex: 0 0 50px;
+    height: calc(2 * var(--head));
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+#table_add {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 26px;
+    height: 26px;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+#table_add:hover {
+    background: var(--accent-soft-hover);
+    border-color: var(--accent-soft-active);
+}
+#table_add:active { background: var(--accent-soft-active); }
+#table_add:disabled {
+    opacity: .6;
+    cursor: default;
+}
+
+#table {
+    display: flex;
+    align-items: flex-start;
+    overflow: auto;
+    min-height: 0;
+    scroll-padding: calc(2 * var(--head)) var(--mean-width) 0 calc(var(--student-name-width) + 35px);
+}
+
+#table_students {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+}
+
+.students-heading, .table-lesson_date, .table-graph_label {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-shrink: 0;
+    height: var(--head);
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: var(--font-ui);
+    font-size: var(--size-caption);
+    font-weight: 500;
+    letter-spacing: .005em;
+    white-space: nowrap;
+}
+
+.students-heading {
+    height: calc(2 * var(--head));
+}
+
+.table-student, .table-score-wrapper {
+    display: grid;
+    align-items: center;
+    height: var(--row);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.table-student { grid-template-columns: 35px var(--student-name-width); }
+.table-student_number {
+    text-align: center;
+    font: 500 var(--size-caption) var(--font-ui);
+    color: var(--text-muted);
+}
+
+.table-student_fullname {
+    margin-right: 6px;
+    padding: 3px 8px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--size-body);
+    font-weight: 500;
+    color: var(--text);
+    border-radius: var(--radius-sm);
+}
+
+.table-student_fullname[data-wait] { background: var(--wait-highlight); }
+
+.averages {
+    position: sticky;
+    right: 0;
+    z-index: 3;
+    margin-left: auto;
+    flex: 0 0 var(--mean-width);
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+}
+.mean-heading, .mean {
+    display: grid;
+    place-items: center;
+    height: var(--row);
+    border-bottom: 1px solid var(--border-subtle);
+    font: 500 var(--size-emphasis) var(--font-ui);
+}
+.mean-heading {
+    position: sticky;
+    top: 0;
+    height: calc(2 * var(--head));
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text-secondary);
+    font: 600 var(--size-caption) var(--font-ui);
+    letter-spacing: .005em;
+}
+#table_lessons, .table-graphs { display: flex; }
+.table-lesson, .table-graph { display: flex; flex-direction: column; }
+.table-lesson { position: relative; border-right: 1px solid var(--border); }
+.table-lesson.today { z-index: 0; }
+.table-lesson.today::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+}
+.table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
+.table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 8px; }
+.table-lesson_date {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font: 500 var(--size-caption) var(--font-ui);
+    color: var(--text);
+}
+.table-lesson_warning {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--orange-dark-color);
+}
+.table-lesson_warning svg { width: 15px; height: 15px; }
+.table-graph { flex: 1; min-width: 50px; }
+.table-graph + .table-graph { border-left: 1px solid var(--border-subtle); }
+.table-graph_label {
+    top: var(--head);
+    z-index: 1;
+    font-size: var(--size-caption);
+    letter-spacing: .01em;
+}
+.table-lesson_date:hover, .table-graph_label:hover {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+}
+.table-score-wrapper { position: relative; justify-items: center; }
+.table-score {
+    width: var(--score-size);
+    height: var(--score-size);
+    border-radius: var(--radius-sm);
+    font: 500 var(--size-emphasis) var(--font-ui);
+    text-align: center;
+    text-transform: uppercase;
+    cursor: text;
+    color: var(--text);
+    caret-color: currentColor;
+}
+.table-score:focus { outline: none; }
+.mean > span {
+    display: grid;
+    place-items: center;
+    height: var(--score-size);
+    padding: 0 6px;
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+}
+.sheet .purple {
+    color: var(--score-purple-text);
+    background-color: var(--score-purple-bg);
+}
+.sheet .green {
+    color: var(--score-green-text);
+    background-color: var(--score-green-bg);
+}
+.sheet .yellow {
+    color: var(--score-yellow-text);
+    background-color: var(--score-yellow-bg);
+}
+.sheet .red {
+    color: var(--score-red-text);
+    background-color: var(--score-red-bg);
+}
+.table-score.no-reason {
+    color: var(--no-reason-color);
+    background-color: transparent;
+    font-weight: 600;
+}
+.table-score.reason {
+    color: var(--reason-color);
+    background-color: transparent;
+    font-weight: 600;
+}
+.table-score.late { color: var(--text-muted); }
+.no-lessons { padding: 22px; color: var(--text-muted); min-width: 130px; font-size: var(--size-body); }
+@media (max-height: 780px), (max-width: 780px) {
+    .sheet { --row: 34px; --head: 29px; }
+}
+@media (max-width: 620px) {
+    .sheet { --mean-width: 64px; }
+    #table { scroll-padding-left: calc(22px + min(32vw, 150px)); }
+    .table-student { grid-template-columns: 22px min(32vw, 150px); }
+    .table-student_fullname { padding: 3px 4px; font-size: var(--size-caption); }
+}
+
+.suggested-column .table-graph_label {
+    color: var(--suggestion-text);
+    background-color: transparent;
+    outline: 1px dashed var(--suggestion-border);
+    outline-offset: -1px;
+}
+
+.suggestion:not(:focus-within) .table-score {
+    color: transparent;
+    background-color: transparent;
+}
+
+.score-hint {
+    position: absolute;
+    inset: 4px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+
+    border-radius: var(--button-big_border-radius);
+
+    color: var(--suggestion-text);
+    background-color: transparent;
+    outline: 1.5px dashed var(--suggestion-border);
+    outline-offset: -1px;
+    pointer-events: none;
+}
+.suggestion:focus-within .score-hint {
+    display: none;
+}
+.suggestion:focus-within .table-score {
+    color: var(--text);
+    background-color: transparent;
+    outline: 1.5px dashed var(--suggestion-border);
+    outline-offset: -1px;
+}

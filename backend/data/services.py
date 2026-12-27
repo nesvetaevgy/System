@@ -1,0 +1,239 @@
+from datetime import date, timedelta
+from json import loads
+
+from django.core.exceptions import ValidationError
+from django.core.serializers import serialize
+from django.db import transaction
+from django.db.models import F
+
+from .snapshot import cell_fields, journal as journal
+from .models import Class, File, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
+
+
+INHERITED_MARKS = {'Н', 'П', 'Д', '-'}
+LESSON_MARKS = INHERITED_MARKS | {'Б', 'О'}
+MAX_FILES = 32
+
+
+def records(objects):
+    return loads(serialize('json', objects))
+
+
+def record(instance):
+    return records([instance])[0]
+
+
+def indexed(objects):
+    return {item['pk']: item['fields'] for item in records(objects)}
+
+
+def get_all_subjects():
+    return records(Subject.objects.order_by('title').prefetch_related('classes_pk'))
+
+
+def get_all_classes():
+    return records(Class.objects.order_by('title'))
+
+
+def get_all_students():
+    return records(Student.objects.order_by('lastname', 'firstname').prefetch_related('subjects_pk'))
+
+
+def get_all_lessons():
+    return records(Lesson.objects.order_by('date').prefetch_related('graphs_pk', 'files_pk'))
+
+
+def get_all_graphs():
+    graphs = indexed(Graph.objects.prefetch_related('scores_pk', 'files_pk'))
+    weights = WorkWeight.defaults()
+    for fields in graphs.values():
+        fields['weight'] = float(WorkWeight.for_label(fields['label'], weights))
+    return graphs
+
+
+def get_all_scores():
+    return indexed(Score.objects.all())
+
+
+def get_all_files():
+    return indexed(File.objects.all())
+
+
+def save_field(instance, field, value):
+    setattr(instance, field, value)
+    instance.clean()
+    instance.save(update_fields=[field])
+
+
+def toggle_lesson(lesson_pk, field):
+    updated = Lesson.objects.filter(pk=lesson_pk).update(**{field: ~F(field)})
+    if not updated:
+        raise Lesson.DoesNotExist
+
+
+def upload_files(owner, files):
+    created = []
+    for index in range(MAX_FILES):
+        key = f'file_{index}'
+        if key in files:
+            attachment = File.objects.create(file=files[key])
+            owner.files_pk.add(attachment)
+            created.append(attachment)
+    return records(created)
+
+
+def delete_file(file_pk):
+    attachment = File.objects.get(pk=file_pk)
+    attachment.file.delete(save=False)
+    attachment.delete()
+
+
+def applies_to_graph(mark, label):
+    return not (label == 'Д/Р' and mark.upper() in {'Н', 'Д'})
+
+
+def score_record(score):
+    return {
+        'model': Score._meta.label_lower,
+        'pk': score.pk,
+        'fields': {'student_pk': score.student_pk_id, **cell_fields(score.score, score.note)},
+    }
+
+
+def create_scores(entries):
+    """Insert (graph, student, value) rows and their M2M links together."""
+    scores = Score.objects.bulk_create([
+        Score(student_pk_id=student_pk, score=value) for _, student_pk, value in entries
+    ])
+    links = Graph.scores_pk.through
+    links.objects.bulk_create([
+        links(graph_id=graph_pk, score_id=score.pk)
+        for (graph_pk, _, _), score in zip(entries, scores)
+    ])
+    return scores
+
+
+@transaction.atomic
+def update_score_score(lesson_pk, graph_pk, student_pk, value):
+    lesson = Lesson.objects.select_for_update().only('pk').get(pk=lesson_pk)
+    mark = value.upper()
+    targets = lesson.graphs_pk.all()
+    if mark not in LESSON_MARKS:
+        targets = targets.filter(pk=graph_pk)
+    columns = dict(targets.values_list('pk', 'label'))
+    if int(graph_pk) not in columns:
+        raise Graph.DoesNotExist
+    student_pk = Student.objects.values_list('pk', flat=True).get(pk=student_pk)
+    ids = [pk for pk, label in columns.items() if applies_to_graph(mark, label)]
+    existing = Score.objects.filter(graph__in=ids, student_pk_id=student_pk).annotate(graph_id=F('graph__pk'))
+    by_graph = {score.graph_id: score for score in existing}
+    if by_graph:
+        Score.objects.filter(pk__in=[score.pk for score in by_graph.values()]).update(score=value)
+        for score in by_graph.values():
+            score.score = value
+    missing = [pk for pk in ids if pk not in by_graph]
+    if missing:
+        created = create_scores([(pk, student_pk, value) for pk in missing])
+        by_graph.update(zip(missing, created))
+    return [{'graph_pk': pk, 'score': score_record(by_graph[pk])} for pk in ids]
+
+
+@transaction.atomic
+def update_score_note(graph_pk, student_pk, value):
+    graph = Graph.objects.only('pk').get(pk=graph_pk)
+    student = Student.objects.only('pk').get(pk=student_pk)
+    score, created = graph.scores_pk.get_or_create(student_pk=student, defaults={'note': value})
+    if not created:
+        save_field(score, 'note', value)
+    return score_record(score)
+
+
+@transaction.atomic
+def add_penalties(lesson_pk, rows):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 500:
+        raise ValidationError('Проверьте количество начислений.')
+    lesson = Lesson.objects.select_for_update().filter(pk=lesson_pk).first()
+    if not lesson:
+        raise ValidationError('Занятие не найдено.')
+    roster = set(Student.objects.filter(class_pk_id=lesson.class_pk_id, subjects_pk=lesson.subject_pk_id)
+                 .values_list('pk', flat=True))
+    entries = []
+    for row in rows:
+        if (not isinstance(row, dict) or type(row.get('student_pk')) is not int
+                or row['student_pk'] not in roster or not isinstance(row.get('note'), str)
+                or len(row['note']) > 2000):
+            raise ValidationError('Проверьте ученика и примечание.')
+        entries.append(LessonPenalty(lesson=lesson, student_id=row['student_pk'], note=row['note'].strip()))
+    return [dict(pk=e.pk, student_id=e.student_id, note=e.note, cancelled=False)
+            for e in LessonPenalty.objects.bulk_create(entries)]
+
+
+@transaction.atomic
+def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
+    lesson = Lesson.objects.select_for_update().filter(pk=lesson_pk).first()
+    if not lesson or not Student.objects.filter(
+        pk=student_pk, class_pk_id=lesson.class_pk_id, subjects_pk=lesson.subject_pk_id
+    ).exists():
+        raise ValidationError('Ученик не входит в группу занятия.')
+    entries = LessonPenalty.objects.filter(lesson=lesson, student_id=student_pk)
+    if action == 'add' and entry_pk is None:
+        entry = LessonPenalty.objects.create(lesson=lesson, student_id=student_pk)
+    else:
+        entry = entries.select_for_update().filter(pk=entry_pk).first()
+        if not entry:
+            raise ValidationError('Начисление не найдено.')
+        if action == 'note' and isinstance(value, str) and len(value) <= 2000:
+            entry.note = value
+            entry.save(update_fields=['note'])
+        elif action in ('cancel', 'restore'):
+            entry.cancelled = action == 'cancel'
+            entry.save(update_fields=['cancelled'])
+        else:
+            raise ValidationError('Проверьте действие и длину примечания.')
+    return dict(pk=entry.pk, student_id=student_pk, note=entry.note, cancelled=entry.cancelled)
+
+
+def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
+    fields = {'date': date.today() + timedelta(days=1)}
+    if copy_lesson_pk:
+        fields = Lesson.objects.values(
+            'date', 'theme', 'description', 'tasks', 'homework', 'change_notebooks'
+        ).get(pk=copy_lesson_pk)
+    lesson = Lesson.objects.create(
+        subject_pk=Subject.objects.get(pk=subject_pk),
+        class_pk=Class.objects.get(pk=class_pk),
+        quarter=quarter,
+        **fields,
+    )
+    return record(lesson)
+
+
+@transaction.atomic
+def create_lesson_graph(lesson_pk, graph_label):
+    lesson = Lesson.objects.select_for_update().get(pk=lesson_pk)
+    marks = {}
+    # Prefer the newest non-homework column when older data disagrees.
+    rows = lesson.graphs_pk.filter(scores_pk__isnull=False).order_by('pk').values_list(
+        'label', 'scores_pk__student_pk_id', 'scores_pk__score'
+    )
+    for label, student_pk, value in rows:
+        if value.upper() in INHERITED_MARKS and applies_to_graph(value, label):
+            if label != 'Д/Р' or student_pk not in marks:
+                marks[student_pk] = value
+    graph = lesson.graphs_pk.create(label=graph_label)
+    entries = [(graph.pk, pk, value) for pk, value in marks.items() if applies_to_graph(value, graph_label)]
+    scores = create_scores(entries) if entries else []
+    result = record(graph)
+    result['fields']['weight'] = float(WorkWeight.for_label(graph.label))
+    result['fields']['scores'] = {
+        score.student_pk_id: cell_fields(score.score, '') for score in scores
+    }
+    return result
+
+
+def delete_lesson_graph(lesson_pk, graph_label):
+    lesson = Lesson.objects.get(pk=lesson_pk)
+    graph = lesson.graphs_pk.get(label=graph_label)
+    graph_pk = graph.pk
+    graph.delete()
+    return graph_pk
