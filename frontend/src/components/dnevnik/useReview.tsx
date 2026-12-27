@@ -1,3 +1,4 @@
+import { isLocal } from '../../session'
 import {
     createContext,
     ReactNode,
@@ -70,7 +71,7 @@ export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
 
     function sync() {
         if (busy || applying) return
-        if (!['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+        if (!isLocal()) {
             setMessage('Для подключения откройте журнал на http://127.0.0.1/.')
             return
         }

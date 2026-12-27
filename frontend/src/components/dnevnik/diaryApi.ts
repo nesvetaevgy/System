@@ -1,3 +1,4 @@
+import { checkSession, csrfToken } from '../../session'
 import { Graph, Pk } from '../../types'
 import { Change, Source } from './preview'
 
@@ -29,9 +30,10 @@ export async function diaryRequest<T>(
         cache: 'no-store',
         redirect: 'error',
         keepalive: action === 'close',
-        headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session },
+        headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session, 'X-CSRFToken': csrfToken() },
         body: JSON.stringify({ action, changes }),
     })
+    checkSession(response.status)
     if (!response.headers.get('content-type')?.includes('application/json')) {
         throw new Error('Сервер журнала временно недоступен. Повторите загрузку.')
     }

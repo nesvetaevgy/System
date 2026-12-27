@@ -10,7 +10,6 @@ async function request(action: 'start' | 'status' | 'cancel') {
     sessionStorage.setItem(key, owner)
     const result = await axios.post<Report>('/interface/yandex_export', { action }, {
         headers: { 'X-Export-Session': owner }, timeout: 10000,
-        xsrfCookieName: 'csrftoken', xsrfHeaderName: 'X-CSRFToken',
     })
     return result.data
 }

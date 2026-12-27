@@ -9,9 +9,10 @@ export interface ColumnActions {
 }
 
 export const TableColumn = memo(function TableColumn({
-    lessonPk, graphPk, graph, suggestion, students, setDialog, save,
+    lessonPk, date, graphPk, graph, suggestion, students, setDialog, save,
 }: ColumnActions & {
     lessonPk: Pk
+    date: string
     graphPk: Pk | null
     graph: Graph['fields']
     students: Student[]
@@ -29,6 +30,7 @@ export const TableColumn = memo(function TableColumn({
             {students.map(({ pk, fields }) =>
                 <ScoreCell key={pk}
                     lessonPk={lessonPk}
+                    date={date}
                     graphPk={graphPk}
                     studentPk={pk}
                     studentName={`${fields.lastname} ${fields.firstname}`}

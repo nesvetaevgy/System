@@ -53,10 +53,10 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
                 title="Режим обучения" aria-pressed={learn} onClick={() => setLearn(!learn)}>
                 <IconSchool selected={learn} />
             </button>
-            <IconCopyAll onClick={copyLesson} />
-            <IconDelete onClick={removeLesson} />
+            <button type="button" aria-label="Копировать занятие" onClick={copyLesson}><IconCopyAll /></button>
+            <button type="button" aria-label="Удалить занятие" onClick={removeLesson}><IconDelete /></button>
         </>}
-        <IconClose onClick={close} />
+        <button type="button" aria-label="Закрыть" onClick={close}><IconClose /></button>
     </div>
     // Browsers also match :focus-visible on pointer-focused text fields.
     return <div id="dialog-big"

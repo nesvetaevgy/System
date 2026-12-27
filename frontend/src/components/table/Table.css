@@ -228,11 +228,41 @@
 @media (max-height: 780px), (max-width: 780px) {
     .sheet { --row: 34px; --head: 29px; }
 }
-@media (max-width: 620px) {
-    .sheet { --mean-width: 64px; }
-    #table { scroll-padding-left: calc(22px + min(32vw, 150px)); }
-    .table-student { grid-template-columns: 22px min(32vw, 150px); }
-    .table-student_fullname { padding: 3px 4px; font-size: var(--size-caption); }
+@media (max-width: 960px) {
+    .sheet {
+        --row: 48px;
+        --head: 44px;
+        --mean-width: 62px;
+        --score-size: 44px;
+        --student-name-width: clamp(94px, 31vw, 190px);
+        --size-emphasis: 16px;
+    }
+    #table {
+        scroll-padding-left: calc(23px + var(--student-name-width));
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+    }
+    #table_add { width: 44px; height: 44px; }
+    #table_add svg { width: 19px; height: 19px; }
+    .table-student { grid-template-columns: 22px var(--student-name-width); }
+    .table-student_number { font-size: 11px; }
+    .table-student_fullname {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 18px;
+        padding: 2px 3px;
+        margin-right: 2px;
+        font-size: 13px;
+    }
+    .mean-heading { font-size: 12px; }
+    .mean > span { padding-inline: 4px; font-size: 15px; }
+    .no-lessons { padding: 8px 4px; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+    .table-score:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .table-graph_label { overflow: hidden; text-overflow: ellipsis; }
+    .table-lesson_date, .table-graph_label { padding-inline: 6px; }
 }
 
 .suggested-column .table-graph_label {
@@ -273,3 +303,40 @@
     outline: 1.5px dashed var(--suggestion-border);
     outline-offset: -1px;
 }
+
+.score-picker {
+    width: min(440px, 100%);
+    max-width: 100%;
+    max-height: 95dvh;
+    margin: auto auto 0;
+    padding: 14px 12px max(14px, env(safe-area-inset-bottom));
+    color: var(--text-secondary);
+    border: 0;
+    border-radius: 20px 20px 0 0;
+    background: var(--surface);
+}
+.score-picker[open] { display: grid; gap: 10px; }
+.score-picker::backdrop { background: rgb(0 0 0 / 32%); }
+.score-picker header, .score-picker form, .score-keys {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+}
+.score-picker strong { font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
+.score-picker button, .score-picker input {
+    min-width: 0;
+    min-height: 44px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--surface-subtle);
+    color: var(--accent-pressed);
+    font-size: 16px;
+    padding: 0 9px;
+}
+.score-picker input { flex: 1; color: var(--text); }
+.score-picker button:disabled { color: var(--text-muted); }
+.score-keys button { flex: 1; font-weight: 600; font-size: 18px; color: var(--text); }
+.score-keys button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.score-picker button[type=submit] { background: var(--accent-soft); }
+.score-picker button:active { background: var(--accent-soft-active); }

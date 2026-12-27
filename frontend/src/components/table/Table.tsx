@@ -125,6 +125,7 @@ export default function Table({
                             {fields.graphs_pk.map(graphPk =>
                                 <TableColumn key={graphPk}
                                     lessonPk={pk}
+                                    date={formatDate(fields.date)}
                                     graphPk={graphPk}
                                     graph={allGraphs[graphPk]}
                                     suggestion={hints.get(pk)?.find(column => column.graph === graphPk)}
@@ -136,6 +137,7 @@ export default function Table({
                             {hints.get(pk)?.filter(column => !column.graph).map(change =>
                                 <TableColumn key={`new:${change.label}`}
                                     lessonPk={pk}
+                                    date={formatDate(fields.date)}
                                     graphPk={null}
                                     graph={{ label: change.label, scores: {}, files_pk: [], note: '' }}
                                     suggestion={change}

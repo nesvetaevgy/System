@@ -16,7 +16,17 @@
 }
 
 @media (max-width: 960px) {
-    #app:has(#dialog-big) { height: auto; }
+    #app {
+        --gutter: 6px;
+        --page-gap: 6px;
+        --radius-xl: 14px;
+        --size-body: 14px;
+        --size-caption: 13px;
+        --button-big_height: 44px;
+        padding-bottom: max(var(--page-gap), env(safe-area-inset-bottom));
+    }
+    #app-wrapper { min-height: 0; }
+    #app:has(#dialog-big) #navigation { display: none; }
 }
 
 .app-status {

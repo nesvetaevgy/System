@@ -50,6 +50,19 @@ function prepareSync() {
     return api
 }
 
+test('форма выхода использует POST с токеном Django', async () => {
+    document.cookie = 'csrftoken=logout-token'
+    try {
+        render(<JournalProvider><App /></JournalProvider>)
+        const logout = await screen.findByRole('button', { name: 'Выйти из журнала' }) as HTMLButtonElement
+        expect(logout.form?.getAttribute('action')).toBe('/logout/')
+        expect(logout.form?.method).toBe('post')
+        expect(new FormData(logout.form!).get('csrfmiddlewaretoken')).toBe('logout-token')
+    } finally {
+        document.cookie = 'csrftoken=; Max-Age=0'
+    }
+})
+
 test('подсказки не сохраняются при фокусе и отмене', async () => {
     const api = prepareSync()
     render(<JournalProvider><App /></JournalProvider>)

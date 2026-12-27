@@ -21,9 +21,7 @@ export function fetchPost<Result>(
 
     async function send() {
         const url = `/interface/${method}`
-        const answer = method === 'change_penalty' || method === 'import_yandex'
-            ? await axios.post<Answer<Result>>(url, data, { xsrfCookieName: 'csrftoken', xsrfHeaderName: 'X-CSRFToken' })
-            : await axios.post<Answer<Result>>(url, data)
+        const answer = await axios.post<Answer<Result>>(url, data)
         return answer.data.result
     }
 

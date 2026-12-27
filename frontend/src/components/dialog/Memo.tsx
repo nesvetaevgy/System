@@ -24,7 +24,7 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
             const reviewed = { recipient, school, director, title, date, signature,
                 body: [text, reason.trim()].filter(Boolean).join('\n') }
             const response = await axios.post('/interface/memo_docx', new URLSearchParams(reviewed), {
-                responseType: 'blob', xsrfCookieName: 'csrftoken', xsrfHeaderName: 'X-CSRFToken',
+                responseType: 'blob',
             })
             const link = document.createElement('a')
             link.href = URL.createObjectURL(response.data)
