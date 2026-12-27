@@ -103,6 +103,9 @@ __marimo__/
 .env.*
 !.env.example
 .django-secret-key
+.journal-password*
+ngrok.yml
+ngrok.exe
 *.pem
 *.key
 *.pfx
@@ -124,6 +127,7 @@ node_modules/
 
 # Из поставки nginx в Git хранится только конфигурация проекта
 /prx/*
-!/prx/conf/
-/prx/conf/*
-!/prx/conf/nginx.conf
+/proxy/*
+!/proxy/conf/
+/proxy/conf/*
+!/proxy/conf/nginx.conf
