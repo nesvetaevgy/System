@@ -15,6 +15,7 @@ from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+STATE_DIR = Path(os.environ.get('JOURNAL_STATE', BASE_DIR))
 
 
 # Quick-start development settings - unsuitable for production
@@ -22,14 +23,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or (
-    BASE_DIR / ".django-secret-key"
+    STATE_DIR / ".django-secret-key"
 ).read_text(encoding="utf-8").strip()
 
 DEBUG = False
 JOURNAL_TUNNEL_SUFFIXES = ('.ngrok-free.app', '.ngrok-free.dev')
 ALLOWED_HOSTS = ['127.0.0.1', 'localhost', *JOURNAL_TUNNEL_SUFFIXES]
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_JOURNAL_SCHEME', 'https')
-JOURNAL_PASSWORD_FILE = BASE_DIR / '.journal-password'
+JOURNAL_PASSWORD_FILE = STATE_DIR / '.journal-password'
 JOURNAL_BUILD = BASE_DIR.parent / 'frontend' / 'build'
 
 # nginx serves the journal on port 80 and forwards requests to Django on 8000.
@@ -87,7 +88,7 @@ WSGI_APPLICATION = 'web.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': STATE_DIR / 'db.sqlite3',
     }
 }
 
@@ -130,7 +131,7 @@ STATIC_URL = 'static/'
 STATIC_ROOT = 'staticfiles/'
 
 MEDIA_URL = 'media/'
-MEDIA_ROOT = BASE_DIR / 'mediafiles'
+MEDIA_ROOT = STATE_DIR / 'mediafiles'
 
 # The local journal has no email features. Do not send or print messages.
 MAILERS = {}

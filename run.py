@@ -1,38 +1,119 @@
-"""Windows desktop entry point for the local journal."""
+"""One Windows entry point for the Docker journal."""
 import argparse
-import re
-import shutil
 import ctypes
 import http.client
 import os
 from pathlib import Path
-import socket
+import re
+import shutil
 import subprocess
+import tempfile
 import time
-
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / 'backend'
-PROXY = ROOT / 'proxy'
-INDEX = ROOT / 'frontend' / 'build' / 'index.html'
 HOST = '127.0.0.1'
-URL = f'http://{HOST}/'
+URL = 'http://localhost/'
 HEALTH = '/health/'
 READY = b'journal-ready'
 HTTP_TIMEOUT = 6
-STARTUP_TIMEOUT = 30
+APP = 'school-journal'
+TUNNEL = APP + '-ngrok'
+OWNER = 'journal.root=' + str(ROOT)
+FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
-def port_free(port):
-    # Windows can take over two seconds to refuse a loopback connection.
-    # Test availability directly instead of inferring it from an HTTP timeout.
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+def command(*args):
+    return subprocess.check_output(args, cwd=ROOT, creationflags=FLAGS, text=True, encoding='utf8').strip()
+
+
+def require_branch(mode):
+    if command('git', 'branch', '--show-current') != mode:
+        raise RuntimeError(f'Для этого запуска нужна ветка {mode}.')
+    if mode == 'main' and command('git', 'status', '--porcelain'):
+        raise RuntimeError('Для ngrok нужна чистая ветка main.')
+
+
+def build(mode):
+    require_branch(mode)
+    image = APP + ':' + mode
+    # Stage only versioned application sources. Never hand a working database to BuildKit.
+    with tempfile.TemporaryDirectory(prefix='journal-build-') as directory:
+        names = command('git', 'ls-files', '-z', '--', 'Dockerfile', '.dockerignore',
+                        'devops/container.py', 'proxy/conf/nginx.conf', 'backend', 'frontend')
+        for name in names.rstrip('\0').split('\0'):
+            source = ROOT / name
+            if source.is_file() and not source.is_symlink():
+                dest = Path(directory) / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, dest)
+        subprocess.run(['docker', 'build', '-t', image, directory], cwd=ROOT, creationflags=FLAGS, check=True)
+    require_branch(mode)
+    return command('docker', 'image', 'inspect', '--format', '{{.Id}}', image)
+
+
+def owned(name):
+    return command('docker', 'ps', '-aq', '--filter', 'label=' + OWNER,
+                   '--filter', 'name=^/' + name + '$')
+
+
+def remove(name):
+    ident = owned(name)
+    if ident:
+        command('docker', 'stop', ident)
+        if owned(name) == ident:
+            command('docker', 'rm', ident)
+
+
+def stop_tunnel():
+    remove(TUNNEL)
+
+
+def stop():
+    stop_tunnel()
+    remove(APP)
+
+
+def start_services(mode='dev'):
+    for path in ('db.sqlite3', '.journal-password', '.django-secret-key'):
+        if not (WEB / path).is_file():
+            raise RuntimeError('Проверьте базу, ключ и пароль журнала. Отсутствует ' + path)
+    image = build(mode)
+    if owned(TUNNEL):
+        raise RuntimeError('Сначала закройте туннель командой run.py stop-tunnel.')
+    current = owned(APP)
+    if current:
+        state = command('docker', 'inspect', '--format', '{{.Image}} {{.State.Running}} {{index .Config.Labels "journal.mode"}}', current)
+        if state == f'{image} true {mode}':
+            wait_ready(mode)
+            return current
+        remove(APP)
+    ports = ['-p', '127.0.0.1:80:80', '-p', '127.0.0.1:8000:8001'] if mode == 'dev' else ['-p', '127.0.0.1:8088:8088']
+    ident = command('docker', 'run', '-d', '--name', APP, '--label', OWNER,
+                    '--label', 'journal.mode=' + mode, '--init', '--security-opt=no-new-privileges',
+                    '--mount', f'type=bind,source={WEB},target=/state', '-e', 'JOURNAL_MODE=' + mode, *ports, image)
+    wait_ready(mode)
+    return ident
+
+
+def wait_ready(mode):
+    deadline = time.monotonic() + 60
+    while True:
         try:
-            probe.bind((HOST, port))
-        except OSError:
-            return False
-        return True
+            if mode == 'main':
+                verify_gateway()
+            else:
+                check_http(80)
+            return
+        except (ConnectionError, TimeoutError, http.client.HTTPException, RuntimeError) as error:
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Журнал не готов. Проверьте Docker Desktop и порты.') from error
+            time.sleep(.5)
+
+
+def launch():
+    start_services()
+    os.startfile(URL)
 
 
 def check_http(port):
@@ -45,7 +126,7 @@ def check_http(port):
                 and response.read(len(READY) + 1) == READY):
             return True
     except ConnectionRefusedError:
-        return False
+        raise
     except TimeoutError as error:
         raise RuntimeError(f'Сервер на порту {port} не ответил за {HTTP_TIMEOUT} секунд. Повторите запуск.') from error
     except (http.client.HTTPException, OSError, ValueError):
@@ -53,48 +134,6 @@ def check_http(port):
     finally:
         connection.close()
     raise RuntimeError(f'На порту {port} получен неожиданный ответ. Проверьте запуск Django и nginx.')
-
-
-def ready(port):
-    return not port_free(port) and check_http(port)
-
-
-def ensure_service(port, command, directory):
-    if ready(port):
-        return
-    process = subprocess.Popen(command, cwd=directory, creationflags=subprocess.CREATE_NO_WINDOW,
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + STARTUP_TIMEOUT
-    delay = 0.05
-    while time.monotonic() < deadline:
-        if ready(port):
-            return
-        if process.poll() is not None:
-            break
-        # Detect a fast nginx start early without busy polling during Django startup.
-        time.sleep(delay)
-        delay = min(delay * 2, 0.25)
-    raise RuntimeError(f'Не удалось запустить {command[0].name} на порту {port}. См. раздел запуска в README.md.')
-
-
-def start_services():
-    if not INDEX.is_file():
-        raise RuntimeError('Отсутствует frontend/build/index.html. Соберите интерфейс журнала.')
-    if not (WEB / 'db.sqlite3').is_file():
-        raise RuntimeError('Не найдена база журнала backend/db.sqlite3.')
-    if not (WEB / '.journal-password').is_file():
-        raise RuntimeError('Сначала настройте пароль журнала по инструкции в README.md.')
-    python = WEB / '.venv' / 'Scripts' / 'python.exe'
-    ensure_service(8000, [
-        python, '-X', 'utf8', '-m', 'waitress', f'--listen={HOST}:8000',
-        '--max-request-body-size=16777216', 'web.wsgi:application',
-    ], WEB)
-    ensure_service(80, [PROXY / 'nginx.exe'], PROXY)
-
-
-def launch():
-    start_services()
-    os.startfile(URL)
 
 
 def launch_once():
@@ -135,28 +174,25 @@ def verify_gateway():
 
 
 def tunnel(domain):
+    require_branch('main')
     if domain and not re.fullmatch(r'[a-z0-9-]+\.ngrok-free\.(dev|app)', domain):
         raise ValueError('Укажите только домен ngrok без https и пути.')
-    executable = shutil.which('ngrok.exe') or Path(os.environ['LOCALAPPDATA']) / 'Programs/ngrok/ngrok.exe'
-    if not Path(executable).is_file():
-        raise RuntimeError('Установите ngrok из Microsoft Store.')
-    start_services()
+    config = Path(os.environ['LOCALAPPDATA']) / 'ngrok/ngrok.yml'
+    if not config.is_file():
+        raise RuntimeError('Настройте ngrok по инструкции в README.md.')
+    ident = start_services('main')
+    require_branch('main')
     verify_gateway()
-    command = [executable, 'http', '127.0.0.1:8088', '--inspect=false']
+    args = ['docker', 'run', '--rm', '-it', '--name', TUNNEL, '--label', OWNER,
+            '--network', 'container:' + ident, '--log-driver', 'none',
+            '--mount', f'type=bind,source={config},target=/ngrok.yml,readonly',
+            'ngrok/ngrok:3', 'http', '127.0.0.1:8088', '--config=/ngrok.yml', '--inspect=false']
     if domain:
-        command.append('--url=https://' + domain)
-    # A running tunnel owns this mutex until the console closes.
-    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
-    kernel.CreateMutexW.restype = ctypes.c_void_p
-    handle = kernel.CreateMutexW(None, False, 'Local\\SchoolJournalTunnel')
-    if not handle:
-        raise ctypes.WinError(ctypes.get_last_error())
+        args.append('--url=https://' + domain)
     try:
-        if ctypes.get_last_error() == 183:
-            raise RuntimeError('Туннель журнала уже запущен.')
-        subprocess.run(command, check=True)
-    finally:
-        kernel.CloseHandle(ctypes.c_void_p(handle))
+        subprocess.run(args, cwd=ROOT, check=True)
+    except KeyboardInterrupt:
+        stop_tunnel()
 
 
 def powershell(script):
@@ -177,38 +213,6 @@ def shortcut():
     $link.Description = 'Открыть электронный журнал'
     $link.Save()
     """)
-
-
-def stop_tunnel():
-    powershell(r"""
-    $python = Join-Path (Get-Location).Path 'backend\.venv\Scripts\python.exe'
-    foreach ($agent in Get-CimInstance Win32_Process -Filter "Name='ngrok.exe'") {
-        if ($agent.CommandLine -notlike '*http 127.0.0.1:8088 --inspect=false*') { continue }
-        $runner = Get-CimInstance Win32_Process -Filter "ProcessId=$($agent.ParentProcessId)"
-        if ($runner.CommandLine -notmatch 'run\.py"?\s+ngrok(\s|$)') { continue }
-        $venv = Get-CimInstance Win32_Process -Filter "ProcessId=$($runner.ParentProcessId)"
-        if ($runner.ExecutablePath -eq $python -or $venv.ExecutablePath -eq $python) {
-            Stop-Process -Id $agent.ProcessId
-        }
-    }
-    """)
-
-
-def stop():
-    stop_tunnel()
-    # Only stop services identified by both the journal probe and their executable.
-    if ready(80):
-        subprocess.run([PROXY / 'nginx.exe', '-s', 'quit'], cwd=PROXY, check=True)
-    if ready(8000):
-        powershell(r"""
-        $listener = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8000 -State Listen
-        $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
-        $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($proc.ParentProcessId)"
-        $python = Join-Path (Get-Location).Path 'backend\.venv\Scripts\python.exe'
-        if (($parent.ExecutablePath -ne $python -and $proc.ExecutablePath -ne $python) -or
-            $proc.CommandLine -notlike '*-m waitress *web.wsgi:application*') { throw 'Unknown server' }
-        Stop-Process -Id $proc.ProcessId
-        """)
 
 
 def main():

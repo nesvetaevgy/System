@@ -1,0 +1,19 @@
+FROM node:24-slim AS ui
+WORKDIR /ui
+COPY frontend/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build && node -e "const fs=require('fs'),m=require('./build/asset-manifest.json'),h=fs.readFileSync('build/index.html','utf8'); if(!m.entrypoints.length || !m.entrypoints.every(p=>fs.existsSync('build/'+p)&&h.includes(p)))process.exit(1)"
+
+FROM python:3.14-slim AS server
+WORKDIR /app/backend
+COPY backend/requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
+ENV PYTHONDONTWRITEBYTECODE=1 JOURNAL_STATE=/state
+COPY backend/ ./
+COPY proxy/conf/nginx.conf /app/nginx.conf
+COPY devops/container.py /app/container.py
+COPY --from=ui /ui/build /app/frontend/build
+COPY frontend/public/favicon.png /app/frontend/public/
+CMD ["python", "/app/container.py"]

@@ -1,5 +1,5 @@
+import os
 import unittest
-import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, call, patch
@@ -11,19 +11,17 @@ from run import verify_gateway
 class LauncherTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        index = root / 'index.html'
-        index.write_text('<html>journal</html>', encoding='utf8')
-        (root / 'db.sqlite3').touch()
-        (root / '.journal-password').touch()
-        self.enterContext(patch.object(launcher, 'INDEX', index))
+        for name in ('db.sqlite3', '.journal-password', '.django-secret-key'):
+            (root / name).touch()
         self.enterContext(patch.object(launcher, 'WEB', root))
-        self.spawn = self.enterContext(patch('run.subprocess.Popen'))
-        self.spawn.return_value.poll.return_value = None
-        self.open_url = self.enterContext(patch('run.os.startfile'))
+        self.open_url = self.enterContext(patch('run.os.startfile', create=True))
+        self.command = self.enterContext(patch('run.command'))
+        self.spawn = self.enterContext(patch('run.subprocess.run'))
         self.connection = self.enterContext(patch('run.http.client.HTTPConnection')).return_value
         self.response = self.connection.getresponse.return_value
         self.response.status = 200
-        self.response.getheader.return_value = None
+        self.response.getheader.return_value = 'local-v1'
+        self.response.read.return_value = launcher.READY
 
     @patch('run.launch', side_effect=[RuntimeError('startup failed'), None])
     def test_error_does_not_block_retry(self, launch):
@@ -32,61 +30,85 @@ class LauncherTests(unittest.TestCase):
         launcher.launch_once()
         self.assertEqual(launch.call_count, 2)
 
-    def test_real_windows_port(self):
-        with socket.socket() as listener:
-            listener.bind((launcher.HOST, 0))
-            listener.listen()
-            port = listener.getsockname()[1]
-            self.assertFalse(launcher.port_free(port))
-        self.assertFalse(launcher.ready(port))
-        self.connection.request.assert_not_called()
+    def test_dev_refuses_tunnel(self):
+        self.command.return_value = 'dev'
+        with self.assertRaisesRegex(RuntimeError, 'main'):
+            launcher.tunnel(None)
+        self.spawn.assert_not_called()
+
+    def test_main_refuses_local_launch(self):
+        self.command.return_value = 'main'
+        with self.assertRaisesRegex(RuntimeError, 'dev'):
+            launcher.launch()
+        self.open_url.assert_not_called()
+
+    def test_dirty_main_refuses_tunnel(self):
+        self.command.side_effect = ['main', ' M run.py']
+        with self.assertRaisesRegex(RuntimeError, 'чистая'):
+            launcher.tunnel(None)
+        self.spawn.assert_not_called()
 
     def test_slow_server(self):
         self.connection.request.side_effect = TimeoutError()
         with self.assertRaisesRegex(RuntimeError, 'не ответил'):
-            launcher.check_http(8000)
+            launcher.check_http(80)
         self.connection.close.assert_called_once()
 
-    @patch('run.time.sleep')
-    @patch('run.port_free')
-    def test_start_then_reuse(self, free, sleep):
-        self.response.read.return_value = b'journal-ready'
-        self.response.getheader.side_effect = [None, 'local-v1'] * 2
-        # Django responds immediately after spawning, nginx after the first pause.
-        free.side_effect = [True, False, True, True, False]
+    @patch('run.build', return_value='image')
+    def test_start_then_reuse(self, build):
+        self.command.side_effect = ['', '', 'id', '', 'id', 'image true dev']
         launcher.launch()
-        sleep.assert_called_once_with(0.05)
-        self.assertEqual([item.kwargs['cwd'] for item in self.spawn.call_args_list],
-                         [launcher.WEB, launcher.PROXY])
-        command = self.spawn.call_args_list[0].args[0]
-        self.assertIn('waitress', command)
-        self.assertIn('--listen=127.0.0.1:8000', command)
-        free.reset_mock()
-        free.side_effect = None
-        free.return_value = False
+        launch = self.command.call_args.args
+        self.assertIn('127.0.0.1:80:80', launch)
+        self.assertIn('127.0.0.1:8000:8001', launch)
+        self.assertNotIn('127.0.0.1:8088:8088', launch)
         launcher.launch()
-        self.assertEqual(free.call_args_list, [call(8000), call(80)])
-        self.assertEqual(self.spawn.call_count, 2)
         self.assertEqual(self.open_url.call_args_list, [call(launcher.URL)] * 2)
-        self.assertEqual(self.connection.request.call_args_list, [call('GET', '/health/')] * 4)
-        self.assertEqual(launcher.PROXY, Path(__file__).resolve().parents[1] / 'proxy')
+        self.assertEqual(sum(c.args[:2] == ('docker', 'run') for c in self.command.call_args_list), 1)
+
+    @patch('run.build', return_value='image')
+    @patch('run.verify_gateway')
+    def test_main_only_binds_gateway(self, verify, build):
+        self.command.side_effect = ['', '', 'id']
+        launcher.start_services('main')
+        args = self.command.call_args.args
+        self.assertEqual([x for x in args if x.startswith('127.')], ['127.0.0.1:8088:8088'])
+        verify.assert_called_once()
 
     def test_password_required_before_starting_services(self):
         (launcher.WEB / '.journal-password').unlink()
         with self.assertRaisesRegex(RuntimeError, 'пароль'):
             launcher.launch()
-        self.spawn.assert_not_called()
+        self.command.assert_not_called()
         self.open_url.assert_not_called()
 
-    @patch('run.port_free', return_value=False)
-    def test_occupied_port(self, free):
-        for body in [b'<html>other service</html>', b'{"ok":true,"result":[]}', b'journal-ready-extra']:
-            with self.subTest(size=len(body)):
-                self.response.read.return_value = body
-                with self.assertRaisesRegex(RuntimeError, '8000'):
-                    launcher.launch()
-                self.spawn.assert_not_called()
-                self.open_url.assert_not_called()
+    def test_stop_only_project_containers(self):
+        self.command.return_value = ''
+        launcher.stop()
+        for args in self.command.call_args_list:
+            self.assertEqual(args.args[:2], ('docker', 'ps'))
+            self.assertIn('label=' + launcher.OWNER, args.args)
+
+    @patch('run.start_services', return_value='verified')
+    @patch('run.verify_gateway')
+    @patch('run.require_branch')
+    def test_tunnel_pinned_to_verified_container(self, branch, verify, start):
+        with patch.dict(os.environ, LOCALAPPDATA=str(launcher.WEB)):
+            (launcher.WEB / 'ngrok').mkdir()
+            (launcher.WEB / 'ngrok/ngrok.yml').touch()
+            verify.side_effect = RuntimeError('blocked')
+            with self.assertRaisesRegex(RuntimeError, 'blocked'):
+                launcher.tunnel(None)
+            self.spawn.assert_not_called()
+            verify.side_effect = None
+            launcher.tunnel('test.ngrok-free.dev')
+            start.assert_called_with('main')
+            args = self.spawn.call_args.args[0]
+            self.assertIn('container:verified', args)
+            self.assertIn('--inspect=false', args)
+            self.assertIn('127.0.0.1:8088', args)
+            self.assertIn('--url=https://test.ngrok-free.dev', args)
+            self.assertTrue(any(x.endswith(',readonly') for x in args))
 
     def test_error_status_skips_body(self):
         self.response.status = 502
@@ -95,33 +117,20 @@ class LauncherTests(unittest.TestCase):
         self.response.read.assert_not_called()
         self.connection.close.assert_called_once()
 
-    @patch('run.port_free', return_value=False)
-    def test_wrong_proxy_does_not_open_browser(self, free):
-        self.response.read.return_value = launcher.READY
-        with self.assertRaisesRegex(RuntimeError, '80'):
+    @patch('run.time.monotonic', side_effect=[0, 60])
+    @patch('run.build', return_value='image')
+    def test_wrong_proxy_does_not_open_browser(self, build, clock):
+        self.command.side_effect = ['', '', 'id']
+        self.response.getheader.return_value = None
+        with self.assertRaisesRegex(RuntimeError, 'не готов'):
             launcher.launch()
-        self.spawn.assert_not_called()
         self.open_url.assert_not_called()
 
     @patch('run.time.sleep')
-    @patch('run.port_free', return_value=True)
-    def test_failed_process_stops_polling(self, free, sleep):
-        self.spawn.return_value.poll.return_value = 1
-        with self.assertRaisesRegex(RuntimeError, 'python.exe'):
-            launcher.launch()
-        sleep.assert_not_called()
-        self.spawn.assert_called_once()
-        self.open_url.assert_not_called()
-
-    @patch('run.time.monotonic', side_effect=[0, 0, 1, 2, 3, 4, 30])
-    @patch('run.time.sleep')
-    @patch('run.port_free', return_value=True)
-    def test_startup_timeout(self, free, sleep, clock):
-        with self.assertRaisesRegex(RuntimeError, '8000'):
-            launcher.launch()
-        self.assertEqual(sleep.call_args_list, [call(t) for t in (0.05, 0.1, 0.2, 0.25, 0.25)])
-        self.spawn.assert_called_once()
-        self.open_url.assert_not_called()
+    def test_wait_for_startup(self, sleep):
+        self.connection.request.side_effect = [ConnectionRefusedError(), None]
+        launcher.wait_ready('dev')
+        sleep.assert_called_once()
 
     @staticmethod
     def gateway_response(status):

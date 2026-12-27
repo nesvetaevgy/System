@@ -1,71 +1,74 @@
-"""Проверка рабочей сборки через локальный nginx с полностью подменённым API."""
-
+"""Проверка Docker-образа с вымышленными данными и полностью подменённым API."""
 import http.client
 import os
+from pathlib import Path
 import secrets
 import subprocess
 import sys
 import tempfile
-import threading
 import time
-from pathlib import Path
-
 from datetime import date, timedelta
-from unittest import TestCase
+from unittest import TestCase, addModuleCleanup
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'backend'))
 os.environ['DJANGO_SECRET_KEY'] = secrets.token_urlsafe(64)
 os.environ['DJANGO_SETTINGS_MODULE'] = 'web.settings'
-from django.conf import settings
 from django.contrib.auth.hashers import make_password
-from django.core.wsgi import get_wsgi_application
-from waitress import create_server
+from run import build
 
 ORIGIN = 'http://127.0.0.1:18084'
 PASSWORD = secrets.token_urlsafe(24)
 
 
-def setUpModule():
-    global tmp, server, proxy
-    tmp = tempfile.TemporaryDirectory()
-    base = Path(tmp.name)
-    settings.DATABASES['default']['NAME'] = ':memory:'
-    settings.MEDIA_ROOT = base / 'media'
-    settings.JOURNAL_PASSWORD_FILE = base / 'key'
-    settings.JOURNAL_PASSWORD_FILE.write_text(make_password(PASSWORD))
-    settings.CSRF_TRUSTED_ORIGINS = [ORIGIN]
-    server = create_server(get_wsgi_application(), host='127.0.0.1', port=18085)
-    threading.Thread(target=server.run, daemon=True).start()
-    for folder in ('conf', 'logs', 'temp'):
-        (base / folder).mkdir()
-    config = (ROOT / 'proxy/conf/nginx.conf').read_text()
-    for old, new in ((':8000', ':18085'), (':8088', ':18086'), (':80;', ':18084;')):
-        config = config.replace(old, new)
-    (base / 'conf/nginx.conf').write_text(config)
-    proxy = subprocess.Popen([ROOT / 'proxy/nginx.exe'], cwd=base, creationflags=subprocess.CREATE_NO_WINDOW)
-    time.sleep(1)
-    if proxy.poll() is not None:
-        raise RuntimeError('Test nginx did not start')
-    import unittest
-    unittest.addModuleCleanup(stop_services)
-
-    for url, status in [('/health/',200), ('/',302), ('/login/',200), ('/interface/get_journal',401), ('/admin/',404), ('/mediafiles/demo',401)]:
-        c = http.client.HTTPConnection('127.0.0.1',18086,timeout=5)
-        c.request('GET',url,headers={'Host':'test.ngrok-free.dev','X-Forwarded-Proto':'https'})
-        r = c.getresponse()
-        if r.status != status:
-            raise AssertionError((url, r.status))
+def probe(port, path, status, scheme='https'):
+    headers = {'Host': 'test.ngrok-free.dev', 'X-Forwarded-Proto': scheme} if port == 18086 else {}
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    try:
+        c.request('GET', path, headers=headers)
+        response = c.getresponse()
+        if response.status != status:
+            raise AssertionError((path, response.status, status))
+        if path == '/health/' and status == 200 and response.read() != b'journal-ready':
+            raise AssertionError('Unexpected server')
+    finally:
         c.close()
 
 
-def stop_services():
-    subprocess.run([ROOT / 'proxy/nginx.exe', '-s','quit'], cwd=tmp.name, check=True)
-    proxy.wait(timeout=10)
-    server.close()
-    tmp.cleanup()
+def setUpModule():
+    tmp = tempfile.TemporaryDirectory()
+    addModuleCleanup(tmp.cleanup)
+    base = Path(tmp.name)
+    (base / '.django-secret-key').write_text(secrets.token_urlsafe(64))
+    (base / '.journal-password').write_text(make_password(PASSWORD))
+    (base / 'db.sqlite3').touch()
+    image = build('dev')
+    for mode, port, target in [('dev', 18084, 80), ('main', 18086, 8088)]:
+        # Simulate both proxy modes without opening a tunnel or publishing admin.
+        ident = subprocess.check_output([
+            'docker', 'run', '--rm', '-d', '--init', '-p', f'127.0.0.1:{port}:{target}',
+            '--mount', f'type=bind,source={base},target=/state,readonly',
+            '-e', 'JOURNAL_MODE=' + mode, image,
+        ], text=True).strip()
+        addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                probe(port, '/health/', 200)
+                break
+            except (OSError, http.client.HTTPException, AssertionError):
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(.5)
+        for path, status in [('/', 302), ('/login/', 200), ('/interface/get_journal', 401),
+                             ('/admin/', 404), ('/mediafiles/demo', 401)]:
+            probe(port, path, status)
+    probe(18086, '/health/', 403, 'http')
+    for path in ('/interface/dnevnik', '/interface/yandex_export'):
+        probe(18086, path, 404)
 
 
 def snapshot():
