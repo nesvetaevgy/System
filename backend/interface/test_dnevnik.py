@@ -7,8 +7,10 @@ from playwright.async_api import async_playwright
 
 from .dnevnik import DiaryError, Reader, dispatch, journal_url, scan
 
+from .test_support import SignedInJournal
 
-class BrowserEndpointTests(SimpleTestCase):
+
+class BrowserEndpointTests(SignedInJournal, SimpleTestCase):
     def post(self, action, **headers):
         return self.client.post('/interface/dnevnik', {'action': action}, content_type='application/json',
                                 HTTP_X_DIARY_SESSION=str(uuid4()), **headers)

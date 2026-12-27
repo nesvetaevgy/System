@@ -3,10 +3,19 @@ from pathlib import Path
 
 from django.apps import apps
 from django.contrib import admin
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.views.static import serve
 
+from . import access, files
+
+
 urlpatterns = [
+    path('health/', files.health),
+    path('login/', access.login),
+    path('logout/', access.logout),
+    path('', files.index),
+    path('mediafiles/<path:name>', files.attachment),
+    re_path(r'^(?P<name>favicon\.png|static/(?:js|css|media)/.+)$', files.asset),
     path('admin/', admin.site.urls),
     path('interface/', include('interface.urls')),
 ]
