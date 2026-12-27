@@ -147,6 +147,9 @@
     cursor: pointer;
 }
 .mobile-filters select:first-child { color: var(--accent-pressed); }
+#navigation .topbar > .group-button .button.selected,
+#navigation .mobile-filters select:first-child { font-weight: bold; }
+#navigation .mobile-filters select:first-child option:not(:checked) { font-weight: normal; }
 @media (max-width: 639px) {
     .mobile-filters select:nth-child(3):last-child { grid-column: 1 / -1; }
 }
