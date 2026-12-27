@@ -16,6 +16,9 @@ INDEX = ROOT / 'frontend' / 'build' / 'index.html'
 HOST = '127.0.0.1'
 URL = f'http://{HOST}/'
 API = '/interface/get_all_subjects'
+HTTP_TIMEOUT = 6
+STARTUP_TIMEOUT = 30
+MAX_RESPONSE_SIZE = 65536
 
 
 def port_free(port):
@@ -30,25 +33,30 @@ def port_free(port):
         return True
 
 
-def ready(port, path):
-    if port_free(port):
+def matches_journal(response, path):
+    if response.status != 200:
         return False
-    connection = http.client.HTTPConnection(HOST, port, timeout=6)
+    content = response.read(MAX_RESPONSE_SIZE + 1)
+    if len(content) > MAX_RESPONSE_SIZE:
+        return False
+    if path == '/':
+        return content == INDEX.read_bytes()
+    if path != API:
+        return False
+    data = json.loads(content)
+    return isinstance(data, dict) and data.get('ok') is True and isinstance(data.get('result'), list)
+
+
+def check_http(port, path):
+    connection = http.client.HTTPConnection(HOST, port, timeout=HTTP_TIMEOUT)
     try:
         connection.request('GET', path)
-        response = connection.getresponse()
-        content = response.read(65536)
-        if response.status == 200:
-            if path == '/' and content == INDEX.read_bytes():
-                return True
-            if path == API:
-                data = json.loads(content)
-                if isinstance(data, dict) and data.get('ok') is True and isinstance(data.get('result'), list):
-                    return True
+        if matches_journal(connection.getresponse(), path):
+            return True
     except ConnectionRefusedError:
         return False
     except TimeoutError as error:
-        raise RuntimeError(f'Сервер на порту {port} не ответил за 6 секунд. Повторите запуск.') from error
+        raise RuntimeError(f'Сервер на порту {port} не ответил за {HTTP_TIMEOUT} секунд. Повторите запуск.') from error
     except (http.client.HTTPException, OSError, ValueError):
         pass
     finally:
@@ -56,18 +64,25 @@ def ready(port, path):
     raise RuntimeError(f'На порту {port} получен неожиданный ответ. Проверьте запуск Django и nginx.')
 
 
+def ready(port, path):
+    return not port_free(port) and check_http(port, path)
+
+
 def ensure_service(port, path, command, directory):
     if ready(port, path):
         return
     process = subprocess.Popen(command, cwd=directory, creationflags=subprocess.CREATE_NO_WINDOW,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + STARTUP_TIMEOUT
+    delay = 0.05
     while time.monotonic() < deadline:
         if ready(port, path):
             return
         if process.poll() is not None:
             break
-        time.sleep(0.25)
+        # Detect a fast nginx start early without busy polling during Django startup.
+        time.sleep(delay)
+        delay = min(delay * 2, 0.25)
     raise RuntimeError(f'Не удалось запустить {command[0].name} на порту {port}. См. раздел запуска в README.md.')
 
 
@@ -79,7 +94,8 @@ def launch():
     python = WEB / '.venv' / 'Scripts' / 'python.exe'
     ensure_service(8000, API, [python, '-X', 'utf8', 'manage.py', 'runserver', f'{HOST}:8000', '--noreload'], WEB)
     ensure_service(80, '/', [PROXY / 'nginx.exe'], PROXY)
-    if not ready(80, API):
+    # nginx already answered on this port. Only the proxy route remains to check.
+    if not check_http(80, API):
         raise RuntimeError('Нет соединения с журналом через nginx.')
     os.startfile(URL)
 
