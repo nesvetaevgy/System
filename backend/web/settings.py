@@ -25,10 +25,8 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or (
     BASE_DIR / ".django-secret-key"
 ).read_text(encoding="utf-8").strip()
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+DEBUG = False
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
 
 # nginx serves the journal on port 80 and forwards requests to Django on 8000.
 CSRF_TRUSTED_ORIGINS = ['http://127.0.0.1', 'http://localhost']
@@ -129,11 +127,5 @@ STATIC_ROOT = 'staticfiles/'
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'mediafiles'
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
-
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+# The local journal has no email features. Do not send or print messages.
+MAILERS = {}
