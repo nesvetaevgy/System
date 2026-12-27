@@ -135,6 +135,8 @@ class TableTest(TestCase):
             expect(table.locator('.table-score')).to_have_count(2000)
             for width in (1440, 480, 390, 320):
                 page.set_viewport_size({'width': width, 'height': 720})
+                # React switches navigation after the media query change event.
+                expect(page.locator('.mobile-filters')).to_have_count(int(width <= 960))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                 for end in (False, True):
                     with self.subTest(width=width, end=end):
