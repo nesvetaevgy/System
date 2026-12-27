@@ -1,4 +1,4 @@
-import { ChangeEvent, memo, useEffect, useRef } from 'react'
+import { FocusEvent, memo, useState } from 'react'
 import { scoreTone } from '../../scores'
 import { Cell, Pk } from '../../types'
 
@@ -23,22 +23,25 @@ export interface ScoreCellProps {
 export const ScoreCell = memo(function ScoreCell({
     lessonPk, graphPk, label, studentPk, studentName, cell, hint, save,
 }: ScoreCellProps) {
-    const input = useRef<HTMLInputElement>(null)
     const value = cell?.score ?? ''
+    // A reply may update the saved score while a newer edit is already in progress.
+    const [draft, setDraft] = useState<string>()
+    const [pending, setPending] = useState<{ value: string }>()
+    const baseline = pending?.value ?? value
 
-    useEffect(() => {
-        if (input.current) input.current.value = value
-    }, [value])
+    async function onBlur(event: FocusEvent<HTMLInputElement>) {
+        const next = event.currentTarget.value
+        setDraft(undefined)
+        if (next === baseline) return
 
-    async function onBlur(event: ChangeEvent<HTMLInputElement>) {
-        const field = event.currentTarget
-        if (field.value === value) return
-        const next = field.value
+        const request = { value: next }
+        setPending(request)
         try {
-            const applied = await save(lessonPk, graphPk, label, studentPk, next, !!hint)
-            if (!applied && field.value === next) field.value = value
+            await save(lessonPk, graphPk, label, studentPk, next, !!hint)
         } catch {
-            field.value = value
+            // The request layer reports errors. The last saved score stays in props.
+        } finally {
+            setPending(current => current === request ? undefined : current)
         }
     }
 
@@ -46,15 +49,15 @@ export const ScoreCell = memo(function ScoreCell({
 
     return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} title={help}>
         <input
-            ref={input}
             className={`table-score ${scoreTone(value)}`.trim()}
-            defaultValue={value}
+            value={draft ?? baseline}
+            onChange={event => setDraft(event.currentTarget.value)}
             onBlur={onBlur}
             aria-label={help ?? `${studentName}, ${label}`}
             onKeyDown={event => {
                 if (event.key === 'Enter') event.currentTarget.blur()
                 if (event.key === 'Escape') {
-                    event.currentTarget.value = value
+                    event.currentTarget.value = baseline
                     event.currentTarget.blur()
                 }
             }}
