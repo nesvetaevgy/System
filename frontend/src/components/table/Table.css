@@ -1,6 +1,7 @@
 .sheet {
     --mean-width: 76px;
     --score-size: 28px;
+    --graph-width: calc(var(--score-size) + 8px);
     --row: 38px;
     --head: 32px;
     display: flex;
@@ -135,7 +136,7 @@
 }
 #table_lessons, .table-graphs { display: flex; }
 .table-lesson, .table-graph { display: flex; flex-direction: column; }
-.table-lesson { position: relative; border-right: 1px solid var(--border); }
+.table-lesson { position: relative; flex: none; border-right: 1px solid var(--border); }
 .table-lesson.today { z-index: 0; }
 .table-lesson.today::after {
     content: '';
@@ -146,7 +147,7 @@
     pointer-events: none;
 }
 .table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
-.table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 8px; }
+.table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 2px; }
 .table-lesson_date {
     display: flex;
     align-items: center;
@@ -163,9 +164,16 @@
     color: var(--orange-dark-color);
 }
 .table-lesson_warning svg { width: 15px; height: 15px; }
-.table-graph { flex: 1; min-width: 50px; }
+.table-graph {
+    box-sizing: content-box;
+    flex: 1 0 auto;
+    width: var(--graph-width);
+    min-width: 0;
+}
 .table-graph + .table-graph { border-left: 1px solid var(--border-subtle); }
 .table-graph_label {
+    overflow: hidden;
+    text-overflow: ellipsis;
     top: var(--head);
     z-index: 1;
     font-size: var(--size-caption);
@@ -234,6 +242,7 @@
         --head: 44px;
         --mean-width: 62px;
         --score-size: 44px;
+        --graph-width: var(--score-size);
         --student-name-width: clamp(94px, 31vw, 190px);
         --size-emphasis: 16px;
     }
@@ -261,8 +270,12 @@
     .mean > span { padding-inline: 4px; font-size: 15px; }
     .no-lessons { padding: 8px 4px; font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
     .table-score:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-    .table-graph_label { overflow: hidden; text-overflow: ellipsis; }
-    .table-lesson_date, .table-graph_label { padding-inline: 6px; }
+    /* Keep a 44px touch target around the smaller colored square. */
+    .table-score {
+        box-sizing: border-box;
+        padding: 3px;
+        background-clip: content-box;
+    }
 }
 
 .suggested-column .table-graph_label {

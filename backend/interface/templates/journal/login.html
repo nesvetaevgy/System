@@ -47,6 +47,10 @@
       button { flex: 1 }
       h1 { padding: 7px }
     }
+    @media (any-pointer: fine) {
+      body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='21' shape-rendering='crispEdges'%3E%3Cpath fill='white' stroke='black' d='M.5.5V15L4.5 11 8.5 20 11 19 7 10.5H11Z'/%3E%3C/svg%3E") 0 0, default; }
+      button { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='23' shape-rendering='crispEdges'%3E%3Cpath fill='white' stroke='black' d='M5.5 22V19L.5 11V9H3L5.5 12V1H8.5V7H11.5V8H14.5V9H17.5V16L15.5 20V22Z'/%3E%3Cpath d='M8 7h1v4H8zm3 1h1v4h-1zm3 1h1v4h-1z'/%3E%3C/svg%3E") 6 1, pointer; }
+    }
   </style>
 </head>
 <body>

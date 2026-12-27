@@ -92,7 +92,8 @@
     box-shadow: var(--raised);
 }
 #navigation .button[aria-pressed=true], #navigation .filters > .group-button .button.selected,
-#navigation .button[aria-pressed=true]:hover {
+#navigation .button[aria-pressed=true]:hover,
+#app #dialog-big .lesson-editor > .group-button .button[aria-pressed=true] {
     color: black;
     background: repeating-conic-gradient(white 0% 25%, silver 0% 50%) 0 0/2px 2px;
     box-shadow: var(--pressed);
@@ -212,4 +213,55 @@
 #app .diary-bar > span { color: black; }
 @media (max-width: 960px) {
     #app .csv-dialog :is(select, input[type=file], button) { min-height: 44px; font-size: 16px; }
+}
+
+/* Windows 98 • Selectors/CheckboxText and Button/Window/Cross */
+#table :is(.table-score, .score-hint, .mean > span), .score-picker :is(input, .score-keys button) {
+    font-weight: 700;
+}
+#dialog-big .lesson-editor > .group-button { background: transparent; }
+#app :is(.selector-box, input[type=checkbox]) {
+    appearance: none;
+    box-sizing: border-box;
+    display: block;
+    margin: 0;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    border: 0;
+    padding: 0;
+    background: white;
+    box-shadow: var(--inset);
+}
+#app :is([aria-checked=true] .selector-box, input[type=checkbox]:checked) {
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='9' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h1v1h1v1h1V4h1V3h1V2h1V1h1V0h2v3H8v1H7v1H6v1H5v1H4v1H3v1H2V8H1V7H0z'/%3E%3C/svg%3E") center no-repeat;
+}
+#app #dialog-big .input-checkbox:active { box-shadow: none; }
+#dialog-big .input-checkbox:active .selector-box { background-color: var(--face); }
+#app #dialog-big .input-checkbox:focus-visible { outline: none; }
+#dialog-big .input-checkbox:focus-visible .selector-text { outline: 1px dotted black; outline-offset: 2px; }
+#app .file-cross { background: var(--face); box-shadow: var(--raised); }
+.file-cross span {
+    display: block;
+    width: 9px;
+    height: 8px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='8' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h2l2.5 2.5L7 0h2L5.5 4 9 8H7L4.5 5.5 2 8H0l3.5-4Z'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.file-cross:active span { transform: translate(1px, 1px); }
+@media (max-width: 960px), (pointer: coarse) {
+    .file-cross span { width: 16px; height: 15px; }
+    #app .selector-box { width: 18px; height: 18px; }
+    #dialog-big .input-checkbox { padding-left: 13px; gap: 20px; }
+}
+
+/* The four reference cursors have explicit hotspots. Preserve native text selection. */
+@media (any-pointer: fine) {
+    body, dialog { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='21' shape-rendering='crispEdges'%3E%3Cpath fill='white' stroke='black' d='M.5.5V15L4.5 11 8.5 20 11 19 7 10.5H11Z'/%3E%3C/svg%3E") 0 0, default; }
+    #app #navigation button, #app #dialog-big button, #app #table_add,
+    #app :is(a, button, select, .icon, input[type=checkbox], input[type=file], .work-entry label),
+    .status-button, input::file-selector-button { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='23' shape-rendering='crispEdges'%3E%3Cpath fill='white' stroke='black' d='M5.5 22V19L.5 11V9H3L5.5 12V1H8.5V7H11.5V8H14.5V9H17.5V16L15.5 20V22Z'/%3E%3Cpath d='M8 7h1v4H8zm3 1h1v4h-1zm3 1h1v4h-1z'/%3E%3C/svg%3E") 6 1, pointer; }
+    #app #navigation button:disabled, #app #dialog-big button:disabled, #app #table_add:disabled,
+    #app :is(:disabled, [aria-disabled=true]) { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' shape-rendering='crispEdges'%3E%3Ccircle cx='10' cy='10' r='8' fill='white' stroke='black' stroke-width='2'/%3E%3Cpath stroke='black' stroke-width='2' d='M4 4L16 16'/%3E%3C/svg%3E") 10 10, not-allowed; }
+    #app [aria-busy=true], #app #navigation button[aria-busy=true], #app #dialog-big button[aria-busy=true] { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='22' shape-rendering='crispEdges'%3E%3Cpath fill='white' stroke='black' d='M2 3H12V7L8 11 12 15V19H2V15L6 11 2 7Z'/%3E%3Cpath d='M0 0h14v3H0zm0 19h14v3H0zM4 6h6l-3 3zm0 12 3-4 3 4z'/%3E%3Cpath fill='white' d='M2 1h10v1H2zm0 19h10v1H2z'/%3E%3C/svg%3E") 7 11, wait; }
+    #app :is(button, a) :is(.icon, svg) { cursor: inherit; }
 }

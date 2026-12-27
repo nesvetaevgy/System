@@ -1,6 +1,6 @@
-import { ChangeEventHandler, MouseEventHandler, ReactElement } from 'react'
-import { File, Files, Pk } from '../../types'
-import { IconAttachment, IconCancel, IconCheckbox, IconCheckboxChecked } from '../icon/Icon'
+import { ChangeEventHandler, MouseEventHandler, ReactElement, ReactNode } from 'react'
+import { Files, Pk } from '../../types'
+import { IconAttachment } from '../icon/Icon'
 
 export function List(props: {
     element: ReactElement
@@ -35,7 +35,7 @@ export function InputText(props: {
 
     return <textarea
         className={classes}
-        rows={props.title ? 1 : undefined}
+        rows={2}
         aria-label={props.label ?? props.placeholder}
         defaultValue={props.defaultValue}
         placeholder={props.placeholder}
@@ -57,6 +57,13 @@ export function InputDate(props: {
     />
 }
 
+function CheckboxText({ icon, children }: { icon: ReactElement, children: ReactNode }) {
+    return <>
+        {icon}
+        <span className="selector-text">{children}</span>
+    </>
+}
+
 export function InputCheckbox(props: {
     className?: string
     text: string
@@ -64,71 +71,45 @@ export function InputCheckbox(props: {
     checked?: boolean
     onClick?: MouseEventHandler<HTMLButtonElement>
 }) {
-    const classes = [
-        'input-checkbox',
-        props.className,
-        props.checked && 'checked',
-    ].filter(Boolean).join(' ')
-
     return <button
         type="button"
         role="checkbox"
         aria-checked={!!props.checked}
-        className={classes}
+        className={['selector-row', 'input-checkbox', props.className].filter(Boolean).join(' ')}
         data-text={props.text}
         onClick={props.onClick}
     >
-        {props.checked ? <IconCheckboxChecked /> : <IconCheckbox />}
-        <span className="input-checkbox_text">
-            <span className="input-checkbox-text">{props.text}</span>
-            {props.description &&
-                <span className="input-checkbox-description">{props.description}</span>}
-        </span>
+        <CheckboxText icon={<span className="selector-box" aria-hidden="true" />}>
+            <span>{props.text}</span>
+            {props.description && <span className="input-checkbox-description">{props.description}</span>}
+        </CheckboxText>
     </button>
 }
 
 export function InputFiles(props: {
     allFiles: Files
     filesPk: Pk[]
-    fileDeleteOnClick: MouseEventHandler<SVGElement>
+    onDelete: (pk: Pk) => void
     onChange: ChangeEventHandler<HTMLInputElement>
 }) {
     return <div className="input-files">
-        <InputFilesList
-            allFiles={props.allFiles}
-            filesPk={props.filesPk}
-            fileDeleteOnClick={props.fileDeleteOnClick}
-        />
+        <div className="input-files_list">
+            {props.filesPk.map(pk => {
+                const name = props.allFiles[pk].file
+                const url = '/mediafiles/' + name.split('/').map(encodeURIComponent).join('/')
+                return <div key={pk} className="selector-row input-files-file">
+                    <CheckboxText icon={
+                        <button type="button" className="file-cross" onClick={() => props.onDelete(pk)}
+                            aria-label={`Удалить файл ${name}`} title="Удалить файл">
+                            <span aria-hidden="true" />
+                        </button>
+                    }>
+                        <a href={url} target="_blank" rel="noopener noreferrer">{name}</a>
+                    </CheckboxText>
+                </div>
+            })}
+        </div>
         <InputFilesAdd onChange={props.onChange} />
-    </div>
-}
-
-function InputFilesList(props: {
-    allFiles: Files
-    filesPk: Pk[]
-    fileDeleteOnClick: MouseEventHandler<SVGElement>
-}) {
-    return <div className="input-files_list">
-        {props.filesPk.map(filePk =>
-            <InputFilesFile key={filePk}
-                file={{ pk: filePk, fields: props.allFiles[filePk] }}
-                fileDeleteOnClick={props.fileDeleteOnClick}
-            />,
-        )}
-    </div>
-}
-
-function InputFilesFile(props: {
-    file: File
-    fileDeleteOnClick: MouseEventHandler<SVGElement>
-}) {
-    function openFile() {
-        window.open(`/mediafiles/${props.file.fields.file}`, '_blank')
-    }
-
-    return <div className="input-files-file" onClick={openFile}>
-        {props.file.fields.file}
-        <IconCancel pk={props.file.pk} onClick={props.fileDeleteOnClick} />
     </div>
 }
 

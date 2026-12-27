@@ -1,4 +1,4 @@
-import { ChangeEvent, MouseEvent } from 'react'
+import { ChangeEvent } from 'react'
 import { File, Pk } from '../../types'
 import { useJournal } from '../../useJournal'
 import { fetchPost } from '../../utils'
@@ -28,9 +28,7 @@ export function Attachments({ kind, pk, ids, update }: {
         update(current => [...current, ...added.map(file => file.pk)])
     }
 
-    async function remove(event: MouseEvent<SVGElement>) {
-        event.stopPropagation()
-        const id = Number(event.currentTarget.dataset.pk)
+    async function remove(id: Pk) {
         await fetchPost(`delete_${kind}_file`, { file_pk: id })
         update(current => current.filter(filePk => filePk !== id))
         setAllFiles(current => {
@@ -44,6 +42,6 @@ export function Attachments({ kind, pk, ids, update }: {
         allFiles={allFiles}
         filesPk={ids}
         onChange={upload}
-        fileDeleteOnClick={remove}
+        onDelete={remove}
     />
 }

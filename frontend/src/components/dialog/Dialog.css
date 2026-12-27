@@ -106,13 +106,9 @@
     background-color: var(--surface-subtle);
 }
 .input-text::placeholder { color: var(--text-placeholder); }
-.input-text.title {
-    min-height: 0;
-    padding: 0;
-
-    border-color: transparent;
-    border-radius: var(--radius-sm);
-
+#dialog-big .input-text.title {
+    min-height: calc(2.6em + 20px);
+    padding: 10px 12px;
     font-family: var(--font-heading);
     font-size: 22px;
     font-weight: 400;
@@ -229,47 +225,44 @@
     background-color: var(--accent-soft-hover);
 }
 
-.input-checkbox {
+.selector-row {
     display: flex;
     align-items: center;
-    gap: 9px;
-    min-height: 40px;
-    padding: 5px 6px;
+    gap: 7px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
     text-align: left;
     background: transparent;
-
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    cursor: pointer;
+    color: var(--text);
+    font: var(--size-body)/1.4 var(--font-ui);
 }
-.input-checkbox > .icon {
-    pointer-events: none;
-    flex-shrink: 0;
-
-    width: 22px;
-    height: 22px;
-
-    color: var(--text-muted);
-}
-.input-checkbox.checked > .icon {
-    fill: var(--accent);
-    color: var(--accent);
-}
-.input-checkbox_text {
+.input-checkbox, .file-cross { cursor: pointer; }
+.selector-text {
     display: flex;
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-}
-.input-checkbox-text {
-    font-size: var(--size-body);
-    line-height: 1.4;
-    color: var(--text);
+    overflow-wrap: anywhere;
 }
 .input-checkbox-description {
     font-size: var(--size-caption);
-    line-height: 1.4;
     color: var(--text-muted);
+}
+.input-files-file a { color: navy; }
+.file-cross {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 15px;
+    padding: 0;
+    border: 0;
+}
+@media (max-width: 960px), (pointer: coarse) {
+    .selector-row, .input-files-file a { min-height: 44px; }
+    .file-cross { width: 44px; height: 44px; }
+    .input-files-file a { display: flex; align-items: center; }
 }
 
 .input-files {
@@ -284,35 +277,6 @@
     gap: 5px;
     min-width: 0;
 }
-.input-files-file {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-
-    padding: 6px 8px;
-
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-
-    font-size: var(--size-caption);
-    line-height: 1.35;
-    color: var(--accent-text);
-    overflow-wrap: anywhere;
-
-    background-color: transparent;
-    cursor: pointer;
-}
-.input-files-file:hover {
-    border-color: transparent;
-    background-color: transparent;
-}
-.input-files-file > .icon {
-    width: var(--icon-small_size);
-    height: var(--icon-small_size);
-    flex-shrink: 0;
-    color: var(--text-muted);
-}
-.input-files-file > .icon:hover { color: var(--text); }
 .input-files_add {
     position: relative;
 
@@ -491,7 +455,6 @@
     .lesson-track { min-width: 0; overflow: hidden; }
     .lesson-warning { flex-wrap: wrap; }
     .lesson-warning span { flex: 1; }
-    .input-files-file { min-height: 44px; }
 }
 @media (max-width: 960px) and (max-height: 480px) {
     .lesson-run { position: static; }

@@ -219,7 +219,7 @@ test('таблица без повторной шапки и заметок, п�
     expect(screen.getByPlaceholderText('Возможный ответ')).toBeTruthy()
     expect(screen.getByLabelText('Дата занятия')).toBeTruthy()
     const title = screen.getByRole('textbox', { name: 'Фактическая тема' })
-    expect(title.getAttribute('rows')).toBe('1')
+    expect(title.getAttribute('rows')).toBe('2')
     fireEvent.pointerDown(title)
     fireEvent.focus(title)
     expect(title.hasAttribute('data-pointer-focus')).toBe(true)
@@ -391,4 +391,25 @@ test('задание сохраняет ответ и баллы, в режим�
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('3')
     fireEvent.click(screen.getByText('Ученик Тест ×'))
     expect(screen.queryByText('+2')).toBeNull()
+})
+
+test('крестик удаляет только выбранное вложение, а имя ведёт к файлу', async () => {
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [{ ...lesson, fields: { ...lesson.fields, files_pk: [51, 52] } }],
+        allFiles: { 51: { file: 'План #1.pdf' }, 52: { file: 'Схема.pdf' } },
+    } } })
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: true } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: '10.09' }))
+    const link = screen.getByRole('link', { name: 'План #1.pdf' })
+    expect(link.getAttribute('href')).toBe('/mediafiles/' + encodeURIComponent('План #1.pdf'))
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(axios.post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить файл План #1.pdf' }))
+    await waitFor(() => expect(screen.queryByText('План #1.pdf')).toBeNull())
+    expect(screen.getByRole('link', { name: 'Схема.pdf' })).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledTimes(1)
+    expect(axios.post).toHaveBeenCalledWith('/interface/delete_lesson_file', { file_pk: 51 })
 })
