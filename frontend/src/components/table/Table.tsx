@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { averages } from '../../averages'
-import { nextControlDate } from '../../controlWork'
 import { schoolYear } from '../../journalSelectors'
 import { createLesson } from '../../lessons'
 import { participation } from '../../participation'
@@ -20,15 +19,16 @@ interface TableProps extends Omit<ColumnActions, 'save'> {
     subject: string
     students: Student[]
     lessons: Lesson[]
+    warnings: ReadonlyMap<Pk, Date>
     subjectPk: Pk
     classPk: Pk
     quarter: number
 }
 
 export default function Table({
-    year, setYear, period, subject, students, lessons, subjectPk, classPk, quarter, setDialog,
+    year, setYear, period, subject, students, lessons, warnings, subjectPk, classPk, quarter, setDialog,
 }: TableProps) {
-    const { allGraphs, allLessons, setAllGraphs, setAllLessons } = useJournal()
+    const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
     const { hints, handled, createColumn, applying } = useDiary()
     const ref = useRef<HTMLDivElement>(null)
 
@@ -40,9 +40,6 @@ export default function Table({
         () => participation(lessons, allGraphs, students, subject),
         [lessons, allGraphs, students, subject],
     )
-    const warnings = useMemo(() => new Map(
-        lessons.map(lesson => [lesson.pk, nextControlDate(allLessons, allGraphs, lesson)]),
-    ), [allLessons, allGraphs, lessons])
 
     useEffect(() => {
         if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth

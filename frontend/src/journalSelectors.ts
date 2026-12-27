@@ -1,4 +1,4 @@
-import { Pk } from './types'
+import { Lesson, Pk } from './types'
 
 export function selectStudents<T extends { fields: { class_pk: Pk, subjects_pk: Pk[] } }>(
     students: T[],
@@ -18,15 +18,8 @@ export function periodFor(title: string, quarter: number) {
     return /^1[01](?!\d)/.test(title.trim()) ? `s${Math.ceil(quarter / 2)}` : `q${quarter}`
 }
 
-export function selectLessons<T extends {
-    fields: { subject_pk: Pk, class_pk: Pk, quarter: number, date: Date }
-}>(lessons: T[], subjectPk: Pk, classPk: Pk, period: string, year: number) {
-    return lessons
-        .filter(({ fields }) =>
-            fields.subject_pk === subjectPk
-            && fields.class_pk === classPk
-            && schoolYear(fields.date) === year
-            && (period === `q${fields.quarter}` || period === `s${Math.ceil(fields.quarter / 2)}`),
-        )
-        .sort((a, b) => a.fields.date.getTime() - b.fields.date.getTime())
+export function selectYearLessons(lessons: Lesson[], subjectPk: Pk, classPk: Pk, year: number) {
+    return lessons.filter(({ fields }) =>
+        fields.subject_pk === subjectPk && fields.class_pk === classPk && schoolYear(fields.date) === year,
+    ).sort((a, b) => a.fields.date.getTime() - b.fields.date.getTime())
 }

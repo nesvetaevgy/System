@@ -6,9 +6,11 @@ import { fetchPost } from '../../utils'
 import { IconClose, IconCopyAll, IconDelete, IconSchool } from '../icon/Icon'
 import { DialogBigGraph } from './GraphDialog'
 import { DialogBigLesson } from './LessonDialog'
+import './Dialog.css'
 
-export function DialogBig({ lesson, students, graphPk, setDialog, setSelectedClassPk }: {
+export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialog, setSelectedClassPk }: {
     lesson: Lesson
+    nextControlWork?: Date
     students: Student[]
     graphPk?: Pk
     setDialog: (dialog: DialogBigConf) => void
@@ -66,6 +68,7 @@ export function DialogBig({ lesson, students, graphPk, setDialog, setSelectedCla
         onBlurCapture={({ target }) => { delete target.dataset.pointerFocus }}>
         {graphPk
             ? <>{actions}<DialogBigGraph key={graphPk} lesson={lesson} graphPk={graphPk} /></>
-            : <DialogBigLesson key={lesson.pk} lesson={lesson} students={students} learn={learn} actions={actions} />}
+            : <DialogBigLesson key={lesson.pk} lesson={lesson} students={students}
+                nextControlWork={nextControlWork} learn={learn} actions={actions} />}
     </div>
 }

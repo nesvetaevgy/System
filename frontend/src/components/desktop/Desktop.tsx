@@ -1,8 +1,9 @@
 import { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react'
-import { selectLessons, selectStudents } from '../../journalSelectors'
+import { controlWarnings } from '../../controlWork'
+import { selectYearLessons, selectStudents } from '../../journalSelectors'
 import { DialogBigConf, Pk } from '../../types'
 import { useJournal } from '../../useJournal'
-import { DialogBig } from '../dialog/Dialog'
+import { DialogBig } from '../dialog/BigDialog'
 import Table from '../table/Table'
 import './Desktop.css'
 
@@ -19,17 +20,21 @@ interface DesktopProps {
 
 export default function Desktop(props: DesktopProps) {
     const { selectedSubjectPk, selectedClassPk, selectedQuarter, period, year } = props
-    const { allStudents, allLessons } = useJournal()
+    const { allStudents, allLessons, allGraphs } = useJournal()
     const [dialog, setDialog] = useState<DialogBigConf>({ type: '' })
 
     const students = useMemo(
         () => selectStudents(allStudents, selectedClassPk, selectedSubjectPk),
         [allStudents, selectedSubjectPk, selectedClassPk],
     )
-    const lessons = useMemo(
-        () => selectLessons(allLessons, selectedSubjectPk, selectedClassPk, period, year),
-        [allLessons, selectedSubjectPk, selectedClassPk, period, year],
+    const yearLessons = useMemo(
+        () => selectYearLessons(allLessons, selectedSubjectPk, selectedClassPk, year),
+        [allLessons, selectedSubjectPk, selectedClassPk, year],
     )
+    const lessons = useMemo(() => yearLessons.filter(({ fields }) =>
+        period === 'q' + fields.quarter || period === 's' + Math.ceil(fields.quarter / 2),
+    ), [yearLessons, period])
+    const warnings = useMemo(() => controlWarnings(yearLessons, allGraphs), [yearLessons, allGraphs])
 
     useEffect(() => {
         setDialog(current => {
@@ -56,6 +61,7 @@ export default function Desktop(props: DesktopProps) {
             subject={props.subject}
             students={students}
             lessons={lessons}
+            warnings={warnings}
             subjectPk={selectedSubjectPk}
             classPk={selectedClassPk}
             quarter={selectedQuarter}
@@ -65,6 +71,7 @@ export default function Desktop(props: DesktopProps) {
         </div>}
         {lesson && <DialogBig
             lesson={lesson}
+            nextControlWork={warnings.get(lesson.pk)}
             students={students}
             graphPk={dialog.graphPk}
             setSelectedClassPk={props.setSelectedClassPk}

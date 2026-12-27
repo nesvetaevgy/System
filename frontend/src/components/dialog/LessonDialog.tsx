@@ -6,7 +6,6 @@ import {
     useRef,
 } from 'react'
 import { fetchPost, formatDate } from '../../utils'
-import { nextControlDate } from '../../controlWork'
 import {
     Graph,
     Lesson,
@@ -38,11 +37,12 @@ import { LessonStakhans, LessonYokes } from './LessonResults'
 export function DialogBigLesson(props: {
     students: Student[]
     lesson: Lesson
+    nextControlWork?: Date
     learn: boolean
     actions: ReactElement
 }) {
-    const { allGraphs, allLessons, setAllGraphs, setAllLessons } = useJournal()
-    const { lesson } = props
+    const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
+    const { lesson, nextControlWork } = props
     const { graphs_pk } = lesson.fields
     const pendingColumns = useRef(new Set<string>())
     const results = useMemo(() => computeLessonYokes(allGraphs, props.students, lesson),
@@ -52,8 +52,6 @@ export function DialogBigLesson(props: {
         const label = allGraphs[pk].label
         return [canonicalLabel(label), label]
     })), [allGraphs, graphs_pk])
-    const nextControlWork = useMemo(() => nextControlDate(allLessons, allGraphs, lesson),
-        [allGraphs, allLessons, lesson])
 
     function updateFields(change: (fields: Lesson['fields']) => Partial<Lesson['fields']>) {
         setAllLessons(current => current.map(item =>
