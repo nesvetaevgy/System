@@ -6,8 +6,10 @@ from django.test import TestCase
 
 from data.models import Class, Lesson, Score, Student, Subject
 
+from .test_support import SignedInJournal
 
-class JournalApiTests(TestCase):
+
+class JournalApiTests(SignedInJournal, TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.group = Class.objects.create(title='7А')
@@ -130,7 +132,7 @@ class JournalApiTests(TestCase):
         self.assertEqual(lessons[0]['fields']['date'], '2026-09-01')
         graphs = self.client.get('/interface/get_all_graphs').json()['result']
         self.assertEqual(graphs[str(self.graph.pk)]['label'], 'Р/У')
-        self.assertIn('max-age=3600', self.client.get('/interface/get_all_classes')['Cache-Control'])
+        self.assertIn('no-store', self.client.get('/interface/get_all_classes')['Cache-Control'])
 
     def test_confirm_import_is_atomic_and_preserves_notes(self):
         from data.diary_import import Conflict, apply_changes

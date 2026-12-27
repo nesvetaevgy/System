@@ -7,8 +7,10 @@ from playwright.async_api import async_playwright
 
 from .yandex import START, allowed, export_csv
 
+from .test_support import SignedInJournal
 
-class ExportTests(SimpleTestCase):
+
+class ExportTests(SignedInJournal, SimpleTestCase):
     def test_local_only(self):
         def request(**headers):
             return self.client.post('/interface/yandex_export', {'action': 'start'},

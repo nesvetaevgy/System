@@ -9,7 +9,6 @@ from urllib.parse import urlsplit
 
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from playwright.async_api import Error as BrowserError, async_playwright
 
@@ -275,7 +274,6 @@ def dispatch(owner, action):
 
 @never_cache
 @require_POST
-@csrf_exempt
 def dnevnik(request):
     owner = request.headers.get('X-Diary-Session', '')
     if (request.META.get('REMOTE_ADDR') not in LOCAL

@@ -26,7 +26,11 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or (
 ).read_text(encoding="utf-8").strip()
 
 DEBUG = False
-ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
+JOURNAL_TUNNEL_SUFFIXES = ('.ngrok-free.app', '.ngrok-free.dev')
+ALLOWED_HOSTS = ['127.0.0.1', 'localhost', *JOURNAL_TUNNEL_SUFFIXES]
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_JOURNAL_SCHEME', 'https')
+JOURNAL_PASSWORD_FILE = BASE_DIR / '.journal-password'
+JOURNAL_BUILD = BASE_DIR.parent / 'frontend' / 'build'
 
 # nginx serves the journal on port 80 and forwards requests to Django on 8000.
 CSRF_TRUSTED_ORIGINS = ['http://127.0.0.1', 'http://localhost']
@@ -48,6 +52,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'web.access.journal_access',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',

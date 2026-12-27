@@ -1,8 +1,10 @@
 from django.templatetags.static import static
-from django.test import Client, SimpleTestCase, override_settings
+from django.test import SimpleTestCase, override_settings
 from django.urls import path
 
 from web import settings as defaults
+
+from .test_support import SignedInJournal
 
 
 def failing_view(request):
@@ -12,17 +14,18 @@ def failing_view(request):
 urlpatterns = [path('failure/', failing_view)]
 
 
-class LocalServerTests(SimpleTestCase):
-    def test_project_defaults_are_local_without_debug(self):
+class LocalServerTests(SignedInJournal, SimpleTestCase):
+    def test_project_defaults_limit_hosts_without_debug(self):
         # The test runner changes django.conf.settings.DEBUG independently.
         self.assertIs(defaults.DEBUG, False)
-        self.assertTrue({'127.0.0.1', 'localhost'} <= set(defaults.ALLOWED_HOSTS))
-        self.assertLessEqual(set(defaults.ALLOWED_HOSTS), {'127.0.0.1', 'localhost', '[::1]'})
+        self.assertEqual(set(defaults.ALLOWED_HOSTS),
+                         {'127.0.0.1', 'localhost', '.ngrok-free.dev', '.ngrok-free.app'})
 
     @override_settings(DEBUG=False, ROOT_URLCONF=__name__)
     def test_error_page_hides_internal_details(self):
-        client = Client(raise_request_exception=False)
-        response = client.get('/failure/', HTTP_HOST='127.0.0.1:8000')
+        client = self.client
+        client.raise_request_exception = False
+        response = client.get('/failure/')
         self.assertEqual(response.status_code, 500)
         for marker in (b'synthetic-internal-detail', b'Traceback', b'RuntimeError', b'DATABASES'):
             self.assertNotIn(marker, response.content)

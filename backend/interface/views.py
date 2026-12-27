@@ -3,8 +3,8 @@ from json import loads
 
 from django.core.exceptions import ValidationError
 from django.http import JsonResponse
-from django.views.decorators.cache import cache_control, never_cache
-from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from data import services
@@ -23,7 +23,7 @@ def read_view(query):
 
 
 def json_view(action):
-    @csrf_exempt
+    @require_POST
     def view(request):
         try:
             return response_ok(action(loads(request.body)))
@@ -45,14 +45,11 @@ def toggle_view(field):
 
 
 def upload_view(model, pk_key):
-    @csrf_exempt
+    @require_POST
     def view(request):
         owner = model.objects.get(pk=request.POST[pk_key])
         return response_ok(services.upload_files(owner, request.FILES))
     return view
-
-
-cached = cache_control(max_age=3600)
 
 
 @never_cache
@@ -64,9 +61,9 @@ def get_journal(request):
     )
 
 
-get_all_subjects = cached(read_view(services.get_all_subjects))
-get_all_classes = cached(read_view(services.get_all_classes))
-get_all_students = cached(read_view(services.get_all_students))
+get_all_subjects = read_view(services.get_all_subjects)
+get_all_classes = read_view(services.get_all_classes)
+get_all_students = read_view(services.get_all_students)
 get_all_lessons = read_view(services.get_all_lessons)
 get_all_graphs = read_view(services.get_all_graphs)
 get_all_scores = read_view(services.get_all_scores)
