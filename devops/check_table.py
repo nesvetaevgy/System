@@ -122,7 +122,7 @@ class TableTest(TestCase):
             for width in (1440, 390, 320):
                 page.set_viewport_size({'width': width, 'height': 640})
                 expect(page.locator('h1')).to_have_text('Вход в журнал')
-                self.assertTrue(page.locator('.emblem img').evaluate('img => img.naturalWidth > 0'))
+                self.assertTrue(page.locator('h1 img').evaluate('img => img.naturalWidth > 0'))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                 expect(page.get_by_role('button', name='Войти')).to_be_in_viewport()
             page.locator('#password').fill('incorrect')

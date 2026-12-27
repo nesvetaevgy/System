@@ -113,8 +113,8 @@ def allowed_attempt(public):
 @lru_cache(maxsize=1)
 def journal_icon():
     # Only the public brand image is needed before authentication.
-    path = settings.BASE_DIR.parent / 'frontend' / 'src' / 'static' / 'journal.svg'
-    return 'data:image/svg+xml;base64,' + b64encode(path.read_bytes()).decode('ascii') if path.is_file() else ''
+    path = settings.BASE_DIR.parent / 'frontend' / 'public' / 'favicon.png'
+    return 'data:image/png;base64,' + b64encode(path.read_bytes()).decode('ascii') if path.is_file() else ''
 
 
 def login_page(request, error='', status=200):

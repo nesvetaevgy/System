@@ -3,7 +3,7 @@
     --text-muted: #656565;
     --text-placeholder: var(--text-muted);
     --accent: var(--accent-pressed);
-    --accent-text: var(--text);
+    --accent-text: #075998;
     --orange-dark-color: #875000;
     color: var(--text);
     position: relative;
@@ -20,8 +20,7 @@
 
     border: 1px solid var(--border);
     border-radius: var(--dialog-big_border-radius);
-    background: linear-gradient(transparent, white) top / 100% 64px no-repeat,
-        var(--spectrum) top / 100% 64px no-repeat, white;
+    background-color: var(--surface);
 }
 
 #dialog-big_navigation {

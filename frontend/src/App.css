@@ -3,11 +3,6 @@
     flex-direction: column;
     gap: var(--page-gap);
     height: 100dvh;
-    background:
-        radial-gradient(ellipse 32% 42% at 20% 5%, #ffefa789, transparent),
-        radial-gradient(ellipse 30% 44% at 56% -8%, #ffdce688, transparent),
-        radial-gradient(ellipse 45% 45% at 85% 0%, #d7eafb9c, transparent),
-        var(--canvas);
     padding: 0 var(--gutter) var(--page-gap);
 }
 
@@ -22,9 +17,9 @@
 
 @media (max-width: 960px) {
     #app {
-        --gutter: 9px;
-        --page-gap: 9px;
-        --radius-xl: 18px;
+        --gutter: 6px;
+        --page-gap: 6px;
+        --radius-xl: 14px;
         --size-body: 14px;
         --size-caption: 13px;
         --button-big_height: 44px;

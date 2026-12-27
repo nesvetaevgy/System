@@ -71,7 +71,7 @@ export default function Navigation(props: NavigationProps) {
     return <nav id="navigation" aria-label="Выбор класса и предмета">
         <div className="topbar">
             <div className="brand">
-                <span className="brand-mark" aria-hidden="true" />
+                <img src={process.env.PUBLIC_URL + '/favicon.png'} width="32" height="32" alt="" />
                 Журнал
             </div>
             {!mobile && <Options items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
