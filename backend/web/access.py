@@ -1,4 +1,6 @@
 """Access control for one local Django process behind the two journal gateways."""
+from base64 import b64encode
+from functools import lru_cache
 from pathlib import Path
 import re
 import secrets
@@ -108,17 +110,26 @@ def allowed_attempt(public):
         return cache.add(key, 1, WINDOW)
 
 
+@lru_cache(maxsize=1)
+def journal_icon():
+    # Only the public brand image is needed before authentication.
+    path = settings.BASE_DIR.parent / 'frontend' / 'public' / 'favicon.png'
+    return 'data:image/png;base64,' + b64encode(path.read_bytes()).decode('ascii') if path.is_file() else ''
+
+
+def login_page(request, error='', status=200):
+    return render(request, 'journal/login.html', {'icon': journal_icon(), 'error': error}, status=status)
+
+
 @sensitive_post_parameters('password')
 @require_http_methods(['GET', 'POST'])
 def login(request):
     if request.journal_token:
         return redirect('/')
     if request.method == 'GET':
-        return render(request, 'journal/login.html')
+        return login_page(request)
     if not allowed_attempt(request.public_journal):
-        response = render(request, 'journal/login.html', {
-            'error': 'Слишком много попыток. Попробуйте через минуту.',
-        }, status=429)
+        response = login_page(request, 'Слишком много попыток. Попробуйте через минуту.', 429)
         response['Retry-After'] = str(WINDOW)
         return response
     password = request.POST.get('password', '')
@@ -127,7 +138,7 @@ def login(request):
     except (ValueError, AssertionError, OverflowError):
         valid = False
     if not valid:
-        return render(request, 'journal/login.html', {'error': 'Не удалось войти. Проверьте пароль.'}, status=401)
+        return login_page(request, 'Не удалось войти. Проверьте пароль.', 401)
     cache.delete(f'journal:attempts:{request.public_journal}')
     rotate_token(request)
     token = secrets.token_urlsafe(32)

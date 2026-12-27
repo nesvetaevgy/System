@@ -10,7 +10,8 @@
 
 ## Где менять клиент
 
-- Вход и выбор журнала — `src/App.tsx`, `src/useJournal.tsx`, `src/hooks/useStoredSelection.ts`, `src/journalSelectors.ts`. Общие типы — `src/types.tsx`.
+- Страница входа до загрузки React — [шаблон Django](../backend/interface/templates/journal/login.html). Сверяй её стили с `src/index.css` и навигацией. Не открывай доступ к сборке для оформления формы.
+- Загрузка и выбор журнала — `src/App.tsx`, `src/useJournal.tsx`, `src/hooks/useStoredSelection.ts`, `src/journalSelectors.ts`. Общие типы — `src/types.tsx`.
 - В `src/components/` ищи навигацию в `navigation/`, таблицу в `table/`, редакторы урока, граф и заданий в `dialog/`. Импорт разделён между `dnevnik/` и `yandex/`.
 - Правила оценок, среднего и посещаемости — `src/scores.ts`, `src/averages.ts`, `src/participation.ts`. Предупреждения о контрольных — `src/controlWork.ts`. Статические ресурсы — `public/` и `src/static/`.
 
