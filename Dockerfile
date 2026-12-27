@@ -15,5 +15,5 @@ COPY backend/ ./
 COPY proxy/conf/nginx.conf /app/nginx.conf
 COPY devops/container.py /app/container.py
 COPY --from=ui /ui/build /app/frontend/build
-COPY frontend/public/favicon.png /app/frontend/public/
+COPY frontend/src/static/journal98.svg /app/frontend/src/static/
 CMD ["python", "/app/container.py"]

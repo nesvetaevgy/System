@@ -3,83 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f5f5">
-  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#008080">
+  <link rel="icon" href="{{ icon }}">
   <title>Вход в журнал</title>
   <style>
-    /* Mirror the journal's navigation and editor without loading protected assets. */
     * { box-sizing: border-box }
     body {
-      margin: 0;
-      min-height: 100vh;
-      min-height: 100dvh;
-      display: grid;
-      place-items: center;
-      padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
-               max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-      background: #f5f5f5;
-      color: #2c2c2c;
-      font: 14px/1.45 Inter, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+      margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
+      padding: 12px; background: #008080; color: black; font: 14px/1.35 Tahoma, Arial, sans-serif;
+      --up: inset -1px -1px black, inset 1px 1px white, inset -2px -2px grey, inset 2px 2px #dfdfdf;
+      --down: inset -1px -1px white, inset 1px 1px grey, inset -2px -2px #dfdfdf, inset 2px 2px black;
     }
-    main {
-      width: min(100%, 380px);
-      border: 1px solid #e5e5e5;
-      border-radius: 24px;
-      background: #fff;
-    }
+    main { background: silver; width: min(442px, 100%); padding: 4px; box-shadow: var(--up) }
     h1 {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin: 0;
-      padding: 20px 24px;
-      border-bottom: 1px solid #e5e5e5;
-      font: 400 22px/1.35 "Noto Serif", Georgia, serif;
-      letter-spacing: -.02em;
+      margin: 0; display: flex; align-items: center; gap: 6px; padding: 4px;
+      color: white; font: bold 14px Tahoma, Arial, sans-serif;
+      background: linear-gradient(90deg, navy, #1084d0);
     }
-    form { padding: 22px 24px 24px }
-    label { display: block; margin-bottom: 7px; color: #555; font-weight: 500 }
-    input, button {
-      display: block;
-      width: 100%;
-      min-height: 46px;
-      border: 1px solid transparent;
-      border-radius: 12px;
-      padding: 10px 14px;
-      font: inherit;
+    img { image-rendering: pixelated }
+    form { display: grid; grid-template-columns: 64px 1fr; gap: 16px 18px; padding: 24px 20px 16px }
+    form img { grid-row: span 2 }
+    p { margin: 0; align-self: center }
+    label { grid-column: 2; display: grid; gap: 5px }
+    input {
+      width: 100%; min-width: 0; background: white; color: black; border: 0; box-shadow: var(--down);
+      border-radius: 0; padding: 6px 8px; font: 16px Tahoma, sans-serif; appearance: none;
     }
-    input { font-size: 16px; background: #f5f5f5; color: inherit }
-    input:hover { border-color: #ddd }
-    input:focus { background: white; outline: 2px solid #0d99ff }
-    input[aria-invalid] { border-color: #d92d20 }
+    input:focus { outline: 1px solid navy; outline-offset: -2px }
+    footer { grid-column: 1/-1; display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px }
     button {
-      margin-top: 20px;
-      background: #0876cc;
-      color: white;
-      cursor: pointer;
-      font-weight: 600;
+      font: inherit; color: black; background: silver; border: 0; border-radius: 0;
+      box-shadow: var(--up); min-height: 32px; width: 100px; cursor: pointer;
     }
-    button:hover { background: #0965af }
-    button:active { background: #075998 }
-    button:focus-visible { outline: 2px solid #0d99ff; outline-offset: 2px }
-    [role=alert] { margin: 8px 0 0; color: #b42318; font-size: 13px }
-    @media (max-width: 720px) {
-      main { border-radius: 20px }
-      h1 { padding: 16px 20px }
-      form { padding: 20px }
+    button[type=submit] { outline: 1px solid black }
+    button:active { box-shadow: var(--down); padding: 3px 4px 1px 6px }
+    button:focus-visible { outline: 1px dotted black; outline-offset: -5px }
+    [role=alert] { grid-column: 1/-1; color: #800000 }
+    @media (max-width: 510px), (pointer: coarse) {
+      form { padding: 20px 14px 14px; grid-template-columns: 48px 1fr; gap: 14px }
+      form img { grid-row: auto; width: 48px; height: 48px }
+      label { grid-column: 1/-1 }
+      input, button { min-height: 44px }
+      button { flex: 1 }
+      h1 { padding: 7px }
     }
   </style>
 </head>
 <body>
   <main>
-    <h1>{% if icon %}<img src="{{ icon }}" width="36" height="36" alt="">{% endif %}Вход в журнал</h1>
+    <h1><img src="{{ icon }}" width="18" height="18" alt="">Вход в журнал</h1>
     <form method="post" action="/login/">
       {% csrf_token %}
-      <label for="password">Пароль</label>
-      <input id="password" name="password" type="password" autocomplete="current-password"
-             required maxlength="256" {% if error %}aria-invalid="true" aria-describedby="error"{% endif %}>
+      <img src="{{ icon }}" width="64" height="64" alt="">
+      <p>Введите пароль для доступа к электронному журналу.</p>
+      <label for="password">Пароль
+        <input id="password" name="password" type="password" autocomplete="current-password"
+               required maxlength="256" {% if error %}aria-invalid="true" aria-describedby="error"{% endif %}>
+      </label>
       {% if error %}<p role="alert" id="error">{{ error }}</p>{% endif %}
-      <button type="submit">Войти</button>
+      <footer>
+        <button type="submit">Войти</button>
+        <button type="reset">Очистить</button>
+      </footer>
     </form>
   </main>
 </body>

@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useSyncExternalStore } from 'react'
+import { Dispatch, SetStateAction, useRef, useSyncExternalStore } from 'react'
 import { Class, Pk, Subject } from '../../types'
 import { Button, GroupButton } from '../button/Button'
 import Dnevnik from '../dnevnik/Dnevnik'
@@ -24,11 +24,7 @@ function Logout() {
     }}>
         <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} />
         <button type="submit" className="logout" title="Выйти из журнала" aria-label="Выйти из журнала">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M10 12h11m-5-5 5 5-5 5" />
-            </svg>
-            <span>Выйти</span>
+            <span aria-hidden="true">×</span>
         </button>
     </form>
 }
@@ -61,6 +57,7 @@ function Options({ items, selected, select }: {
 }
 
 export default function Navigation(props: NavigationProps) {
+    const help = useRef<HTMLDialogElement>(null)
     const mobile = useSyncExternalStore(subscribe, () => compact?.matches ?? false)
     const senior = props.period.startsWith('s')
     const first = props.selectedQuarter <= 2 ? 1 : 3
@@ -69,11 +66,22 @@ export default function Navigation(props: NavigationProps) {
         {props.years.map(item => <option key={item} value={item}>{item}/{item + 1}</option>)}
     </select>
     return <nav id="navigation" aria-label="Выбор класса и предмета">
+        <div className="window-title">
+            <div className="brand"><i aria-hidden="true" />Журнал</div>
+            <span className="school-year">{props.year}/{props.year + 1}</span>
+            <button type="button" className="help-button" title="Справка" aria-label="Справка"
+                onClick={() => help.current?.showModal()}>?</button>
+            <Logout />
+        </div>
+        <dialog ref={help} className="journal-help" aria-label="Справка">
+            <div className="window-title">Справка по журналу</div>
+            <p>Выберите предмет, класс и период. Нажмите на ячейку, чтобы поставить оценку или отметить пропуск.</p>
+            <p>Чтобы изменить занятие, нажмите на дату. Для настройки графы нажмите на её название. Кнопка «+» добавляет занятие.</p>
+            <p>На клавиатуре Enter подтверждает ввод, Esc отменяет его.</p>
+            <form method="dialog"><button>ОК</button></form>
+        </dialog>
         <div className="topbar">
-            <div className="brand">
-                <img src={process.env.PUBLIC_URL + '/favicon.png'} width="32" height="32" alt="" />
-                Журнал
-            </div>
+
             {!mobile && <Options items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
             <div className="top-actions">
                 {isLocal() && <>
@@ -91,7 +99,7 @@ export default function Navigation(props: NavigationProps) {
                         </svg>
                     </a>
                 </>}
-                <Logout />
+
             </div>
         </div>
         {mobile ? <div className="mobile-filters">

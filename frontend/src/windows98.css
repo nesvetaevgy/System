@@ -1,0 +1,215 @@
+/* Windows 98 window chrome and system controls. Keep the table's sticky grid geometry. */
+:root {
+    --face: #c0c0c0;
+    --title-bar: linear-gradient(90deg, #000080, #1084d0);
+    --raised: inset -1px -1px black, inset 1px 1px white, inset -2px -2px gray, inset 2px 2px #dfdfdf;
+    --inset: inset -1px -1px white, inset 1px 1px gray, inset -2px -2px #dfdfdf, inset 2px 2px black;
+    --pressed: inset 1px 1px black, inset -1px -1px white, inset 2px 2px gray;
+    --ridge: inset -1px -1px #808080, inset 1px 1px white;
+    --well: inset 1px 1px #808080, inset -1px -1px white;
+    --font-ui: Tahoma, "MS Sans Serif", Arial, sans-serif;
+    --font-heading: var(--font-ui);
+    --canvas: #008080;
+    --border: #808080;
+    --border-subtle: #c0c0c0;
+    --surface-subtle: #dfdfdf;
+    --surface-hover: #e4ecfc;
+    --text: black;
+    --text-secondary: black;
+    --text-muted: #454545;
+    --accent: navy;
+    --accent-pressed: navy;
+    --accent-text: navy;
+    --accent-soft: #d6e5fe;
+    --accent-soft-hover: #b5d1ff;
+    --accent-soft-active: #8db4eb;
+    --radius-sm: 0px;
+    --radius-md: 0px;
+    --radius-lg: 0px;
+    --radius-xl: 0px;
+}
+#app {
+    --page-gap: 5px;
+    --radius-xl: 0px;
+    margin: 10px;
+    height: calc(100dvh - 20px);
+    padding: 4px;
+    box-shadow: var(--raised);
+    background: var(--face);
+}
+#app :is(button, select, textarea, input, dialog, .admin-link) { border-radius: 0; }
+#app :is(button, .admin-link):focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -5px;
+}
+#navigation { background: var(--face); }
+#navigation .window-title, .score-picker header {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px;
+    background: var(--title-bar);
+    color: white;
+    font: bold 14px/1.3 var(--font-ui);
+}
+#navigation .brand { gap: 6px; font: inherit; letter-spacing: 0; color: inherit; }
+.brand i { width: 22px; height: 22px; background: url(./static/journal98.svg) center/contain; image-rendering: pixelated; }
+.school-year { margin-right: auto; font-size: 13px; }
+.school-year::before { content: " — "; }
+#navigation .window-title button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    cursor: pointer;
+    font: bold 16px/1 Arial, sans-serif;
+}
+#navigation .window-title .logout { font-size: 22px; }
+#navigation .topbar {
+    gap: 6px;
+    background: transparent;
+    margin: 4px 0 0;
+    padding: 0 0 4px;
+    border-bottom: 1px solid gray;
+    box-shadow: 0 1px white;
+}
+#navigation .top-actions { gap: 3px; }
+#navigation .topbar > .group-button, #navigation .quarters, #navigation .filters .group-button {
+    padding: 0;
+    border: 0;
+    gap: 2px;
+    background: transparent;
+}
+#navigation .filters { margin-top: 6px; }
+#navigation :is(.button, .diary-sync, .csv-trigger, .admin-link, .logout, .help-button),
+#app .journal-help button, #app .score-picker button, #app #table_add,
+#dialog-big :is(.button, .task-tools button, .input-files_add, #dialog-big_navigation button),
+.status-button {
+    background: var(--face);
+    color: black;
+    border: 0;
+    box-shadow: var(--raised);
+}
+#navigation .button[aria-pressed=true], #navigation .filters > .group-button .button.selected,
+#navigation .button[aria-pressed=true]:hover {
+    color: black;
+    background: repeating-conic-gradient(white 0% 25%, silver 0% 50%) 0 0/2px 2px;
+    box-shadow: var(--pressed);
+    font-weight: bold;
+}
+#navigation :is(.button, .top-actions button, .admin-link):hover { background-color: #d4d4d4; color: black; }
+#app #navigation :is(button, .admin-link):active, #app #table_add:active,
+#app .score-picker button:active, #app #dialog-big button:active { box-shadow: var(--pressed); }
+#app :is(#navigation select, #dialog-big .input-date, #dialog-big textarea, #dialog-big input:not([type=checkbox]),
+    #dialog-big select, .score-picker input) {
+    background-color: white;
+    color: black;
+    border: 0;
+    box-shadow: var(--inset);
+}
+#navigation select {
+    appearance: none;
+    padding: 0 30px 0 8px;
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='21' height='22'%3E%3Cpath fill='silver' stroke='black' d='M.5.5h20v21H.5z'/%3E%3Cpath fill='none' stroke='white' d='M.5 21V.5H21'/%3E%3Cpath d='M6 9h9l-4.5 5z'/%3E%3C/svg%3E") right 3px center no-repeat;
+}
+#navigation select:focus-visible { outline: 1px dotted navy; outline-offset: -5px; }
+#desktop .sheet {
+    align-self: stretch;
+    border: 0;
+    padding: 2px;
+    background: var(--face);
+    box-shadow: var(--inset);
+}
+#table { flex: 1; background: white; }
+#table :is(.students-heading, .table-lesson_date, .table-graph_label, .mean-heading, .next-lesson, .table-student_number) {
+    background: var(--face);
+    box-shadow: var(--ridge);
+    color: black;
+    border: 0;
+}
+#table .students-heading { display: flex; align-items: center; gap: 6px; font-weight: bold; }
+.students-heading span, .table-student_number { display: grid; place-items: center; height: 100%; }
+.students-heading span { width: 35px; box-shadow: var(--ridge); }
+#table .table-student_number { color: #222; }
+#table :is(.table-lesson_date, .table-graph_label):hover { background: #e2e2e2; }
+#table :is(.table-lesson_date, .table-graph_label):active { box-shadow: var(--pressed); }
+#table .today .table-lesson_date { background: navy; color: white; }
+#table .table-score:focus { outline: 2px solid navy; outline-offset: -2px; }
+#table .table-score-wrapper:hover { background: #edf4ff; }
+#table .table-student_fullname { padding-inline: 5px; }
+#table .suggested-column .table-graph_label { background: var(--suggestion-bg); }
+.sheet-status { display: flex; gap: 3px; font-size: 12px; padding: 3px 1px 1px; }
+.sheet-status span { flex: 1; padding: 3px 7px; box-shadow: var(--well); }
+.sheet-status span:last-child { flex: 0 0 32%; }
+#desktop > #dialog-big, #app .score-picker, .journal-help {
+    border: 0;
+    background: var(--face);
+    box-shadow: var(--raised);
+}
+#desktop > #dialog-big { border-top: 3px solid navy; }
+#app .score-picker { padding: 4px 12px 12px; }
+#app .score-picker header { margin: 0 -8px; }
+#app .score-picker strong { color: white; padding-left: 4px; }
+#app .score-picker button:disabled { color: #777; text-shadow: 1px 1px white; }
+.journal-help { padding: 4px; width: min(390px, 92vw); color: black; }
+.journal-help p { margin: 14px; }
+.journal-help form { display: flex; justify-content: center; padding-bottom: 10px; }
+.journal-help button { min-width: 90px; min-height: 36px; cursor: pointer; }
+.journal-help::backdrop, .score-picker::backdrop { background: #0003; }
+.app-status { color: white; }
+@media (min-width: 961px) {
+    #table::-webkit-scrollbar { width: 16px; height: 16px; }
+    #table::-webkit-scrollbar-track { background: repeating-conic-gradient(white 0% 25%, silver 0% 50%) 0 0/2px 2px; }
+    #table::-webkit-scrollbar-thumb { background: silver; box-shadow: var(--raised); }
+    #table::-webkit-scrollbar-corner { background: silver; }
+}
+@media (max-width: 960px) {
+    #app { margin: 3px; height: calc(100dvh - 6px); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+    #navigation .window-title button { width: 44px; height: 44px; }
+    #navigation .topbar:not(:has(.admin-link)) { display: none; }
+    #navigation .top-actions { width: 100%; }
+    #navigation .top-actions :is(.csv-trigger, .diary-sync) { flex: 1; }
+    #navigation .top-actions .diary-sync { font-size: 13px; gap: 5px; }
+    #navigation .mobile-filters { gap: 4px; }
+    #desktop .sheet { flex: 1; }
+    .students-heading span { width: 22px; }
+    #table .students-heading { font-size: 12px; gap: 3px; white-space: normal; }
+    .journal-help button { min-height: 44px; }
+}
+@media (max-height: 520px) {
+    .sheet-status { display: none; }
+}
+
+/* Import and confirmation windows use the same controls as the journal. */
+#app .csv-dialog, #app .diary-review {
+    background: var(--face);
+    box-shadow: var(--raised);
+    color: black;
+    border: 0;
+}
+#app .csv-dialog { padding: 14px; }
+#app .csv-dialog header {
+    margin: -10px -10px 0;
+    padding: 4px;
+    background: var(--title-bar);
+    color: white;
+}
+#app .csv-dialog h2 { font: bold 14px var(--font-ui); flex: 1; }
+#app :is(.csv-dialog, .diary-review) button {
+    background: var(--face);
+    box-shadow: var(--raised);
+    color: black;
+    border: 0;
+}
+#app :is(.csv-dialog, .diary-review) button:active { box-shadow: var(--pressed); }
+#app .csv-dialog :is(select, input[type=file], .csv-preview) {
+    background-color: white;
+    box-shadow: var(--inset);
+    border: 0;
+}
+#app .csv-dialog :disabled { color: #555; }
+#app .diary-bar > span { color: black; }
+@media (max-width: 960px) {
+    #app .csv-dialog :is(select, input[type=file], button) { min-height: 44px; font-size: 16px; }
+}

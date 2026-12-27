@@ -96,7 +96,7 @@ export default function Table({
     return <section className="sheet" inert={applying}>
         <div id="table" ref={ref}>
             <div id="table_students">
-                <div className="students-heading" aria-hidden="true" />
+                <div className="students-heading"><span>№</span>Фамилия и имя</div>
                 {students.map(({ pk, fields }, index) =>
                     <div key={pk} className="table-student">
                         <div className="table-student_number">{index + 1}</div>
@@ -169,5 +169,9 @@ export default function Table({
                 })}
             </div>
         </div>
+        <footer className="sheet-status">
+            <span>Учеников — {students.length}</span>
+            <span>Уроков — {lessons.length}</span>
+        </footer>
     </section>
 }

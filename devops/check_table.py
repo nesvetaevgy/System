@@ -155,6 +155,13 @@ class TableTest(TestCase):
                         self.assertEqual((x > 0, y > 0), (end, end))
                         self.assertLessEqual(offset, 1)
 
+            page.locator('.help-button').tap()
+            expect(page.locator('.journal-help')).to_be_visible()
+            page.locator('.journal-help button').tap()
+            expect(page.locator('.journal-help')).not_to_be_visible()
+            page.locator('.csv-trigger').tap()
+            expect(page.locator('.csv-dialog input[type=file]')).to_be_visible()
+            page.locator('.csv-dialog header button').tap()
             cell = table.locator('.table-score').first
             cell.tap()
             expect(page.locator('.score-picker')).to_be_visible()
