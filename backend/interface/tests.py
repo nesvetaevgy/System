@@ -2,7 +2,7 @@ from datetime import date
 from tempfile import TemporaryDirectory
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase
 
 from data.models import Class, Lesson, Score, Student, Subject
 
@@ -272,6 +272,19 @@ class JournalApiTests(TestCase):
                 self.post(f'delete_{kind}_file', file_pk=pk)
                 self.assertFalse(owner.files_pk.exists())
 
+    def test_empty_snapshot_skips_unlinked_graphs(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from data.snapshot import journal
+
+        self.lesson.delete()
+        with CaptureQueriesContext(connection) as queries:
+            snapshot = journal()
+        self.assertEqual(snapshot['allLessons'], [])
+        self.assertEqual(snapshot['allGraphs'], {})
+        self.assertEqual(snapshot['finalGrades'], {})
+        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries), 7)
+
     def test_snapshot_shared_graph_and_orphans(self):
         from data.snapshot import journal
         from data.models import Graph
@@ -287,6 +300,32 @@ class JournalApiTests(TestCase):
         self.assertEqual(snapshot['allGraphs'][self.graph.pk]['scores'],
                          {self.student.pk: {'score': '5', 'note': ''}})
         self.assertTrue(all(self.graph.pk in row['fields']['graphs_pk'] for row in snapshot['allLessons']))
+
+    def test_new_columns_import_uses_batch_inserts_across_rosters(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from data.diary_import import apply_changes
+
+        changes = []
+        for i in range(8):
+            group = Class.objects.create(title=str(i))
+            student = Student.objects.create(class_pk=group, contacts=[])
+            student.subjects_pk.add(self.subject)
+            lesson = Lesson.objects.create(subject_pk=self.subject, class_pk=group,
+                                           quarter=1, date=self.lesson.date)
+            changes.append(dict(lesson=lesson.pk, date=lesson.date.isoformat(), group=group.pk,
+                                subject=self.subject.pk, graph=None, label='Р/У',
+                                cells=[dict(student=student.pk, before='', value='4')]))
+        with CaptureQueriesContext(connection) as queries:
+            result = apply_changes(changes)
+        for change, column in zip(changes, result, strict=True):
+            student = change['cells'][0]['student']
+            self.assertEqual(column['lesson'], change['lesson'])
+            self.assertTrue(Score.objects.filter(graph=column['graph'], graph__lesson=change['lesson'],
+                                                student_pk_id=student, score='4').exists())
+        writes = sum(q['sql'].startswith('INSERT') for q in queries)
+        reads = sum(q['sql'].startswith('SELECT') for q in queries)
+        self.assertEqual((writes, reads), (4, 4))
 
     def test_import_reads_in_batches_and_rejects_shared_records(self):
         from django.db import connection

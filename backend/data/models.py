@@ -76,7 +76,7 @@ class Student(models.Model):
                 }
             }
         }
-    }) # need
+    })
 
     def __str__(self):
         return f"{self.class_pk.title} {self.lastname} {self.firstname}"

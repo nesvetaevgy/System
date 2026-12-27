@@ -4,7 +4,7 @@ from json import loads
 from django.core.exceptions import ValidationError
 from django.core.serializers import serialize
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F
 
 from .snapshot import cell_fields, journal as journal
 from .models import Class, File, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
@@ -19,8 +19,12 @@ def records(objects):
     return loads(serialize('json', objects))
 
 
-def record(instance):
-    return records([instance])[0]
+def created_record(instance, **relations):
+    """Serialize a new object without re-reading its known many-to-many links."""
+    fields = [field.name for field in instance._meta.concrete_fields]
+    result = loads(serialize('json', [instance], fields=fields))[0]
+    result['fields'].update(relations)
+    return result
 
 
 def indexed(objects):
@@ -113,6 +117,16 @@ def create_scores(entries):
     return scores
 
 
+def save_imported_scores(updates, inserts, check):
+    """Call inside the import transaction, with the source-specific conflict check."""
+    if updates:
+        owners = Score.objects.filter(pk__in=[cell.pk for cell in updates]).annotate(total=Count('graph'))
+        check(not owners.exclude(total=1).exists())
+        Score.objects.bulk_update(updates, ['score'])
+    if inserts:
+        create_scores(inserts)
+
+
 @transaction.atomic
 def update_score_score(lesson_pk, graph_pk, student_pk, value):
     lesson = Lesson.objects.select_for_update().only('pk').get(pk=lesson_pk)
@@ -152,7 +166,7 @@ def update_score_note(graph_pk, student_pk, value):
 def add_penalties(lesson_pk, rows):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 500:
         raise ValidationError('Проверьте количество начислений.')
-    lesson = Lesson.objects.select_for_update().filter(pk=lesson_pk).first()
+    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk').filter(pk=lesson_pk).first()
     if not lesson:
         raise ValidationError('Занятие не найдено.')
     roster = set(Student.objects.filter(class_pk_id=lesson.class_pk_id, subjects_pk=lesson.subject_pk_id)
@@ -170,7 +184,7 @@ def add_penalties(lesson_pk, rows):
 
 @transaction.atomic
 def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
-    lesson = Lesson.objects.select_for_update().filter(pk=lesson_pk).first()
+    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk').filter(pk=lesson_pk).first()
     if not lesson or not Student.objects.filter(
         pk=student_pk, class_pk_id=lesson.class_pk_id, subjects_pk=lesson.subject_pk_id
     ).exists():
@@ -205,12 +219,12 @@ def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
         quarter=quarter,
         **fields,
     )
-    return record(lesson)
+    return created_record(lesson, graphs_pk=[], files_pk=[])
 
 
 @transaction.atomic
 def create_lesson_graph(lesson_pk, graph_label):
-    lesson = Lesson.objects.select_for_update().get(pk=lesson_pk)
+    lesson = Lesson.objects.select_for_update().only('pk').get(pk=lesson_pk)
     marks = {}
     # Prefer the newest non-homework column when older data disagrees.
     rows = lesson.graphs_pk.filter(scores_pk__isnull=False).order_by('pk').values_list(
@@ -223,7 +237,7 @@ def create_lesson_graph(lesson_pk, graph_label):
     graph = lesson.graphs_pk.create(label=graph_label)
     entries = [(graph.pk, pk, value) for pk, value in marks.items() if applies_to_graph(value, graph_label)]
     scores = create_scores(entries) if entries else []
-    result = record(graph)
+    result = created_record(graph, scores_pk=[score.pk for score in scores], files_pk=[])
     result['fields']['weight'] = float(WorkWeight.for_label(graph.label))
     result['fields']['scores'] = {
         score.student_pk_id: cell_fields(score.score, '') for score in scores
@@ -232,7 +246,7 @@ def create_lesson_graph(lesson_pk, graph_label):
 
 
 def delete_lesson_graph(lesson_pk, graph_label):
-    lesson = Lesson.objects.get(pk=lesson_pk)
+    lesson = Lesson.objects.only('pk').get(pk=lesson_pk)
     graph = lesson.graphs_pk.get(label=graph_label)
     graph_pk = graph.pk
     graph.delete()
