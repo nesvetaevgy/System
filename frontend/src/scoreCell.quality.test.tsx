@@ -24,7 +24,9 @@ test.each(['успех', 'ошибка'])('поздний ответ (%s) не �
     const pending = new Promise<boolean>((resolve, reject) => {
         finish = () => status === 'успех' ? resolve(true) : reject(new Error('offline'))
     })
-    const save = jest.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(true)
+    let finishSecond!: (saved: boolean) => void
+    const second = new Promise<boolean>(resolve => { finishSecond = resolve })
+    const save = jest.fn().mockReturnValueOnce(pending).mockReturnValueOnce(second)
     const { input, receive } = edit(save)
     input.focus()
     fireEvent.change(input, { target: { value: '5' } })
@@ -32,6 +34,25 @@ test.each(['успех', 'ошибка'])('поздний ответ (%s) не �
     if (status === 'успех') receive('4')
     expect(input.value).toBe('5')
     fireEvent.keyDown(input, { key: 'Enter' })
+    receive('5')
+    await act(async () => { finishSecond(true) })
+    expect(input.value).toBe('5')
     expect(save).toHaveBeenCalledTimes(2)
     expect(save).toHaveBeenLastCalledWith(1, 2, 'Р/У', 3, '5', false)
+})
+
+test.each(['Escape', 'Enter'])('%s во время сохранения не отправляет повторный запрос', async key => {
+    let finish!: (saved: boolean) => void
+    const pending = new Promise<boolean>(resolve => { finish = resolve })
+    const save = jest.fn().mockReturnValue(pending)
+    const { input, receive } = edit(save)
+    input.focus()
+    if (key === 'Escape') fireEvent.change(input, { target: { value: '5' } })
+    fireEvent.keyDown(input, { key })
+    expect(input.value).toBe('4')
+    expect(save).toHaveBeenCalledTimes(1)
+    receive('4')
+    await act(async () => { finish(true) })
+    expect(input.value).toBe('4')
+    expect(save).toHaveBeenCalledTimes(1)
 })
