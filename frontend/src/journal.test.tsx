@@ -326,9 +326,10 @@ test('занятие предупреждает о контрольной раб
         allGraphs: { 8: column, 9: { ...column, label: 'К/Р' } },
     } } })
     render(<JournalProvider><App /></JournalProvider>)
-    await screen.findByRole('img', { name: 'На следующем занятии контрольная работа' })
-    expect(screen.getAllByRole('img', { name: 'На следующем занятии контрольная работа' })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: /10\.09/ }))
+    const date = await screen.findByRole('button', { name: '10.09' })
+    expect(screen.queryByRole('img', { name: 'На следующем занятии контрольная работа' })).toBeNull()
+    expect(date.title).toBe('Контрольная работа · 12.09')
+    fireEvent.click(date)
     expect(screen.getByText('На следующем занятии контрольная работа.')).toBeTruthy()
     expect(screen.getByText('12.09', { selector: 'time' })).toBeTruthy()
     expect(axios.post).not.toHaveBeenCalled()

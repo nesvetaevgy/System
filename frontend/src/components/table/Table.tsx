@@ -8,7 +8,6 @@ import { Lesson, Pk, Student } from '../../types'
 import { useJournal } from '../../useJournal'
 import { fetchPost, formatDate, isToday } from '../../utils'
 import { useDiary } from '../dnevnik/Dnevnik'
-import { IconWarning } from '../icon/Icon'
 import { ColumnActions, TableColumn } from './TableColumn'
 import './Table.css'
 
@@ -116,10 +115,6 @@ export default function Table({
                             title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}
                             onClick={() => setDialog({ type: 'updateLesson', lessonPk: pk })}>
                             {formatDate(fields.date)}
-                            {warning && <span className="table-lesson_warning" role="img"
-                                aria-label="На следующем занятии контрольная работа">
-                                <IconWarning />
-                            </span>}
                         </button>
                         <div className="table-graphs">
                             {fields.graphs_pk.map(graphPk =>

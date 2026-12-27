@@ -16,8 +16,8 @@
 .sheet, .empty {
     flex: 1;
     min-width: 0;
-    background: var(--surface);
 }
+.sheet { background: var(--surface); }
 
 .empty {
     display: grid;

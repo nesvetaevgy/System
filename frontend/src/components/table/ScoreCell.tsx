@@ -72,7 +72,7 @@ export const ScoreCell = memo(function ScoreCell({
                 }
             }}
         />
-        {hint && <span className="score-hint" aria-hidden="true">{hint}</span>}
+        {hint && <span className="score-hint" data-tone={scoreTone(hint)} aria-hidden="true">{hint}</span>}
         {picking && <ScorePicker name={studentName} label={label} date={date} score={baseline}
             close={next => {
                 setPicking(false)

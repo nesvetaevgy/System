@@ -95,7 +95,7 @@
 }
 
 .table-student_fullname {
-    margin-right: 6px;
+    margin-inline: 6px;
     padding: 3px 8px;
     overflow: hidden;
     white-space: nowrap;
@@ -156,14 +156,6 @@
     font: 500 var(--size-caption) var(--font-ui);
     color: var(--text);
 }
-.table-lesson_warning {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    color: var(--orange-dark-color);
-}
-.table-lesson_warning svg { width: 15px; height: 15px; }
 .table-graph {
     box-sizing: content-box;
     flex: 1 0 auto;
@@ -263,7 +255,7 @@
         overflow-wrap: anywhere;
         line-height: 18px;
         padding: 2px 3px;
-        margin-right: 2px;
+        margin-inline: 3px;
         font-size: 13px;
     }
     .mean-heading { font-size: 12px; }

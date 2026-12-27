@@ -91,6 +91,11 @@
     border: 0;
     box-shadow: var(--raised);
 }
+#dialog-big .task-add {
+    background: var(--title-bar);
+    color: white;
+    box-shadow: var(--raised);
+}
 #navigation .button[aria-pressed=true], #navigation .filters > .group-button .button.selected,
 #navigation .button[aria-pressed=true]:hover,
 #app #dialog-big .lesson-editor > .group-button .button[aria-pressed=true] {
@@ -123,6 +128,7 @@
     box-shadow: var(--inset);
 }
 #table { flex: 1; background: white; }
+#table:has(> .no-lessons) { background: transparent; }
 #table :is(.students-heading, .table-lesson_date, .table-graph_label, .mean-heading, .next-lesson, .table-student_number) {
     background: var(--face);
     box-shadow: var(--ridge);
@@ -217,6 +223,11 @@
 
 /* Windows 98 • Selectors/CheckboxText and Button/Window/Cross */
 #table :is(.table-score, .score-hint, .mean > span), .score-picker :is(input, .score-keys button) {
+    font-weight: 400;
+}
+#table .table-score:is(.reason, .no-reason, .late),
+#table .score-hint:is([data-tone=reason], [data-tone=no-reason], [data-tone=late]),
+.score-picker .score-keys button:is(.reason, .no-reason, .late) {
     font-weight: 700;
 }
 #dialog-big .lesson-editor > .group-button { background: transparent; }
