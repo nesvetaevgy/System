@@ -22,9 +22,19 @@ export function participation(lessons: Lesson[], graphs: Graphs, students: Stude
     for (const { pk } of students) {
         let count = 0
         for (const day of dates) {
-            const values = days.get(day)!.map(id => graphs[id].scores[pk]?.score.trim() ?? '')
-            if (values.some(value => GRADE.test(value))) break
-            if (values.some(value => ABSENT.test(value))) {
+            let absent = false
+            let graded = false
+            for (const id of days.get(day)!) {
+                const value = graphs[id].scores[pk]?.score.trim()
+                if (!value) continue
+                if (GRADE.test(value)) {
+                    graded = true
+                    break
+                }
+                absent ||= ABSENT.test(value)
+            }
+            if (graded) break
+            if (absent) {
                 if (day === today) break
                 continue
             }

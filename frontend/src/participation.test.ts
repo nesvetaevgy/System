@@ -93,3 +93,10 @@ test('цвет определяется до округления среднег
     graphs[1].weight = 0
     expect(result()).toEqual({ text: '—', tone: '' })
 })
+
+test('оценка с нулевым весом в день пропуска снимает подсветку, но не влияет на среднее', () => {
+    const { graphs, lessons } = sample(['', 'Н', '5'], [1, 2, 2])
+    graphs[2].weight = 0
+    expect(participation(lessons, graphs, students, 'Информатика', now).has(1)).toBe(false)
+    expect(averages(lessons, graphs, students).get(1)?.text).toBe('—')
+})
