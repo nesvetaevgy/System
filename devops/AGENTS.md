@@ -1,4 +1,4 @@
-# DevOps · ветка `devops`
+# DevOps · тестовый запуск на Windows
 
 Прочитай [корневые правила](../AGENTS.md) и [README](../README.md). Отвечай за пакет `launcher`, ярлык, сборку, запуск и каталог `proxy`. Команды выполняй из корня проекта в PowerShell.
 
