@@ -1,10 +1,68 @@
-# Фронтенд · ветка `frontend`
+# Фронтенд электронного журнала
 
-Сначала прочитай корневой AGENTS.md. Работай с React и TypeScript в `frontend/src`, ресурсами в `public` и клиентскими тестами. Запиши, какие состояния интерфейса должны измениться и какой контракт API уже доступен. Недостающие поля согласуй с менеджером и бэкендом.
+Работай из корня проекта в PowerShell. Сначала прочитай корневой AGENTS.md и выполни `git branch --show-current` и `git status --short`. Вноси изменения и передавай их на проверку только из ветки `frontend`. Сохраняй чужие правки. Ограничь изменения каталогом `frontend/`. Не редактируй вручную `node_modules/`, `build/`, архивы и локальные настройки.
 
-- Загружай снимок через JournalProvider. Для последовательных записей передавай lesson_pk. Сохраняй ссылки неизменённых граф и ячеек.
-- При изменениях журнала проверь пустые значения, нулевой вес, даты UTC, выбор периода и поведение после обновления. Предложения импорта храни отдельно от оценок до подтверждения.
-- Сохрани клавиатурную навигацию и доступные названия. На синтетических данных проверь узкое и широкое окно, обе оси прокрутки и совпадение строк.
-- Выполни блок проверок фронтенда из корневого файла. Обнови frontend/build по общей процедуре. Не редактируй build и node_modules вручную.
+Перед правками опиши ожидаемое поведение интерфейса и найди соответствующий тест. Считай действующие запросы к бэкенду рабочим контрактом. Если для задачи не хватает данных, согласуй расширение с менеджером и бэкендом. Для проверки используй синтетические данные и подменяй сетевые вызовы.
 
-Передай тестировщику сценарий, входные данные без персональных сведений, ожидаемый результат и статус проверок.
+## Где менять клиент
+
+- Вход и выбор журнала — `src/App.tsx`, `src/useJournal.tsx`, `src/hooks/useStoredSelection.ts`, `src/journalSelectors.ts`. Общие типы — `src/types.tsx`.
+- В `src/components/` ищи навигацию в `navigation/`, таблицу в `table/`, редакторы урока, граф и заданий в `dialog/`. Импорт разделён между `dnevnik/` и `yandex/`.
+- Правила оценок, среднего и посещаемости — `src/scores.ts`, `src/averages.ts`, `src/participation.ts`. Предупреждения о контрольных — `src/controlWork.ts`. Статические ресурсы — `public/` и `src/static/`.
+
+## Запросы к бэкенду
+
+Путь — `/interface/<метод>` без завершающего слеша. В `src/utils.tsx` функции `fetchGet<T>` и `fetchPost<T>` возвращают `result` из ответа `{ok: true, result: T}`. Для POST передавай объект JSON, для загрузки файлов — FormData. В таблицах указаны имена полей тела запроса. Идентификаторы `Pk` числовые.
+
+`fetchPost` ставит запросы с одним `lesson_pk` в очередь, включая FormData. Передавай этот ключ для последовательных изменений урока. Сохраняй вызов `finishEdits()` перед открытием импорта CSV и подтверждением изменений Дневник.ру. Для `change_penalty`, `import_yandex`, `yandex_export` и `memo_docx` Axios использует cookie `csrftoken` и заголовок `X-CSRFToken`.
+
+### Загрузка
+
+`JournalProvider` получает снимок одним `GET /interface/get_journal` без параметров. Тип `JournalSnapshot` описан в `src/useJournal.tsx`. Массивы `allSubjects`, `allClasses`, `allStudents`, `allLessons` содержат объекты `{pk, fields}`. Словари `allGraphs` и `allFiles` содержат поля по ключу pk. В `allGraphs[graphPk].scores[studentPk]` лежит `{score, note}`. Отсутствие записи означает пустую ячейку.
+
+### POST для уроков, граф и оценок
+
+| Метод | Поля | Как использовать результат |
+| --- | --- | --- |
+| `create_lesson` | `subject_pk, class_pk, quarter`, при копировании ещё `copy_lesson_pk` | Преобразуй ApiLesson через `parseLesson` в `src/lessons.ts`. |
+| `delete_lesson` | `pk, lesson_pk` с одинаковым ID | Закрой диалог и убери урок из списка. |
+| `update_lesson_<поле>` | `lesson_pk, value` | Для `date` передай YYYY-MM-DD, для `theme`, `theme_fact`, `description`, `homework` — строку, для `puncts` и `tasks` — массив Punct[] или Task[] соответственно. |
+| `toggle_lesson_<поле>` | `lesson_pk` | Инвертируй `pick_notebooks`, `change_notebooks`, `first_lesson` или `last_lesson` после успеха. |
+| `create_lesson_graph` | `lesson_pk, graph_label` | Добавь Graph с полученными `fields.scores` и `fields.weight`, обнови `graphs_pk`. |
+| `delete_lesson_graph` | `lesson_pk, graph_label` | Удали возвращённый ID из `graphs_pk` и `allGraphs`. |
+| `update_graph_label` | `lesson_pk, graph_pk, value` | Обнови название графы. |
+| `update_score_score` | `lesson_pk, graph_pk, student_pk, value` | Передай весь массив `{graph_pk, score: Score}[]` в `applyScores`. Ответ может затрагивать несколько граф. |
+| `upload_lesson_files`, `upload_graph_files` | FormData с `lesson_pk` или `graph_pk` соответственно и файлами `file_0`, `file_1`, … | Внеси File[] в `allFiles` и обнови `files_pk`. |
+| `delete_lesson_file`, `delete_graph_file` | `file_pk` | Удали ссылку и запись файла. |
+| `change_penalty` | `lesson_pk, action: 'add_batch', rows: {student_pk, note}[]` | Добавь полученные LessonPenalty[]. |
+| `change_penalty` | `lesson_pk, student_pk, entry_pk, action, value` | Для `note` передай текст, для `cancel` и `restore` — флаг отмены. При ошибке верни прежнее значение. |
+
+### Импорт и документы
+
+- **Дневник.ру** — `POST /interface/dnevnik` через `diaryRequest` в `dnevnik/diaryApi.ts`. Передай `X-Diary-Session` и JSON `{action, changes?}`. Запусти `sync`, опрашивай `status` до `ready` или `error`, заверши сеанс через `close`. Для `apply` передай выбранные изменения `{lesson, group, subject, date, graph, label, cells}[]`. Для новой графы `graph` равен null. Элемент `cells` содержит `student, before, value`. Объедини полученные SavedChange[] с локальным журналом. Никогда не отправляй правки на Дневник.ру.
+- **Получение CSV** — `POST /interface/yandex_export` в `yandex/Download.tsx`. Заголовок `X-Export-Session`, тело `{action}` со значением `start`, `status` или `cancel`. Читай Report прямо из `response.data`. При `waiting` продолжай опрос, при `ready` используй `text` и `name`. Учитывай `idle`, `closed` и `error`.
+- **Подтверждение CSV** — `fetchPost('import_yandex', …)` в `yandex/Preview.tsx`. Передай `lesson_pk, date, group, subject, graph, label, cells`. Элемент `cells` содержит `student, before, value, replace`. Включай только выбранные изменения без конфликтов. Результат — словарь Cell по ID ученика.
+- **Докладная** — `POST /interface/memo_docx` в `dialog/Memo.tsx`. Передай проверенные поля `recipient, school, director, title, date, signature, body` через URLSearchParams. Скачай ответ как Blob с расширением .docx.
+
+## Состояние и проверка
+
+- При загрузке, создании и копировании урока преобразуй календарную дату в Date на полночь UTC. Для записи используй YYYY-MM-DD. Проверь смену учебного года, четверти и полугодия в старших классах.
+- Используй функциональные сеттеры. Сохраняй ссылки на неизменённые графы и ячейки для TableColumn и ScoreCell. Обычная оценка сохраняет заметку. При отметке отсутствия учитывай все изменения из ответа.
+- Вес относится к графе. Нулевой вес исключает оценку из среднего. При нулевом суммарном весе показывай прочерк. Предложения импорта держи отдельно от `allGraphs` и `defaultValue`. Ручной ввод заменяет предложение.
+- При изменении поведения обнови тесты рядом с кодом и соответствующий раздел `frontend/README.md`. Сценарии интерфейса находятся в `src/journal.test.tsx`. На синтетическом журнале проверь пустой период, сохранение и отмену с клавиатуры, доступные названия, повторную загрузку, узкое и широкое окно, обе оси прокрутки и совпадение строк имён и оценок.
+- Не включай реальные персональные данные, заметки, вложения, содержимое страниц входа и данные сеанса в тесты, снимки, отчёты или Git.
+
+Из корня проекта выполни проверки и убедись, что каждая команда завершилась успешно.
+
+```powershell
+Push-Location .\frontend
+try {
+    .\node_modules\.bin\tsc.cmd --noEmit
+    .\node_modules\.bin\eslint.cmd src --ext .tsx,.ts --max-warnings 0
+    npm.cmd test -- --watchAll=false --runInBand
+} finally {
+    Pop-Location
+}
+```
+
+После любых правок сохрани копию прежней сборки вне репозитория и обнови `frontend/build` по корневой инструкции. Сверь точки входа манифеста с файлами и HTML, при работающем nginx — также с ответом на порту 80. Проверь `git diff --check` и `git status --short`. Передай на проверку из `frontend` базовую ревизию, список файлов, синтетический сценарий с ожидаемым результатом, результаты команд, состояние сборки и открытые вопросы.
