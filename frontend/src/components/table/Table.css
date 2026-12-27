@@ -271,10 +271,8 @@
 }
 
 .suggested-column .table-graph_label {
-    color: var(--suggestion-text);
-    background-color: transparent;
-    outline: 1px dashed var(--suggestion-border);
-    outline-offset: -1px;
+    outline: 1px dotted navy;
+    outline-offset: -3px;
 }
 
 .suggestion:not(:focus-within) .table-score {
@@ -284,30 +282,21 @@
 
 .score-hint {
     position: absolute;
-    inset: 4px;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-
-    border-radius: var(--button-big_border-radius);
-
-    color: var(--suggestion-text);
-    background-color: transparent;
-    outline: 1.5px dashed var(--suggestion-border);
-    outline-offset: -1px;
+    inset: 0;
+    margin: auto;
+    width: calc(var(--graph-width) - 8px);
+    height: calc(var(--graph-width) - 8px);
+    display: grid;
+    place-items: center;
+    background: var(--title-bar);
+    color: white;
+    font-size: var(--size-emphasis);
+    outline: 1px dotted white;
+    outline-offset: -3px;
     pointer-events: none;
 }
-.suggestion:focus-within .score-hint {
-    display: none;
-}
-.suggestion:focus-within .table-score {
-    color: var(--text);
-    background-color: transparent;
-    outline: 1.5px dashed var(--suggestion-border);
-    outline-offset: -1px;
-}
+.suggestion:focus-within .score-hint { display: none; }
+.suggestion:focus-within .table-score { outline: 2px solid navy; outline-offset: -2px; }
 
 .score-picker {
     width: min(440px, 100%);

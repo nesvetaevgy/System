@@ -1,6 +1,7 @@
 """A local browser, isolated from the teacher's own profile. No credentials in Django."""
 import asyncio
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -12,7 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from playwright.async_api import Error as BrowserError, async_playwright
 
-from data.diary_import import Conflict, apply_changes
+from . import desktop_reader
 
 START_PAGE = 'https://schools.dnevnik.ru/'
 READER = Path(__file__).with_name('read_journal.js')
@@ -261,7 +262,7 @@ def dispatch(owner, action):
         elif action == 'close':
             _reader.detach()
             return {}
-        elif _reader.stopping.is_set():
+        elif _reader.stopping.is_set() and _reader.state['status'] not in ('ready', 'error'):
             raise DiaryError('Окно закрыто. Нажмите синхронизацию ещё раз.')
         elif action == 'sync' and _reader.state['status'] != 'busy':
             _reader.progress('Обновляем журналы…')
@@ -275,6 +276,8 @@ def dispatch(owner, action):
 @never_cache
 @require_POST
 def dnevnik(request):
+    from data.diary_import import Conflict, apply_changes
+
     owner = request.headers.get('X-Diary-Session', '')
     if (request.META.get('REMOTE_ADDR') not in LOCAL
             or request.headers.get('X-Real-IP', '127.0.0.1') not in LOCAL
@@ -287,7 +290,12 @@ def dnevnik(request):
         action = payload['action']
         if action not in ('sync', 'status', 'close', 'apply'):
             raise ValueError
-        result = apply_changes(payload['changes']) if action == 'apply' else dispatch(owner, action)
+        if action == 'apply':
+            result = apply_changes(payload['changes'])
+        elif os.environ.get('JOURNAL_MODE'):
+            result = desktop_reader.request(owner, action)
+        else:
+            result = dispatch(owner, action)
         return JsonResponse({'ok': True, 'result': result})
     except (ValueError, KeyError, TypeError):
         return JsonResponse({'error': 'Проверьте выбранные изменения.'}, status=400)

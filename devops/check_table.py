@@ -96,12 +96,27 @@ def snapshot():
 class TableTest(TestCase):
     def test_table(self):
         data = snapshot()
+        data['allLessons'][0]['fields'].update(
+            theme_fact='Тема', theme='', description='', homework='',
+            puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
+        )
+        data['allGraphs'][1]['scores'] = {2: {'score': '+2', 'note': ''}, 3: {'score': '-1', 'note': ''}}
         errors, writes = [], []
 
         def intercept(route):
             request = route.request
             if request.url in (ORIGIN + '/login/', ORIGIN + '/logout/'):
                 return route.continue_()
+            if request.url == ORIGIN + '/interface/dnevnik':
+                action = request.post_data_json['action']
+                self.assertIn(action, ('sync', 'close'))
+                result = {'status': 'ready', 'warnings': [], 'tables': [{
+                    'group': '7А', 'subject': 'Предмет', 'lessons': [{
+                        'date': '2026-09-01', 'label': 'Р/У',
+                        'rows': [{'name': 'Тест 1', 'marks': ['4'], 'attendance': ''}],
+                    }],
+                }]}
+                return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
             if request.method == 'GET':
                 if request.url == ORIGIN + '/interface/get_journal':
                     return route.fulfill(json={'ok': True, 'result': data})
@@ -174,7 +189,25 @@ class TableTest(TestCase):
             cell.fill('5')
             cell.press('Enter')
             expect(table.locator('.mean').first).to_have_text('5,00')
+            page.locator('.diary-sync').click()
+            expect(table.locator('.score-hint')).to_have_text('4')
+            expect(cell).to_have_value('5')
+            expect(table.locator('.mean').first).to_have_text('5,00')
+            page.set_viewport_size({'width': 320, 'height': 640})
+            expect(page.get_by_text('Подтвердить', exact=True)).to_be_in_viewport()
+            page.get_by_text('Не подтверждать').click()
+            expect(table.locator('.score-hint')).to_have_count(0)
+            expect(cell).to_have_value('5')
             self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': '5'}])
+            table.evaluate('el => el.scrollTo(0, 0)')
+            page.locator('.table-lesson_date').first.click()
+            page.locator('.learn-toggle').click()
+            progress = page.locator('.lesson-track > span')
+            expect(progress).to_be_visible()
+            self.assertIn('linear-gradient', progress.evaluate('el => getComputedStyle(el).backgroundImage'))
+            header = page.locator('.lesson-yokes > .points-row')
+            self.assertLess(header.evaluate('el => el.clientHeight'), 36)
+            expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
             data.update(allLessons=[], allGraphs={})
             page.reload()
             expect(page.locator('.no-lessons')).to_be_visible()

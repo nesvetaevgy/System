@@ -1,3 +1,4 @@
+import { schoolYear } from '../../journalSelectors'
 import { isLocal } from '../../session'
 import {
     createContext,
@@ -15,7 +16,9 @@ import { fetchPost, finishEdits } from '../../utils'
 import { diaryRequest, DiaryReport, DiaryStatus, SavedChange } from './diaryApi'
 import { Change, preview } from './preview'
 
-export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
+type Selection = { subjectPk: Pk, classPk: Pk, year: number, period: string }
+
+export function useReview(selection: Selection) {
     const journal = useJournal()
     const { setAllGraphs, setAllLessons } = journal
     const session = useRef('')
@@ -32,16 +35,21 @@ export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
         [report, journal],
     )
 
-    // Only the subject and class currently open in the journal are imported.
+    // The confirmation must never include lessons outside the visible table.
+    const visible = useMemo(() => new Set(journal.allLessons.filter(({ fields }) =>
+        schoolYear(fields.date) === selection.year &&
+        (selection.period === `q${fields.quarter}` || selection.period === `s${Math.ceil(fields.quarter / 2)}`)
+    ).map(lesson => lesson.pk)), [journal.allLessons, selection])
     const changes = useMemo(() => plan.changes
-        .filter(change => change.group === selection.classPk && change.subject === selection.subjectPk)
+        .filter(change => change.group === selection.classPk && change.subject === selection.subjectPk
+            && visible.has(change.lesson))
         .map(change => ({
             ...change,
             cells: change.cells.filter(cell =>
                 !manual.has(`${change.lesson}:${change.label}:${cell.student}`)),
         }))
-        .filter(change => !change.graph || change.cells.length),
-    [manual, plan, selection])
+        .filter(change => change.cells.length),
+    [manual, plan, selection, visible])
 
     const selected = changes
 
@@ -106,7 +114,13 @@ export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
             }
         }
 
-        refresh('sync')
+        finishEdits().then(() => {
+            if (session.current === id) refresh('sync')
+        }).catch(() => {
+            if (session.current !== id) return
+            setMessage('Сначала сохраните ручные изменения.')
+            setBusy(false)
+        })
     }
 
     const merge = useCallback((saved: SavedChange[]) => {
@@ -166,7 +180,9 @@ export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
             await finishEdits()
             const saved = await diaryRequest<SavedChange[]>(session.current, 'apply', selected)
             merge(saved)
-            setMessage('Изменения сохранены в местном журнале.')
+            setReport(undefined)
+            setMessage('')
+            disconnect()
         } catch (error) {
             setMessage(error instanceof Error ? error.message : 'Не удалось сохранить изменения.')
         } finally {
@@ -189,12 +205,8 @@ export function useReview(selection: { subjectPk: Pk, classPk: Pk }) {
 
 const Diary = createContext<ReturnType<typeof useReview> | null>(null)
 
-export function DiaryProvider({ children, subjectPk, classPk }: {
-    children: ReactNode
-    subjectPk: Pk
-    classPk: Pk
-}) {
-    const selection = useMemo(() => ({ subjectPk, classPk }), [subjectPk, classPk])
+export function DiaryProvider({ children, subjectPk, classPk, year, period }: Selection & { children: ReactNode }) {
+    const selection = useMemo(() => ({ subjectPk, classPk, year, period }), [subjectPk, classPk, year, period])
     const state = useReview(selection)
     return <Diary.Provider value={state}>{children}</Diary.Provider>
 }

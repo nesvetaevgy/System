@@ -7,6 +7,11 @@ function signed(value?: number) {
     return value > 0 ? '+' + value : String(value)
 }
 
+function Points({ value }: { value?: number }) {
+    const sign = !value ? undefined : value > 0 ? 'plus' : 'minus'
+    return <span data-sign={sign}>{signed(value)}</span>
+}
+
 export function PointsTotal({ value }: { value?: number }) {
     return <span className={value === undefined ? '' : 'points-total ' + pointTone(value)}
         aria-label="Итого за занятие" aria-live="polite">{signed(value)}</span>
@@ -24,9 +29,9 @@ export function LessonYokes({ students, results }: {
                 if (!row || (results.graded.has(student.pk) && !row.penalty)) return null
                 return <div key={student.pk} className="points-row">
                     <span title={fullName(student)}>{fullName(student)}</span>
-                    <span>{signed(row['Р/У'])}</span>
-                    <span>{signed(row['ОТВ'])}</span>
-                    <span>{signed(row.penalty)}</span>
+                    <Points value={row['Р/У']} />
+                    <Points value={row['ОТВ']} />
+                    <Points value={row.penalty} />
                     <PointsTotal value={row.total} />
                 </div>
             })}

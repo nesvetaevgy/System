@@ -1,67 +1,29 @@
 .diary-sync { cursor: pointer; }
-.diary-sync:disabled {
-    opacity: .55;
-    cursor: default;
-}
-.diary-sync[aria-busy="true"] {
-    opacity: .65;
-}
-
-.diary-review {
-    position: fixed;
-    left: 50%;
-    bottom: 16px;
-    z-index: 50;
-    transform: translateX(-50%);
-
-    max-width: calc(100vw - 24px);
-    padding: 12px 14px;
-
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-
-    font-size: var(--size-body);
-    line-height: 1.5;
-
-    background-color: var(--surface);
-}
-.diary-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
+.diary-sync:disabled { opacity: .65; }
+.diary-review { flex: none; padding: 4px; }
+.diary-bar { display: flex; align-items: stretch; gap: 5px; }
 .diary-bar > span {
-    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
+    box-shadow: var(--well);
+    overflow-wrap: anywhere;
 }
 .diary-review button {
-    max-width: min(100%, 340px);
     min-height: 32px;
-
-    padding: 6px 12px;
-
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-
-    font: 500 var(--size-body) var(--font-ui);
-    color: var(--text);
-    background-color: var(--surface-subtle);
+    padding: 4px 12px;
     cursor: pointer;
+    font: inherit;
 }
-.diary-review button:hover {
-    border-color: var(--border-strong);
-    background-color: var(--surface-hover);
+#app .diary-review .accept { color: white; background: var(--title-bar); }
+.diary-review button:disabled { opacity: .6; }
+@media (max-width: 620px) {
+    .diary-bar { flex-wrap: wrap; }
+    .diary-bar > span { flex-basis: 100%; }
+    .diary-review button { min-height: 44px; flex: 1; padding-inline: 5px; }
 }
-.diary-review .accept {
-    color: #ffffff;
-    background-color: #0876cc;
-    border-color: #0876cc;
-}
-.diary-review .accept:hover {
-    background-color: #0965af;
-    border-color: #0965af;
-}
-.diary-review button:disabled {
-    opacity: .55;
-    cursor: default;
+@media (max-width: 960px) {
+    #app:has(#dialog-big) .diary-review { display: none; }
 }

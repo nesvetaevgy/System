@@ -49,7 +49,7 @@ export const ScoreCell = memo(function ScoreCell({
 
     const help = hint ? `Дневник.ру: ${hint}` : undefined
 
-    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} title={help}>
+    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} title={hint && value ? `Было ${value} → ${hint}` : help}>
         <input
             className={`table-score ${scoreTone(value)}`.trim()}
             value={draft ?? baseline}

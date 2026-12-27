@@ -111,8 +111,16 @@ def wait_ready(mode):
             time.sleep(.5)
 
 
+def start_local():
+    container = start_services()
+    # Only the interactive browser runs on Windows. The relay exits with this dev container.
+    subprocess.Popen([WEB / '.venv/Scripts/python.exe', '-B', '-X', 'utf8', '-m',
+                      'interface.desktop_reader', container], cwd=WEB, creationflags=FLAGS,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def launch():
-    start_services()
+    start_local()
     os.startfile(URL)
 
 
@@ -221,7 +229,7 @@ def main():
                         choices=['open', 'start', 'stop', 'shortcut', 'ngrok', 'stop-tunnel'])
     parser.add_argument('--domain', help='Назначенный домен ngrok')
     args = parser.parse_args()
-    actions = {'open': launch_once, 'start': start_services, 'stop': stop, 'stop-tunnel': stop_tunnel,
+    actions = {'open': launch_once, 'start': start_local, 'stop': stop, 'stop-tunnel': stop_tunnel,
                'shortcut': shortcut, 'ngrok': lambda: tunnel(args.domain)}
     actions[args.action]()
 

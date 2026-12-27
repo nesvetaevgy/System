@@ -35,6 +35,7 @@ function prepareSync() {
     const report = { status: 'ready', warnings: [], tables: [{
         group: '7А', subject: 'Предмет', lessons: [
             { date: '2026-09-10', label: 'Р/У', rows: [{ name: 'Ученик Тест', marks: ['4'], attendance: '' }] },
+            { date: '2026-11-10', label: 'Ответ', rows: [{ name: 'Ученик Тест', marks: ['3'], attendance: '' }] },
             { date: '2026-09-10', label: 'Ответ', rows: [{ name: 'Ученик Тест', marks: ['5'], attendance: '' }] }
         ]
     }] }
@@ -80,6 +81,13 @@ test('подсказки не сохраняются при фокусе и от
 
 test('пакетное подтверждение заменяет подсказки сохранёнными ячейками', async () => {
     const api = prepareSync()
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal,
+        allLessons: [lesson, { pk: 11, fields: {
+            ...lesson.fields, quarter: 2, date: '2026-11-10', graphs_pk: [],
+        } }],
+    } } })
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
     fireEvent.click(await screen.findByText('Подтвердить'))
@@ -88,7 +96,7 @@ test('пакетное подтверждение заменяет подска�
     expect(screen.queryByText('Подтвердить')).toBeNull()
     const data = JSON.parse(String(api.mock.calls[1][1].body))
     expect(data.action).toBe('apply')
-    expect(data.changes).toHaveLength(2)
+    expect(data.changes.map((change: { lesson: number }) => change.lesson)).toEqual([10, 10])
     expect(data.changes[1].graph).toBeNull()
 })
 

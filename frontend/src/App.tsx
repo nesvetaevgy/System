@@ -30,7 +30,7 @@ export default function App() {
     }, [allLessons])
     const [year, setYear] = useStoredSelection('schoolYear', years)
 
-    return <DiaryProvider subjectPk={selectedSubjectPk} classPk={selectedClassPk}>
+    return <DiaryProvider subjectPk={selectedSubjectPk} classPk={selectedClassPk} year={year} period={period}>
         <div id="app">
             <Navigation
                 year={year}

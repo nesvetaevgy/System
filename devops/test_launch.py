@@ -16,6 +16,7 @@ class LauncherTests(unittest.TestCase):
         self.enterContext(patch.object(launcher, 'WEB', root))
         self.open_url = self.enterContext(patch('run.os.startfile', create=True))
         self.command = self.enterContext(patch('run.command'))
+        self.reader = self.enterContext(patch('run.subprocess.Popen'))
         self.spawn = self.enterContext(patch('run.subprocess.run'))
         self.connection = self.enterContext(patch('run.http.client.HTTPConnection')).return_value
         self.response = self.connection.getresponse.return_value
@@ -58,6 +59,7 @@ class LauncherTests(unittest.TestCase):
     def test_start_then_reuse(self, build):
         self.command.side_effect = ['', '', 'id', '', 'id', 'image true dev']
         launcher.launch()
+        self.assertIn('interface.desktop_reader', self.reader.call_args.args[0])
         launch = self.command.call_args.args
         self.assertIn('127.0.0.1:80:80', launch)
         self.assertIn('127.0.0.1:8000:8001', launch)
@@ -71,6 +73,7 @@ class LauncherTests(unittest.TestCase):
     def test_main_only_binds_gateway(self, verify, build):
         self.command.side_effect = ['', '', 'id']
         launcher.start_services('main')
+        self.reader.assert_not_called()
         args = self.command.call_args.args
         self.assertEqual([x for x in args if x.startswith('127.')], ['127.0.0.1:8088:8088'])
         verify.assert_called_once()

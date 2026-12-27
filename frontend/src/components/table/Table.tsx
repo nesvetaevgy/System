@@ -46,11 +46,17 @@ export default function Table({
 
     useEffect(() => {
         const table = ref.current
-        const first = table?.querySelector<HTMLElement>('.suggestion, .suggested-column')
+        const first = table?.querySelector<HTMLElement>('.suggestion')
         if (!table || !first || table.contains(document.activeElement)) return
         const pinned = table.querySelector('#table_students')?.clientWidth ?? 0
         const summary = table.querySelector<HTMLElement>('.averages')?.offsetWidth ?? 0
-        const offset = first.getBoundingClientRect().left - table.getBoundingClientRect().left
+        const rect = first.getBoundingClientRect()
+        const bounds = table.getBoundingClientRect()
+        const header = table.querySelector('.students-heading')?.clientHeight ?? 0
+        if (rect.top < bounds.top + header || rect.bottom > bounds.bottom) {
+            table.scrollTop += rect.top - bounds.top - header - 1
+        }
+        const offset = rect.left - bounds.left
         if (offset < pinned || offset + first.offsetWidth > table.clientWidth - summary) {
             table.scrollLeft += offset - pinned - 24
         }

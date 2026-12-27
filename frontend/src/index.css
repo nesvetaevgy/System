@@ -92,20 +92,6 @@
     --text_color: var(--text);
     --text-hint_color: var(--text-muted);
 
-    /* Figma dark-gray popups */
-    --popup-bg: #2c2c2c;
-    --popup-bg-top: #2c2c2c;
-    --popup-bg-raised: #383838;
-    --popup-bg-hover: #404040;
-    --popup-bg-selected: #4a4a4a;
-    --popup-border: #444444;
-    --popup-border-strong: #5a5a5a;
-    --popup-text: #f5f5f5;
-    --popup-text-secondary: #c9c9c9;
-    --popup-text-muted: #9b9b9b;
-    --popup-accent: #0d99ff;
-    --popup-accent-hover: #4db3ff;
-
     /* Radii */
     --radius-sm: 10px;
     --radius-md: 12px;
@@ -128,35 +114,6 @@
     --student-name-width: clamp(150px, 17vw, 245px);
     --page-gap: clamp(12px, 1.2vw, 20px);
     --gutter: clamp(16px, 2.2vw, 40px);
-}
-
-/* Dark popups inherit the same tokens, remapped to neutral Figma gray. */
-.diary-review {
-    --surface: var(--popup-bg);
-    --surface-subtle: var(--popup-bg-raised);
-    --surface-hover: var(--popup-bg-hover);
-    --border: var(--popup-border);
-    --border-subtle: #3a3a3a;
-    --border-strong: var(--popup-border-strong);
-    --text: var(--popup-text);
-    --text-secondary: var(--popup-text-secondary);
-    --text-muted: var(--popup-text-muted);
-    --text-placeholder: #8a8a8a;
-    --text_color: var(--popup-text);
-    --accent: var(--popup-accent);
-    --accent-hover: var(--popup-accent-hover);
-    --accent-pressed: #0076ca;
-    --accent-soft: rgba(13, 153, 255, .18);
-    --accent-soft-hover: rgba(13, 153, 255, .28);
-    --accent-soft-active: rgba(13, 153, 255, .36);
-    --accent-text: #66c2ff;
-    --reason-color: #66c2ff;
-    --orange-dark-color: #f1c27d;
-    --green-dark-color: #8ad882;
-    --no-reason-color: #ff8f85;
-
-    color: var(--text);
-    color-scheme: dark;
 }
 
 *,
