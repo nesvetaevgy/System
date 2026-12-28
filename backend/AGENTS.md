@@ -85,7 +85,7 @@
 
 - В `json_view` ошибка Django `ValidationError` даёт HTTP 400 и `{ok:false, error}`. Не предполагается, что этот обработчик перехватывает все исключения. Для `change_penalty` и `import_yandex` ошибки валидации и разбора JSON дают 400 с общей ошибкой. При отказе CSRF возможен 403.
 - Для `dnevnik` и `yandex_export` ошибки параметров дают 400, ограничения локального доступа — 403 с `{error}`. Конфликт данных или сеанса Дневник.ру даёт 409. Невалидная форма `memo_docx` даёт 400 без JSON.
-- Сохраняй отдельные GET-методы `get_all_subjects`, `get_all_classes`, `get_all_students`, `get_all_lessons` (массивы записей), `get_all_graphs`, `get_all_scores`, `get_all_files` (словари по ID) и `memo_profile` (`{surname, school}`). Для POST `update_graph_note` нужны `graph_pk, value`, результат `null`. Для `update_score_note` нужны `graph_pk, student_pk, value`, результат — запись оценки.
+- Сохраняй отдельные GET-методы `get_all_subjects`, `get_all_classes`, `get_all_students`, `get_all_lessons` (массивы записей), `get_all_graphs`, `get_all_scores`, `get_all_files` (словари по ID) и `memo_profile` (`{teacher, school, director, signature}` при наличии локальных реквизитов, иначе прежний ответ `{surname, school}`). Для POST `update_graph_note` нужны `graph_pk, value`, результат `null`. Для `update_score_note` нужны `graph_pk, student_pk, value`, результат — запись оценки.
 
 ## Проверка и передача
 

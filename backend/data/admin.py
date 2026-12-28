@@ -2,7 +2,7 @@ import re
 
 from django import forms
 from django.contrib import admin
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -104,7 +104,8 @@ class ClassAdmin(JournalAdmin):
 
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
-        form.base_fields['subjects'].disabled = not request.user.has_perm('data.change_subject')
+        if 'subjects' in form.base_fields:
+            form.base_fields['subjects'].disabled = not request.user.has_perm('data.change_subject')
         return form
 
     def save_related(self, request, form, formsets, change):
@@ -114,7 +115,8 @@ class ClassAdmin(JournalAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(
-            size=Count('student', distinct=True) + Count('enrollment__student', distinct=True)
+            size=Count('student', distinct=True) + Count('enrollment__student', distinct=True,
+                filter=~Q(enrollment__student__class_pk=F('pk')))
         ).prefetch_related('subject_set')
 
     @admin.display(description='Класс', ordering='title')
@@ -173,8 +175,29 @@ class GroupFilter(admin.SimpleListFilter):
 
     def queryset(self, request, queryset):
         if self.value():
+            if not self.value().isdecimal() or len(self.value()) > 18:
+                return queryset.none()
             return queryset.filter(Q(class_pk=self.value()) | Q(enrollments__group=self.value())).distinct()
         return queryset
+
+
+class SubjectFilter(admin.SimpleListFilter):
+    title = 'Предмет'
+    parameter_name = 'subject'
+
+    def lookups(self, request, model_admin):
+        return Subject.objects.values_list('pk', 'title')
+
+    def queryset(self, request, queryset):
+        subject = self.value()
+        group = request.GET.get('group')
+        if not subject:
+            return queryset
+        if any(value and (not value.isdecimal() or len(value) > 18) for value in (subject, group)):
+            return queryset.none()
+        if group:
+            return queryset.filter(pk__in=Student.roster(group, subject))
+        return queryset.filter(Q(subjects_pk=subject) | Q(enrollments__subject=subject)).distinct()
 
 
 class NameMatchFilter(admin.SimpleListFilter):
@@ -206,7 +229,7 @@ class StudentAdmin(JournalAdmin):
     search_fields = ('lastname', 'firstname', 'patronymic', 'class_pk__title', 'enrollments__group__title', '=pk')
     search_help_text = 'Фамилия, имя или класс'
     ordering = ('lastname', 'firstname')
-    list_filter = (GroupFilter, NameMatchFilter, ('subjects_pk', RelatedFilter))
+    list_filter = (GroupFilter, NameMatchFilter, SubjectFilter)
     filter_horizontal = ('subjects_pk',)
     fieldsets = (
         (None, {'fields': (('lastname', 'firstname'), 'patronymic', 'class_pk', 'subjects_pk')}),

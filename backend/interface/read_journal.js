@@ -4,7 +4,8 @@
     function homework(cell) {
         if (!cell) return {}
         const links = Array.from(cell.querySelectorAll('a[href]')).slice(0, 10)
-        const attachments = links.map(a => ({url: a.href, name: a.download || a.title || text(a)}))
+        const attachments = links.map(a => ({url: a.href, name: a.download ||
+            [text(a), a.title].find(name => /\.\w{2,5}$/.test(name)) || ''}))
         const copy = cell.cloneNode(true)
         copy.querySelectorAll('a,script,style').forEach(node => node.remove())
         const task = copy.textContent.trim().slice(0, 4000)

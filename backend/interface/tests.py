@@ -590,6 +590,11 @@ class JournalApiTests(SignedInJournal, TestCase):
         duplicate = Student.objects.create(class_pk=group, firstname='Тест', lastname='Пример', contacts=[])
         result = self.client.get('/admin/data/student/', {'group': group.pk, 'same_name': '1'})
         self.assertSetEqual(set(result.context['cl'].result_list), {duplicate, self.student})
+        for selected, expected in [(subject, [self.student]), (self.subject, [])]:
+            response = self.client.get('/admin/data/student/', {'group': group.pk, 'subject': selected.pk})
+            self.assertEqual(list(response.context['cl'].result_list), expected)
+        response = self.client.get('/admin/data/class/')
+        self.assertEqual(response.context['cl'].result_list.get(pk=group.pk).size, 2)
 
     def test_subject_order_in_admin_and_journal(self):
         from django.contrib.auth import get_user_model

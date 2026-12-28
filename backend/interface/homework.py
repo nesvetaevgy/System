@@ -41,7 +41,9 @@ async def collect(context, tables, warnings):
                 try:
                     url = item['url']
                     parts = urlsplit(url)
-                    name = item['name'] or unquote(parts.path.split('/')[-1])
+                    name = item['name']
+                    if not re.search(r'\.\w{2,5}$', name):
+                        name = unquote(parts.path.split('/')[-1])
                     name = re.sub(r'[^\w .()\-]', '_', name).strip(' .')[-80:]
                     if (not pages or parts.scheme != 'https' or not (
                             allowed_page(url) or parts.netloc == 'files.dnevnik.ru')

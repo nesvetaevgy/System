@@ -43,7 +43,7 @@
 | `update_score_score` | `lesson_pk, graph_pk, student_pk, value` | Передай весь массив `{graph_pk, score: Score}[]` в `applyScores`. Ответ может затрагивать несколько граф. |
 | `upload_lesson_files`, `upload_graph_files` | FormData с `lesson_pk` или `graph_pk` соответственно и файлами `file_0`, `file_1`, … | Внеси File[] в `allFiles` и обнови `files_pk`. |
 | `delete_lesson_file`, `delete_graph_file` | `file_pk` | Удали ссылку и запись файла. |
-| `change_penalty` | `lesson_pk, action: 'add_batch', rows: {student_pk, note}[]` | Добавь полученные LessonPenalty[]. |
+| `change_penalty` | `lesson_pk, student_pk, action: 'select'` | Добавь активное начисление один раз по его ID. Для замены используй replace, entry_pk и новый ID ученика в value. |
 | `change_penalty` | `lesson_pk, student_pk, entry_pk, action, value` | Для `note` передай текст, для `cancel` и `restore` — флаг отмены. При ошибке верни прежнее значение. |
 
 ### Импорт и документы
