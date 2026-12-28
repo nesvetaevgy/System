@@ -17,7 +17,7 @@ def records_by_id(index):
 def catalog():
     subjects = {
         pk: {'title': title, 'classes_pk': []}
-        for pk, title in Subject.objects.order_by('title').values_list('pk', 'title')
+        for pk, title in Subject.objects.values_list('pk', 'title')
     }
     for pk, group in Subject.classes_pk.through.objects.values_list('subject_id', 'class_id').iterator():
         subjects[pk]['classes_pk'].append(group)

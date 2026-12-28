@@ -21,6 +21,8 @@
 
 ### Загрузка
 
+- Сохраняй порядок из `Subject.Meta.ordering` в админке, `allSubjects` и `get_all_subjects`. Номера по возрастанию, затем пустые. При совпадении учитывай название и ID. Поле `sort_order` редактируется только в админке.
+
 `GET get_journal` без параметров выдаёт cookie CSRF и единый снимок без кеширования.
 
 - `allSubjects`, `allClasses`, `allStudents`, `allLessons` — массивы `{pk, fields}`. Урок содержит числовые `class_pk`, `subject_pk`, массивы `graphs_pk`, `files_pk` и `penalties`.

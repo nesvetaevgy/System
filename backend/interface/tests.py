@@ -487,6 +487,44 @@ class JournalApiTests(SignedInJournal, TestCase):
         legacy.refresh_from_db()
         self.assertEqual(legacy.grade, 1)
 
+    def test_subject_order_in_admin_and_journal(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Permission
+
+        first = Subject.objects.create(title='Алгебра')
+        last = Subject.objects.create(title='Физика')
+        url = '/admin/data/subject/'
+        user = get_user_model().objects.create(username='editor', is_staff=True)
+        user.user_permissions.add(Permission.objects.get(codename='view_subject'))
+        self.client.force_login(user)
+        self.assertNotContains(self.client.get(url), 'form-0-sort_order')
+        values = {'_save': '1', 'form-TOTAL_FORMS': '3', 'form-INITIAL_FORMS': '3'}
+        for i, subject in enumerate((first, self.subject, last)):
+            values[f'form-{i}-id'] = subject.pk
+            values[f'form-{i}-sort_order'] = ('', '2', '1')[i]
+        self.assertEqual(self.client.post(url, values).status_code, 403)
+        user.user_permissions.add(Permission.objects.get(codename='change_subject'))
+
+        def check_order(*subjects):
+            expected = [item.pk for item in subjects]
+            forms = self.client.get(url).context['cl'].formset
+            self.assertEqual([form.instance.pk for form in forms], expected)
+            catalog = self.client.get('/interface/get_journal').json()['result']['allSubjects']
+            self.assertEqual([item['pk'] for item in catalog], expected)
+            legacy = self.client.get('/interface/get_all_subjects').json()['result']
+            self.assertEqual([item['pk'] for item in legacy], expected)
+            self.assertNotIn('sort_order', legacy[0]['fields'])
+
+        check_order(first, self.subject, last)
+        self.assertEqual(self.client.post(url, values).status_code, 302)
+        check_order(last, self.subject, first)
+        values['form-2-sort_order'] = '2'
+        self.assertEqual(self.client.post(url, values).status_code, 302)
+        check_order(self.subject, last, first)
+        values['form-1-sort_order'] = values['form-2-sort_order'] = ''
+        self.assertEqual(self.client.post(url, values).status_code, 302)
+        check_order(first, self.subject, last)
+
     def test_edit_default_in_standard_admin(self):
         from django.contrib.auth import get_user_model
         from data.models import Graph, WorkWeight

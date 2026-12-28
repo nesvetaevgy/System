@@ -108,8 +108,8 @@ class ClassAdmin(JournalAdmin):
 @admin.register(Subject)
 class SubjectAdmin(JournalAdmin):
     search_fields = ('title',)
-    ordering = ('title',)
-    list_display = ('name', 'groups')
+    list_display = ('name', 'sort_order', 'groups')
+    list_editable = ('sort_order',)
     filter_horizontal = ('classes_pk',)
 
     def get_queryset(self, request):

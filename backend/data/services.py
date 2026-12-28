@@ -32,7 +32,8 @@ def indexed(objects):
 
 
 def get_all_subjects():
-    return records(Subject.objects.order_by('title').prefetch_related('classes_pk'))
+    subjects = Subject.objects.prefetch_related('classes_pk')
+    return loads(serialize('json', subjects, fields=('title', 'classes_pk')))
 
 
 def get_all_classes():

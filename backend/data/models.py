@@ -31,8 +31,13 @@ class Subject(models.Model):
     class Meta:
         verbose_name = 'предмет'
         verbose_name_plural = 'Предметы'
+        ordering = (models.F('sort_order').asc(nulls_last=True), 'title', 'pk')
 
     title = models.CharField(max_length=16)
+    sort_order = models.PositiveIntegerField(
+        'Порядок', null=True, blank=True,
+        help_text='Меньшие номера идут первыми. Без номера — в конце по алфавиту.',
+    )
     classes_pk = models.ManyToManyField(to=Class)
 
     def __str__(self):
