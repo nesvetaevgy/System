@@ -287,7 +287,7 @@ def dispatch(owner, action):
 @never_cache
 @require_POST
 def dnevnik(request):
-    from data.diary_import import Conflict, apply_changes
+    from data.diary_import import Conflict, apply_changes, import_lessons
 
     owner = request.headers.get('X-Diary-Session', '')
     if (request.META.get('REMOTE_ADDR') not in LOCAL
@@ -302,7 +302,10 @@ def dnevnik(request):
         if action not in ('sync', 'status', 'close', 'apply'):
             raise ValueError
         if action == 'apply':
-            result = apply_changes(payload['changes'])
+            if 'lessons' in payload:
+                result = import_lessons(payload['lessons'], payload['changes'])
+            else:
+                result = apply_changes(payload['changes'])
         elif os.environ.get('JOURNAL_MODE'):
             result = desktop_reader.request(owner, action)
         else:

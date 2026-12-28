@@ -270,6 +270,13 @@
     }
 }
 
+#table .pending-lesson .table-lesson_date:disabled {
+    background: var(--title-bar);
+    color: white;
+    opacity: 1;
+    min-width: var(--graph-width);
+    cursor: default;
+}
 .suggested-column .table-graph_label {
     outline: 1px dotted navy;
     outline-offset: -3px;

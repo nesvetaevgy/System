@@ -20,10 +20,19 @@ export interface SavedChange {
     scores: Graph['fields']['scores']
 }
 
+export interface NewLesson {
+    lesson: Pk
+    group: Pk
+    subject: Pk
+    date: string
+    quarter: number
+}
+
 export async function diaryRequest<T>(
     session: string,
     action: string,
     changes?: Change[],
+    lessons?: NewLesson[],
 ): Promise<T> {
     const response = await fetch('/interface/dnevnik', {
         method: 'POST',
@@ -31,7 +40,7 @@ export async function diaryRequest<T>(
         redirect: 'error',
         keepalive: action === 'close',
         headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session, 'X-CSRFToken': csrfToken() },
-        body: JSON.stringify({ action, changes }),
+        body: JSON.stringify({ action, changes, lessons }),
     })
     checkSession(response.status)
     if (!response.headers.get('content-type')?.includes('application/json')) {

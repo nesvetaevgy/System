@@ -28,7 +28,10 @@ export default function Table({
     year, setYear, period, subject, students, lessons, warnings, subjectPk, classPk, quarter, setDialog,
 }: TableProps) {
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
-    const { hints, handled, createColumn, applying } = useDiary()
+    const { hints, handled, createColumn, applying, pending, checked } = useDiary()
+    const displayed = useMemo(() => pending.length
+        ? [...lessons, ...pending].sort((a, b) => a.fields.date.getTime() - b.fields.date.getTime())
+        : lessons, [lessons, pending])
     const ref = useRef<HTMLDivElement>(null)
 
     const [creating, setCreating] = useState(false)
@@ -46,21 +49,23 @@ export default function Table({
 
     useEffect(() => {
         const table = ref.current
-        const first = table?.querySelector<HTMLElement>('.suggestion')
+        const latest = Array.from(checked).reverse().find(pk => pending.some(item => item.pk === pk))
+        const first = table?.querySelector<HTMLElement>(latest
+            ? `[data-proposal="${latest}"] .table-lesson_date` : '.suggestion')
         if (!table || !first || table.contains(document.activeElement)) return
         const pinned = table.querySelector('#table_students')?.clientWidth ?? 0
         const summary = table.querySelector<HTMLElement>('.averages')?.offsetWidth ?? 0
         const rect = first.getBoundingClientRect()
         const bounds = table.getBoundingClientRect()
         const header = table.querySelector('.students-heading')?.clientHeight ?? 0
-        if (rect.top < bounds.top + header || rect.bottom > bounds.bottom) {
+        if (!latest && (rect.top < bounds.top + header || rect.bottom > bounds.bottom)) {
             table.scrollTop += rect.top - bounds.top - header - 1
         }
         const offset = rect.left - bounds.left
         if (offset < pinned || offset + first.offsetWidth > table.clientWidth - summary) {
             table.scrollLeft += offset - pinned - 24
         }
-    }, [hints, classPk, year, period, subjectPk])
+    }, [hints, classPk, year, period, subjectPk, pending, checked])
 
     async function addLesson() {
         setCreating(true)
@@ -114,15 +119,18 @@ export default function Table({
                 )}
             </div>
             <div id="table_lessons">
-                {lessons.map(({ pk, fields }) => {
+                {displayed.map(({ pk, fields }) => {
                     const warning = warnings.get(pk)
-                    return <div className={`table-lesson${isToday(fields.date) ? ' today' : ''}`} key={pk}>
+                    const proposed = pk < 0
+                    return <div className={`table-lesson${proposed ? ' pending-lesson' : isToday(fields.date) ? ' today' : ''}`}
+                        key={pk} data-proposal={proposed ? pk : undefined}>
                         <button type="button" className="table-lesson_date"
+                            disabled={proposed}
                             title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}
                             onClick={() => setDialog({ type: 'updateLesson', lessonPk: pk })}>
                             {formatDate(fields.date)}
                         </button>
-                        <div className="table-graphs">
+                        <div className="table-graphs" inert={proposed}>
                             {fields.graphs_pk.map(graphPk =>
                                 <TableColumn key={graphPk}
                                     lessonPk={pk}
@@ -159,7 +167,7 @@ export default function Table({
                     </svg>
                 </button>
             </div>
-            {!lessons.length && <div className="no-lessons">{semester ? 'В этом семестре' : 'В этой четверти'} пока нет занятий.</div>}
+            {!displayed.length && <div className="no-lessons">{semester ? 'В этом семестре' : 'В этой четверти'} пока нет занятий.</div>}
             <div className="averages" aria-label="Средневзвешенный балл">
                 <div className="mean-heading" title={`Средневзвешенный балл за ${periodTitle}`}>Средний</div>
                 {students.map(student => {

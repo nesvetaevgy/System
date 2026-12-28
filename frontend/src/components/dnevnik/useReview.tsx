@@ -1,4 +1,5 @@
 import { schoolYear } from '../../journalSelectors'
+import { ApiLesson, parseLesson } from '../../lessons'
 import { isLocal } from '../../session'
 import {
     createContext,
@@ -28,6 +29,7 @@ export function useReview(selection: Selection) {
     const [busy, setBusy] = useState(false)
     const [applying, setApplying] = useState(false)
     const [manual, setManual] = useState<Set<string>>(new Set())
+    const [checked, setChecked] = useState<Set<number>>(new Set())
     const creating = useRef(new Map<string, Promise<number>>())
 
     const plan = useMemo(
@@ -36,10 +38,16 @@ export function useReview(selection: Selection) {
     )
 
     // The confirmation must never include lessons outside the visible table.
-    const visible = useMemo(() => new Set(journal.allLessons.filter(({ fields }) =>
+    const missing = useMemo(() => plan.missing.filter(({ fields }) =>
+        fields.class_pk === selection.classPk && fields.subject_pk === selection.subjectPk &&
         schoolYear(fields.date) === selection.year &&
         (selection.period === `q${fields.quarter}` || selection.period === `s${Math.ceil(fields.quarter / 2)}`)
-    ).map(lesson => lesson.pk)), [journal.allLessons, selection])
+    ).sort((a, b) => a.fields.date.getTime() - b.fields.date.getTime()), [plan, selection])
+    const pending = useMemo(() => missing.filter(item => checked.has(item.pk)), [missing, checked])
+    const visible = useMemo(() => new Set([...journal.allLessons, ...pending].filter(({ fields }) =>
+        schoolYear(fields.date) === selection.year &&
+        (selection.period === `q${fields.quarter}` || selection.period === `s${Math.ceil(fields.quarter / 2)}`)
+    ).map(lesson => lesson.pk)), [journal.allLessons, selection, pending])
     const changes = useMemo(() => plan.changes
         .filter(change => change.group === selection.classPk && change.subject === selection.subjectPk
             && visible.has(change.lesson))
@@ -48,7 +56,7 @@ export function useReview(selection: Selection) {
             cells: change.cells.filter(cell =>
                 !manual.has(`${change.lesson}:${change.label}:${cell.student}`)),
         }))
-        .filter(change => change.cells.length),
+        .filter(change => change.cells.length || change.lesson < 0),
     [manual, plan, selection, visible])
 
     const selected = changes
@@ -86,6 +94,7 @@ export function useReview(selection: Selection) {
         const id = session.current ||= crypto.randomUUID()
         setBusy(true)
         setReport(undefined)
+        setChecked(new Set())
         setManual(new Set())
         setMessage('Подключаемся к Дневник.ру…')
 
@@ -123,7 +132,7 @@ export function useReview(selection: Selection) {
         })
     }
 
-    const merge = useCallback((saved: SavedChange[]) => {
+    const merge = useCallback((saved: SavedChange[], created: ApiLesson[] = []) => {
         const additions = new Map<number, number[]>()
         for (const item of saved) {
             if (!additions.has(item.lesson)) additions.set(item.lesson, [])
@@ -143,7 +152,7 @@ export function useReview(selection: Selection) {
             }
             return next
         })
-        setAllLessons(current => current.map(lesson => {
+        setAllLessons(current => [...current, ...created.map(parseLesson)].map(lesson => {
             const add = additions.get(lesson.pk)?.filter(pk => !lesson.fields.graphs_pk.includes(pk))
             return add?.length
                 ? {
@@ -174,12 +183,19 @@ export function useReview(selection: Selection) {
     }, [])
 
     async function confirm() {
-        if (!selected.length || applying || busy) return
+        if ((!selected.length && !pending.length) || applying || busy) return
         setApplying(true)
         try {
             await finishEdits()
-            const saved = await diaryRequest<SavedChange[]>(session.current, 'apply', selected)
-            merge(saved)
+            const lessons = pending.map(({ pk, fields }) => ({
+                lesson: pk, group: fields.class_pk, subject: fields.subject_pk,
+                date: fields.date.toISOString().slice(0, 10), quarter: fields.quarter,
+            }))
+            const saved = await diaryRequest<SavedChange[] | { lessons: ApiLesson[], changes: SavedChange[] }>(
+                session.current, 'apply', selected, lessons.length ? lessons : undefined,
+            )
+            if (Array.isArray(saved)) merge(saved)
+            else merge(saved.changes, saved.lessons)
             setReport(undefined)
             setMessage('')
             disconnect()
@@ -198,7 +214,7 @@ export function useReview(selection: Selection) {
     }
 
     return {
-        journal, report, changes, selected, hints,
+        journal, report, changes, selected, hints, missing, pending, checked, setChecked,
         message, busy, applying, sync, confirm, cancel, createColumn, handled,
     }
 }

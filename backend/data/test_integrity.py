@@ -2,7 +2,7 @@ from datetime import date
 
 from django.test import TestCase
 
-from .diary_import import Conflict, apply_changes
+from .diary_import import Conflict, apply_changes, import_lessons
 from .models import Class, Graph, Lesson, Score, Student, Subject, WorkWeight
 from .snapshot import journal
 
@@ -21,6 +21,31 @@ class JournalIntegrityTests(TestCase):
         return dict(lesson=self.lesson.pk, group=self.group.pk, subject=self.subject.pk,
                     date=self.lesson.date.isoformat(), label=label, graph=graph,
                     cells=[dict(student=self.student.pk, before=before, value='5')])
+
+    def test_missing_lesson_with_marks_is_atomic_and_not_duplicated(self):
+        row = dict(lesson=-1, group=self.group.pk, subject=self.subject.pk, date='2026-09-10', quarter=1)
+        mark = dict(self.change('A'), **row)
+        with self.assertRaises(Conflict):
+            import_lessons([row], [mark, self.change('B', before='4')])
+        self.assertEqual(Lesson.objects.count(), 1)
+        result = import_lessons([row], [mark, dict(mark, label='B')])
+        lesson = Lesson.objects.get(pk=result['lessons'][0]['pk'])
+        self.assertEqual(lesson.date, date(2026, 9, 10))
+        self.assertEqual(lesson.graphs_pk.count(), 2)
+        self.assertEqual(lesson.graphs_pk.get(label='A').scores_pk.get().score, '5')
+        with self.assertRaises(Conflict):
+            import_lessons([row], [mark])
+        self.assertEqual(Lesson.objects.count(), 2)
+
+    def test_empty_lesson_requires_valid_unique_date_and_group(self):
+        row = dict(lesson=-1, group=self.group.pk, subject=self.subject.pk, date='2026-09-03', quarter=1)
+        for bad in [dict(row, quarter=0), dict(row, group=-1), dict(row, date='2026-09-01')]:
+            with self.assertRaises(Conflict):
+                import_lessons([bad], [])
+        with self.assertRaises(Conflict):
+            import_lessons([row, dict(row, lesson=-2)], [])
+        self.assertEqual(import_lessons([row], [])['changes'], [])
+        self.assertEqual(Lesson.objects.count(), 2)
 
     def test_late_conflict_rolls_back_new_columns_then_allows_retry(self):
         existing = self.lesson.graphs_pk.create(label='A')

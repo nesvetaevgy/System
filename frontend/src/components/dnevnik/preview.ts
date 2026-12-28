@@ -1,4 +1,4 @@
-import { selectStudents } from '../../journalSelectors'
+import { schoolYear, selectStudents } from '../../journalSelectors'
 import { Class, Graphs, Lesson, Pk, Student, Subject } from '../../types'
 
 interface Entry {
@@ -113,15 +113,33 @@ function makeRoster(students: Student[]) {
     return { students, match }
 }
 
+type PlannedLesson = {
+    pk: Pk
+    fields: Pick<Lesson['fields'], 'date' | 'quarter' | 'class_pk' | 'subject_pk' | 'graphs_pk'>
+}
+
+function quarterFor(day: Date, group: Pk, lessons: Lesson[]) {
+    // Prefer the local class calendar when dates bracket this lesson.
+    const peers = lessons.filter(({ fields }) =>
+        fields.class_pk === group && schoolYear(fields.date) === schoolYear(day))
+    const before = peers.filter(l => l.fields.date <= day).map(l => l.fields.quarter)
+    const after = peers.filter(l => l.fields.date >= day).map(l => l.fields.quarter)
+    const month = day.getUTCMonth() + 1
+    const calendar = month >= 11 ? 2 : month >= 9 ? 1 : month <= 3 ? 3 : 4
+    return Math.max(Math.max(1, ...before), Math.min(calendar, 4, ...after))
+}
+
 export function preview(tables: Source[], local: Local, mappings: Record<string, Mapping>) {
     const { allClasses, allSubjects, allStudents, allLessons, allGraphs } = local
     const warnings = new Set<string>()
     const unresolved: UnresolvedChange[] = []
     const changes: Change[] = []
-    if (!tables.length) return { changes, warnings: [], unresolved }
+    const missing: PlannedLesson[] = []
+    if (!tables.length) return { changes, warnings: [], unresolved, missing }
+    const proposals = new Map<string, PlannedLesson>()
     const rosters = new Map<string, ReturnType<typeof makeRoster>>()
     const byLesson = new Map<number, {
-        lesson: Lesson
+        lesson: PlannedLesson
         columns: Map<string, Map<Pk, Set<string>>>
         attendance: Map<Pk, Set<string>>
         roster: ReturnType<typeof makeRoster>
@@ -139,6 +157,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         values.get(pk)!.add(value)
     }
 
+    let sourceIndex = 0
     tables.forEach((table, tableIndex) => {
         const subjects = allSubjects.filter(subject =>
             ` ${normalize(table.subject)} `.includes(` ${normalize(subject.fields.title)} `),
@@ -154,6 +173,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         })
 
         table.lessons.forEach((column, columnIndex) => {
+            sourceIndex++
             const id = `${tableIndex}:${columnIndex}`
             const title = `${table.group} · ${table.subject} · ${column.date} · ${column.label}`
             const options = byDate.get(column.date) ?? []
@@ -163,9 +183,24 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 && lesson.fields.class_pk === classes[0].pk
                 && lesson.fields.subject_pk === subjects[0].pk,
             )
-            const lesson = mappings[id]?.lesson
+            let lesson: PlannedLesson | undefined = mappings[id]?.lesson
                 ? options.find(item => item.pk === mappings[id].lesson)
                 : matches.length === 1 ? matches[0] : undefined
+            if (!lesson && !matches.length && classes.length === 1 && subject) {
+                const day = new Date(column.date)
+                if (!Number.isFinite(day.getTime()) || isoDate(day) !== column.date) return
+                const classPk = classes[0].pk
+                const key = `${classPk}:${subject.pk}:${column.date}`
+                lesson = proposals.get(key)
+                if (!lesson) {
+                    lesson = { pk: -sourceIndex, fields: {
+                        class_pk: classPk, subject_pk: subject.pk, date: day,
+                        quarter: quarterFor(day, classPk, allLessons), graphs_pk: [],
+                    } }
+                    proposals.set(key, lesson)
+                    missing.push(lesson)
+                }
+            }
             const label = mappings[id]?.label || graphLabel(column.label)
 
             if (!lesson || !label) {
@@ -271,5 +306,5 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         }
     }
 
-    return { changes, warnings: Array.from(warnings), unresolved }
+    return { changes, warnings: Array.from(warnings), unresolved, missing }
 }

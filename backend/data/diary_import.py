@@ -1,12 +1,13 @@
 """Apply the exact set of local cells shown in the confirmation panel."""
 from collections import defaultdict
+from datetime import date
 
 from django.db import transaction
 from django.db.models import Count, F
 
-from .models import Graph, Lesson, Score, Student, WorkWeight
+from .models import Graph, Lesson, Score, Student, Subject, WorkWeight
 from .snapshot import cell_fields
-from .services import LESSON_MARKS, applies_to_graph, save_imported_scores
+from .services import LESSON_MARKS, applies_to_graph, created_record, save_imported_scores
 
 
 IMPORT_VALUES = LESSON_MARKS | set('12345')
@@ -63,6 +64,38 @@ def create_columns(columns):
         row['graph'] = graph.pk
         links.append(link(lesson_id=row['lesson'], graph_id=graph.pk))
     link.objects.bulk_create(links)
+
+
+@transaction.atomic
+def import_lessons(proposals, changes):
+    """Resolve temporary IDs and commit the selected dates and marks together."""
+    if not isinstance(proposals, list) or not 1 <= len(proposals) <= 366 or not isinstance(changes, list):
+        raise ValueError
+    group, subject = proposals[0]['group'], proposals[0]['subject']
+    check(type(group) is int and type(subject) is int)
+    check(Subject.objects.select_for_update().filter(pk=subject, classes_pk=group).exists())
+    dates, pending = set(), {}
+    for row in proposals:
+        key, quarter = row['lesson'], row['quarter']
+        check(type(key) is int and key < 0 and key not in pending)
+        check(type(quarter) is int and 1 <= quarter <= 4)
+        check(row['group'] == group and row['subject'] == subject)
+        day = date.fromisoformat(row['date'])
+        check(day.isoformat() == row['date'] and day not in dates)
+        dates.add(day)
+        pending[key] = Lesson(class_pk_id=group, subject_pk_id=subject, date=day, quarter=quarter)
+    check(not Lesson.objects.filter(class_pk_id=group, subject_pk_id=subject, date__in=dates).exists())
+    Lesson.objects.bulk_create(list(pending.values()))
+    resolved = []
+    for item in changes:
+        check(item['group'] == group and item['subject'] == subject)
+        if item['lesson'] in pending:
+            check(item['graph'] is None)
+            item = dict(item, lesson=pending[item['lesson']].pk)
+        resolved.append(item)
+    saved = apply_changes(resolved) if resolved else []
+    return {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[]) for lesson in pending.values()],
+            'changes': saved}
 
 
 @transaction.atomic

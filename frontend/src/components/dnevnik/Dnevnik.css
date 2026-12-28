@@ -1,6 +1,18 @@
 .diary-sync { cursor: pointer; }
 .diary-sync:disabled { opacity: .65; }
 .diary-review { flex: none; padding: 4px; }
+.diary-dates {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 2px 6px;
+    gap: 0 12px;
+    max-height: 18dvh;
+    overflow-y: auto;
+    margin-bottom: 4px;
+    box-shadow: var(--well);
+}
+.diary-dates label { display: flex; align-items: center; gap: 5px; min-height: 32px; cursor: pointer; }
 .diary-bar { display: flex; align-items: stretch; gap: 5px; }
 .diary-bar > span {
     display: flex;
@@ -20,6 +32,7 @@
 #app .diary-review .accept { color: white; background: var(--title-bar); }
 .diary-review button:disabled { opacity: .6; }
 @media (max-width: 620px) {
+    .diary-dates label { min-height: 44px; }
     .diary-bar { flex-wrap: wrap; }
     .diary-bar > span { flex-basis: 100%; }
     .diary-review button { min-height: 44px; flex: 1; padding-inline: 5px; }

@@ -54,6 +54,17 @@ test.each(['6А', '6В'])('%s: выбирает математическую г�
     expect(preview([table], data, {}).unresolved).toHaveLength(1)
 })
 
+test('одна дата даёт одно предложение даже без оценок и с несколькими видами работ', () => {
+    const column = { date: '2026-09-11', label: 'Ответ', rows: [] }
+    const table = { ...source, lessons: [column, { ...column, label: 'Р/У' },
+        { ...column, date: '2026-02-31' }, { ...column, date: '2026-11-15', label: '15.11' }] }
+    const plan = preview([table, table], { ...local, allLessons: [] }, {})
+    expect(plan.missing.map(item => item.fields.quarter)).toEqual([1, 2])
+    expect(plan.changes.map(item => item.lesson)).toEqual([-1, -1])
+    expect(preview([{ ...table, group: '7Б' }], local, {}).missing).toHaveLength(0)
+    expect(preview([source], local, {}).missing).toHaveLength(0)
+})
+
 test('не угадывает занятие и ученика при совпадении имён', () => {
     const ambiguous = { ...local, allStudents: [student, { ...student, pk: 2 }],
         allLessons: [lesson, { ...lesson, pk: 13 }] }

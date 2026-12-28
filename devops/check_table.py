@@ -114,6 +114,9 @@ class TableTest(TestCase):
                     'group': '7А', 'subject': 'Предмет', 'lessons': [{
                         'date': '2026-09-01', 'label': 'Р/У',
                         'rows': [{'name': 'Тест 1', 'marks': ['4'], 'attendance': ''}],
+                    }, {
+                        'date': '2026-10-12', 'label': 'Ответ',
+                        'rows': [{'name': 'Тест 1', 'marks': ['3'], 'attendance': ''}],
                     }],
                 }]}
                 return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
@@ -195,7 +198,12 @@ class TableTest(TestCase):
             expect(table.locator('.mean').first).to_have_text('5,00')
             page.set_viewport_size({'width': 320, 'height': 640})
             expect(page.get_by_text('Подтвердить', exact=True)).to_be_in_viewport()
+            page.get_by_role('checkbox', name='12.10').check()
+            expect(table.locator('.pending-lesson .table-lesson_date')).to_be_in_viewport()
+            expect(table.locator('.pending-lesson .score-hint')).to_have_text('3')
+            expect(table.locator('.mean').first).to_have_text('5,00')
             page.get_by_text('Не подтверждать').click()
+            expect(table.locator('.pending-lesson')).to_have_count(0)
             expect(table.locator('.score-hint')).to_have_count(0)
             expect(cell).to_have_value('5')
             self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': '5'}])
