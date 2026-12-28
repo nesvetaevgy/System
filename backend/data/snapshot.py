@@ -1,6 +1,7 @@
 from django.db import transaction
+from django.db.models import IntegerField, Value
 
-from .models import Class, File, FinalGrade, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
+from .models import Class, Enrollment, File, FinalGrade, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
 
 
 LESSON_FIELDS = (
@@ -26,8 +27,14 @@ def catalog():
         for pk, first, last, middle, group in Student.objects.order_by('lastname', 'firstname')
         .values_list('pk', 'firstname', 'lastname', 'patronymic', 'class_pk_id')
     }
-    for pk, subject in Student.subjects_pk.through.objects.values_list('student_id', 'subject_id').iterator():
-        students[pk]['subjects_pk'].append(subject)
+    primary = Student.subjects_pk.through.objects.values_list(
+        'student_id', 'subject_id', Value(None, output_field=IntegerField()))
+    extra = Enrollment.objects.values_list('student_id', 'subject_id', 'group_id')
+    for pk, subject, group in primary.union(extra, all=True).iterator():
+        if group is None:
+            students[pk]['subjects_pk'].append(subject)
+        else:
+            students[pk].setdefault('enrollments', []).append([group, subject])
     classes = {pk: {'title': title} for pk, title in Class.objects.order_by('title').values_list('pk', 'title')}
     return {
         'allSubjects': records_by_id(subjects),
@@ -68,6 +75,8 @@ def final_grades(catalog_data, lessons, graphs):
         fields = student['fields']
         for subject in fields['subjects_pk']:
             rosters.setdefault((fields['class_pk'], subject), set()).add(student['pk'])
+        for pair in fields.get('enrollments', []):
+            rosters.setdefault(tuple(pair), set()).add(student['pk'])
 
     totals = {}
     for lesson in lessons:

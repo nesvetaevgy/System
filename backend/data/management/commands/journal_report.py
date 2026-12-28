@@ -5,7 +5,7 @@ from datetime import date
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Count
 
-from data.models import Class, Lesson, Subject
+from data.models import Class, Lesson, Student, Subject
 from data.services import LESSON_MARKS
 
 
@@ -13,7 +13,7 @@ class Command(BaseCommand):
     help = 'Сводка журнала в JSON без личных данных учеников. Только чтение.'
 
     def add_arguments(self, parser):
-        parser.add_argument('report', choices=['catalog', 'summary', 'lessons'], nargs='?', default='summary')
+        parser.add_argument('report', choices=['catalog', 'summary', 'lessons', 'rosters'], nargs='?', default='summary')
         parser.add_argument('--class-id', type=int)
         parser.add_argument('--subject-id', type=int)
         parser.add_argument('--quarter', type=int, choices=range(1, 5))
@@ -43,6 +43,10 @@ class Command(BaseCommand):
                 'classes': list(Class.objects.order_by('title').values('id', 'title')),
                 'subjects': list(Subject.objects.order_by('title').values('id', 'title')),
             }
+        elif report == 'rosters':
+            if not options['class_id']:
+                raise CommandError('Укажите --class-id')
+            result = roster_summary(options['class_id'])
         elif report == 'lessons':
             rows = lessons.values('id', 'date', 'class_pk_id', 'subject_pk_id', 'quarter').annotate(
                 graphs=Count('graphs_pk', distinct=True),
@@ -52,6 +56,25 @@ class Command(BaseCommand):
         else:
             result = summarize(lessons)
         return json.dumps({'report': report, **result}, default=str, ensure_ascii=False)
+
+
+def roster_summary(group):
+    def identity(student):
+        return tuple(' '.join(value.casefold().split()) for value in (
+            student.lastname, student.firstname, student.patronymic))
+
+    people = list(Student.objects.only('class_pk', 'firstname', 'lastname', 'patronymic'))
+    names = Counter(identity(s) for s in people)
+    subjects = {}
+    members = set()
+    for subject in Subject.objects.all():
+        ids = set(Student.roster(group, subject).values_list('pk', flat=True))
+        if ids or subject.classes_pk.filter(pk=group).exists():
+            subjects[subject.title] = len(ids)
+            members.update(ids)
+    return {'distinct_ids': len(members), 'subjects': subjects,
+            'same_name_other_id': sum(s.pk in members and names[identity(s)] > 1 for s in people),
+            'unassigned': sum(s.class_pk_id == group and s.pk not in members for s in people)}
 
 
 def summarize(lessons):

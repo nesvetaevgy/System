@@ -1,12 +1,13 @@
 import { Lesson, Pk } from './types'
 
-export function selectStudents<T extends { fields: { class_pk: Pk, subjects_pk: Pk[] } }>(
+export function selectStudents<T extends { fields: { class_pk: Pk, subjects_pk: Pk[], enrollments?: [Pk, Pk][] } }>(
     students: T[],
     classPk: Pk,
     subjectPk: Pk,
 ) {
     return students.filter(({ fields }) =>
-        fields.class_pk === classPk && fields.subjects_pk.includes(subjectPk),
+        (fields.class_pk === classPk && fields.subjects_pk.includes(subjectPk)) ||
+        fields.enrollments?.some(([group, subject]) => group === classPk && subject === subjectPk),
     )
 }
 

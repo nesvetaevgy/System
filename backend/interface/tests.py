@@ -168,6 +168,7 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.assertFalse(self.homework.scores_pk.exists())
 
     def test_marks_and_notes(self):
+        self.student.subjects_pk.add(self.subject)
         params = dict(student_pk=self.student.pk, graph_pk=self.graph.pk)
         note = self.post('update_score_note', **params, value='Заметка')
         params['lesson_pk'] = self.lesson.pk
@@ -214,6 +215,7 @@ class JournalApiTests(SignedInJournal, TestCase):
             self.assertNotIn('contacts', snapshot['allStudents'][0]['fields'])
 
     def test_homework_exclusions_preserve_existing_grade(self):
+        self.student.subjects_pk.add(self.subject)
         self.homework.scores_pk.create(student_pk=self.student, score='5')
         for mark in ('Н', 'д', 'Д', 'н'):
             self.post('update_score_score', lesson_pk=self.lesson.pk, graph_pk=self.graph.pk,
@@ -360,6 +362,7 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.assertEqual(shared.score, '4')
 
     def test_notes_survive_score_updates_without_weight_fields(self):
+        self.student.subjects_pk.add(self.subject)
         from data.models import WorkWeight
         WorkWeight.objects.filter(label='Р/У').update(weight=2.5)
         params = dict(lesson_pk=self.lesson.pk, graph_pk=self.graph.pk, student_pk=self.student.pk)
@@ -402,6 +405,7 @@ class JournalApiTests(SignedInJournal, TestCase):
                 response = self.client.get(f'/admin/data/{model}/{suffix}')
                 self.assertEqual(response.status_code, 200)
         response = self.client.post('/admin/data/student/add/', {
+            'enrollments-TOTAL_FORMS': '0', 'enrollments-INITIAL_FORMS': '0',
             'class_pk': self.group.pk, 'subjects_pk': [self.subject.pk],
             'firstname': 'Тест', 'lastname': 'Пример', 'contacts': '[]', '_save': '1',
         })
@@ -486,6 +490,36 @@ class JournalApiTests(SignedInJournal, TestCase):
             })
         legacy.refresh_from_db()
         self.assertEqual(legacy.grade, 1)
+
+    def test_second_group_in_student_admin_keeps_scores_separate(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create(username='editor', is_staff=True, is_superuser=True))
+        group = Class.objects.create(title='7 ДО')
+        subject = Subject.objects.create(title='Другой')
+        subject.classes_pk.add(group)
+        url = f'/admin/data/student/{self.student.pk}/change/'
+        self.assertContains(self.client.get(url), 'enrollments-0-group')
+        response = self.client.post(url, {
+            'class_pk': self.group.pk, 'subjects_pk': [self.subject.pk], 'firstname': 'Тест',
+            'lastname': 'Пример', 'contacts': '[]', '_save': '1',
+            'enrollments-TOTAL_FORMS': '1', 'enrollments-INITIAL_FORMS': '0',
+            'enrollments-0-group': group.pk, 'enrollments-0-subject': subject.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        students = self.client.get('/interface/get_journal').json()['result']['allStudents']
+        self.assertEqual(len(students), 1)
+        self.assertEqual(students[0]['fields']['enrollments'], [[group.pk, subject.pk]])
+        self.assertFalse(Student.roster(group, self.subject).exists())
+        second = Lesson.objects.create(subject_pk=subject, class_pk=group, quarter=1, date=self.lesson.date)
+        graph = second.graphs_pk.create(label='ОТВ')
+        for lesson, column, grade in [(self.lesson, self.graph, '4'), (second, graph, '5')]:
+            self.post('update_score_score', lesson_pk=lesson.pk, graph_pk=column.pk,
+                      student_pk=self.student.pk, value=grade)
+        self.assertEqual(self.graph.scores_pk.get().score, '4')
+        self.assertEqual(graph.scores_pk.get().score, '5')
+        duplicate = Student.objects.create(class_pk=group, firstname='Тест', lastname='Пример', contacts=[])
+        result = self.client.get('/admin/data/student/', {'group': group.pk, 'same_name': '1'})
+        self.assertSetEqual(set(result.context['cl'].result_list), {duplicate, self.student})
 
     def test_subject_order_in_admin_and_journal(self):
         from django.contrib.auth import get_user_model

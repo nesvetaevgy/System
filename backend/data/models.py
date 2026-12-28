@@ -87,6 +87,34 @@ class Student(models.Model):
         return f"{self.class_pk.title} {self.lastname} {self.firstname}"
 
 
+    @classmethod
+    def roster(cls, group, subject):
+        primary = models.Q(class_pk_id=group, subjects_pk=subject)
+        extra = models.Q(enrollments__group_id=group, enrollments__subject_id=subject)
+        return cls.objects.filter(primary | extra).distinct()
+
+
+class Enrollment(models.Model):
+    student = models.ForeignKey(Student, related_name='enrollments', on_delete=models.CASCADE)
+    group = models.ForeignKey(Class, verbose_name='Класс', on_delete=models.CASCADE)
+    subject = models.ForeignKey(Subject, verbose_name='Предмет', on_delete=models.CASCADE)
+
+    class Meta:
+        verbose_name = 'дополнительная группа'
+        verbose_name_plural = 'Дополнительные классы и группы'
+        constraints = [models.UniqueConstraint(fields=('student', 'group', 'subject'), name='unique_enrollment')]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.group_id and self.subject_id and not Subject.objects.filter(
+            pk=self.subject_id, classes_pk=self.group_id
+        ).exists():
+            raise ValidationError('Сначала добавьте этот класс к предмету.')
+
+    def __str__(self):
+        return f'{self.group} · {self.subject}'
+
+
 def weight_field(**kwargs):
     return models.DecimalField('Вес', max_digits=3, decimal_places=1,
                                validators=[MinValueValidator(0), MaxValueValidator(10)], **kwargs)

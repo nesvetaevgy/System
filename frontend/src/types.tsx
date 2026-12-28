@@ -21,6 +21,7 @@ export interface Student {
     pk: Pk
     fields: {
         subjects_pk: Pk[]
+        enrollments?: [Pk, Pk][]
         class_pk: Pk
         lastname: string
         firstname: string

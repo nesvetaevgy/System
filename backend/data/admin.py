@@ -2,11 +2,11 @@ import re
 
 from django import forms
 from django.contrib import admin
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import Class, File, Graph, Lesson, Score, Student, Subject, Theme, WorkWeight
+from .models import Class, Enrollment, File, Graph, Lesson, Score, Student, Subject, Theme, WorkWeight
 
 admin.site.site_url = 'http://127.0.0.1/'
 
@@ -89,7 +89,9 @@ class ClassAdmin(JournalAdmin):
     )
 
     def get_queryset(self, request):
-        return super().get_queryset(request).annotate(size=Count('student')).prefetch_related('subject_set')
+        return super().get_queryset(request).annotate(
+            size=Count('student', distinct=True) + Count('enrollment__student', distinct=True)
+        ).prefetch_related('subject_set')
 
     @admin.display(description='Класс', ordering='title')
     def name(self, obj):
@@ -97,7 +99,7 @@ class ClassAdmin(JournalAdmin):
 
     @admin.display(description='Ученики', ordering='size')
     def pupils(self, obj):
-        return format_html('<a href="{}?class_pk__id__exact={}">Список ({})</a>',
+        return format_html('<a href="{}?group={}">Список ({})</a>',
                            reverse('admin:data_student_changelist'), obj.pk, obj.size)
 
     @admin.display(description='Предметы')
@@ -138,14 +140,49 @@ class StudentForm(forms.ModelForm):
         return self.cleaned_data['contacts'] or []
 
 
+class GroupFilter(admin.SimpleListFilter):
+    title = 'Класс'
+    parameter_name = 'group'
+
+    def lookups(self, request, model_admin):
+        return Class.objects.values_list('pk', 'title')
+
+    def queryset(self, request, queryset):
+        if self.value():
+            return queryset.filter(Q(class_pk=self.value()) | Q(enrollments__group=self.value())).distinct()
+        return queryset
+
+
+class NameMatchFilter(admin.SimpleListFilter):
+    title = 'Проверка записей'
+    parameter_name = 'same_name'
+
+    def lookups(self, request, model_admin):
+        return [('1', 'Одинаковые ФИО, разные ID')]
+
+    def queryset(self, request, queryset):
+        if self.value() == '1':
+            others = Student.objects.filter(**{
+                field: OuterRef(field) for field in ('firstname', 'lastname', 'patronymic')
+            }).exclude(pk=OuterRef('pk'))
+            return queryset.filter(Exists(others))
+        return queryset
+
+
+class EnrollmentInline(admin.TabularInline):
+    model = Enrollment
+    extra = 1
+
+
 @admin.register(Student)
 class StudentAdmin(JournalAdmin):
+    inlines = (EnrollmentInline,)
     form = StudentForm
-    list_display = ('name', 'group', 'subjects')
-    search_fields = ('lastname', 'firstname', 'patronymic', 'class_pk__title')
+    list_display = ('name', 'id', 'group', 'subjects')
+    search_fields = ('lastname', 'firstname', 'patronymic', 'class_pk__title', 'enrollments__group__title', '=pk')
     search_help_text = 'Фамилия, имя или класс'
     ordering = ('lastname', 'firstname')
-    list_filter = (('class_pk', RelatedFilter), ('subjects_pk', RelatedFilter))
+    list_filter = (GroupFilter, NameMatchFilter, ('subjects_pk', RelatedFilter))
     filter_horizontal = ('subjects_pk',)
     fieldsets = (
         (None, {'fields': (('lastname', 'firstname'), 'patronymic', 'class_pk', 'subjects_pk')}),
@@ -153,7 +190,8 @@ class StudentAdmin(JournalAdmin):
     )
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related('class_pk').prefetch_related('subjects_pk')
+        return super().get_queryset(request).select_related('class_pk').prefetch_related(
+            'subjects_pk', 'enrollments__group', 'enrollments__subject').distinct()
 
     @admin.display(description='Ученик', ordering='lastname')
     def name(self, obj):
@@ -161,11 +199,11 @@ class StudentAdmin(JournalAdmin):
 
     @admin.display(description='Класс', ordering='class_pk__title')
     def group(self, obj):
-        return obj.class_pk
+        return ', '.join(dict.fromkeys([obj.class_pk.title, *(e.group.title for e in obj.enrollments.all())]))
 
     @admin.display(description='Предметы')
     def subjects(self, obj):
-        return ', '.join(item.title for item in obj.subjects_pk.all())
+        return ', '.join([*(item.title for item in obj.subjects_pk.all()), *map(str, obj.enrollments.all())])
 
 
 @admin.register(Lesson)

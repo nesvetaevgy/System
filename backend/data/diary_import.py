@@ -5,7 +5,7 @@ from datetime import date
 from django.db import transaction
 from django.db.models import Count, F
 
-from .models import Graph, Lesson, Score, Student, Subject, WorkWeight
+from .models import Enrollment, Graph, Lesson, Score, Student, Subject, WorkWeight
 from .snapshot import cell_fields
 from .services import LESSON_MARKS, applies_to_graph, created_record, save_imported_scores
 
@@ -48,7 +48,9 @@ def lesson_rosters(lessons):
         class_pk_id__in={lesson.class_pk_id for lesson in lessons},
         subjects_pk__in={lesson.subject_pk_id for lesson in lessons},
     ).values_list('class_pk_id', 'subjects_pk', 'pk')
-    for group, subject, student in rows.iterator():
+    extra = Enrollment.objects.filter(group_id__in={lesson.class_pk_id for lesson in lessons}).values_list(
+        'group_id', 'subject_id', 'student_id')
+    for group, subject, student in rows.union(extra).iterator():
         rosters[group, subject].add(student)
     return rosters
 
