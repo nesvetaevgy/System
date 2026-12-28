@@ -19,6 +19,7 @@ async def offline(self, user_data_dir, **kwargs):
     kwargs['headless'] = True
     ctx = await launch(self, profile, **kwargs)
     await ctx.route('**/*', lambda route: route.fulfill(
+        status=200 if route.request.url == 'https://dnevnik.ru/' else 403,
         content_type='text/html; charset=utf-8',
         body='<script>const n = Number(localStorage.visits || 0) + 1; localStorage.visits = n;</script>'
              '<h1>Журнал 7А · Предмет 2026/27</h1><table><tr><th>ФИО</th><th>01.09.2026 · Р/У</th>'

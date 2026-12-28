@@ -133,7 +133,7 @@ class TableTest(TestCase):
             route.abort()
 
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(channel='chrome')
+            browser = pw.chromium.launch(channel='chrome', ignore_default_args=['--hide-scrollbars'])
             context = browser.new_context(has_touch=True, service_workers='block')
             context.route('**/*', intercept)
             context.add_init_script("localStorage.setItem('schoolYear', '2026')")
@@ -154,11 +154,19 @@ class TableTest(TestCase):
             page.locator('button[type=submit]').click()
             table = page.locator('#table')
             expect(table.locator('.table-score')).to_have_count(2000)
-            for width in (1440, 480, 390, 320):
-                page.set_viewport_size({'width': width, 'height': 720})
+            for width, height in [(1440, 720), (1024, 420), (720, 320), (480, 720), (390, 720), (320, 640)]:
+                page.set_viewport_size({'width': width, 'height': height})
                 # React switches navigation after the media query change event.
                 expect(page.locator('.mobile-filters')).to_have_count(int(width <= 960))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+                self.assertTrue(page.evaluate('document.documentElement.scrollHeight <= innerHeight'))
+                self.assertTrue(table.evaluate('el => el.clientHeight > 100 && el.getBoundingClientRect().bottom <= innerHeight'))
+                self.assertEqual(table.evaluate("el => getComputedStyle(el, '::-webkit-scrollbar').width"),
+                                 '12px' if width <= 960 else '16px')
+                self.assertEqual(table.evaluate("el => getComputedStyle(el).scrollbarColor"), 'auto')
+                bar = 12 if width <= 960 else 16
+                self.assertEqual(table.evaluate('el => [el.offsetWidth-el.clientWidth, el.offsetHeight-el.clientHeight]'),
+                                 [bar, bar])
                 for end in (False, True):
                     with self.subTest(width=width, end=end):
                         x, y, offset = table.evaluate("""(table, end) => {
@@ -172,6 +180,7 @@ class TableTest(TestCase):
                         }""", end)
                         self.assertEqual((x > 0, y > 0), (end, end))
                         self.assertLessEqual(offset, 1)
+                        self.assertEqual(page.evaluate('[scrollX, scrollY]'), [0, 0])
 
             page.locator('.help-button').tap()
             expect(page.locator('.journal-help')).to_be_visible()

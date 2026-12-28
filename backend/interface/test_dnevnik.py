@@ -70,6 +70,22 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         page = await self.context.new_page()
         await page.goto(url)
 
+    async def test_home_opens_once_and_keeps_window_after_denial(self):
+        page = await self.context.new_page()
+        requests = []
+
+        async def deny(route):
+            requests.append(route.request.url)
+            await route.fulfill(status=403, content_type='text/html', body='Denied')
+
+        await page.route('**/*', deny)
+        reader = Reader('test')
+        await reader.open_home(page)
+        self.assertEqual(requests, ['https://dnevnik.ru/'])
+        self.assertFalse(page.is_closed())
+        self.assertFalse(reader.requested.is_set())
+        self.assertIn('HTTP 403', reader.state['message'])
+
     async def test_open_tabs_and_date_headers(self):
         await self.show('marks.aspx?group=1', '''
             <h1>Журнал 7 «А» · Алгебра 2026/27</h1>

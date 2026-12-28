@@ -1,3 +1,11 @@
+html, body, #root {
+    overflow: clip;
+    overscroll-behavior: none;
+}
+#root {
+    display: flow-root;
+    height: 100dvh;
+}
 #app {
     display: flex;
     flex-direction: column;
@@ -12,7 +20,8 @@
     align-items: flex-start;
     gap: var(--page-gap);
     flex: 1;
-    min-height: 310px;
+    min-height: 0;
+    min-width: 0;
 }
 
 @media (max-width: 960px) {
@@ -25,7 +34,6 @@
         --button-big_height: 44px;
         padding-bottom: max(var(--page-gap), env(safe-area-inset-bottom));
     }
-    #app-wrapper { min-height: 0; }
     #app:has(#dialog-big) #navigation { display: none; }
 }
 

@@ -15,7 +15,7 @@ from playwright.async_api import Error as BrowserError, async_playwright
 
 from . import desktop_reader
 
-START_PAGE = 'https://schools.dnevnik.ru/'
+START_PAGE = 'https://dnevnik.ru/'
 READER = Path(__file__).with_name('read_journal.js')
 IDLE_SECONDS = 8 * 60 * 60
 LOCAL = {'127.0.0.1', '::1'}
@@ -172,6 +172,16 @@ class Reader(threading.Thread):
     def progress(self, message):
         self.state = {'status': 'busy', 'message': message}
 
+    async def open_home(self, page):
+        try:
+            await navigate(page, START_PAGE)
+        except DiaryError as exc:
+            # Keep Chrome available for manual sign-in, without retrying a denied request.
+            self.requested.clear()
+            self.state = {'status': 'error', 'message': (
+                f'Дневник.ру вернул {exc}. Откройте журнал в окне Chrome и повторите загрузку.'
+            )}
+
     def run(self):
         try:
             asyncio.run(self.serve())
@@ -207,10 +217,7 @@ class Reader(threading.Thread):
                                  'и закройте предыдущее окно импорта.') from None
             async with context:
                 page = context.pages[0] if context.pages else await context.new_page()
-                try:
-                    await navigate(page, START_PAGE)
-                except (BrowserError, DiaryError):
-                    await navigate(page, START_PAGE)
+                await self.open_home(page)
                 loop = asyncio.get_running_loop()
                 expires = loop.time() + IDLE_SECONDS
                 task = None
