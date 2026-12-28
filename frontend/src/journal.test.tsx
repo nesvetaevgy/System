@@ -34,15 +34,18 @@ function prepareSync(missing = false) {
     })
     const report = { status: 'ready', warnings: [], tables: [{
         group: '7А', subject: 'Предмет', lessons: [
-            { date: '2026-09-10', label: 'Р/У', rows: [{ name: 'Ученик Тест', marks: ['4'], attendance: '' }] },
-            { date: missing ? '2026-09-11' : '2026-11-10', label: 'Ответ', rows: [{ name: 'Ученик Тест', marks: ['3'], attendance: '' }] },
+            { date: '2026-09-10', label: 'Р/У', theme: missing ? 'Сложение' : undefined,
+                rows: [{ name: 'Ученик Тест', marks: ['4'], attendance: '' }] },
+            { date: missing ? '2026-09-11' : '2026-11-10', label: '11.09', theme: 'Дроби',
+                rows: [{ name: 'Ученик Тест', marks: ['3'], attendance: '' }] },
             { date: '2026-09-10', label: 'Ответ', rows: [{ name: 'Ученик Тест', marks: ['5'], attendance: '' }] }
         ]
     }] }
     const api = jest.fn(async (_url: string, options: RequestInit) => {
         const { action, lessons } = JSON.parse(String(options.body))
         const result = action === 'sync' ? report : lessons ? {
-            lessons: [{ pk: 11, fields: { ...journal.allLessons[0].fields, date: '2026-09-11', graphs_pk: [] } }],
+            lessons: [{ pk: 11, fields: { ...journal.allLessons[0].fields, date: '2026-09-11',
+                theme: lessons[0].theme, graphs_pk: [] } }],
             changes: [{ graph: 12, lesson: 11, label: 'ОТВ', scores: { 1: { score: '3', note: '' } } }],
         } : [
             { graph: 8, lesson: 10, label: 'Р/У', scores: { 1: { score: '4', note: '' } } },
@@ -58,7 +61,7 @@ test('выбранное занятие и его оценки появляют�
     const api = prepareSync(true)
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
-    const date = await screen.findByRole('checkbox', { name: '11.09' })
+    const date = await screen.findByRole('checkbox', { name: '11.09 · Дроби' })
     expect(screen.queryByLabelText('Дневник.ру: 3')).toBeNull()
     fireEvent.click(date)
     expect(screen.getByLabelText('Дневник.ру: 3')).toBeTruthy()
@@ -69,9 +72,15 @@ test('выбранное занятие и его оценки появляют�
     fireEvent.click(screen.getByText('Подтвердить'))
     expect(await screen.findByDisplayValue('3')).toBeTruthy()
     const body = JSON.parse(String(api.mock.calls[1][1].body))
-    expect(body.lessons).toEqual([{ lesson: -2, date: '2026-09-11', group: 2, subject: 3, quarter: 1 }])
+    expect(body.themes).toEqual([{ lesson: 10, date: '2026-09-10', group: 2, subject: 3, theme: 'Сложение' }])
+    expect(body.lessons).toEqual([{ lesson: -2, date: '2026-09-11', group: 2, subject: 3, quarter: 1, theme: 'Дроби' }])
     expect(body.changes.find((item: { lesson: number }) => item.lesson === -2).cells[0].value).toBe('3')
     expect(screen.queryByText('Добавить занятия')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '10.09' }))
+    expect((screen.getByPlaceholderText('Тема по программе') as HTMLTextAreaElement).value).toBe('Сложение')
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    fireEvent.click(screen.getByRole('button', { name: '11.09' }))
+    expect((screen.getByPlaceholderText('Тема по программе') as HTMLTextAreaElement).value).toBe('Дроби')
 })
 
 test('форма выхода использует POST с токеном Django', async () => {
@@ -257,7 +266,7 @@ test('таблица без повторной шапки и заметок, п�
     fireEvent.blur(title)
     fireEvent.focus(title)
     expect(title.hasAttribute('data-pointer-focus')).toBe(false)
-    for (const name of ['Учебная программа', 'Описание занятия', 'Домашнее задание']) {
+    for (const name of ['Тема по программе', 'Описание занятия', 'Домашнее задание']) {
         const field = screen.getByRole('textbox', { name }) as HTMLTextAreaElement
         expect(field.placeholder).toBe(name)
         expect(field.value).toBe('')

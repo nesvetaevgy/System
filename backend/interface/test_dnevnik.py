@@ -106,6 +106,19 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         self.assertEqual(first['lessons'][1]['rows'][0]['attendance'], 'н')
         self.assertEqual(second['lessons'][0]['date'], '2026-10-15')
 
+    async def test_topics_in_headers_and_dated_plans(self):
+        await self.show('marks.aspx?group=1', '''
+            <h1>7А · Алгебра</h1>
+            <table><tr><th>ФИО</th><th title="Тема урока: Ответ на вопрос">01.09.2026</th>
+            <th data-topic="Дроби">02.09.2026 · Р/У</th></tr>
+            <tr><td>Тест Первый</td><td>5</td><td>4</td></tr></table>
+            <table><tr><th>Дата урока</th><th>Тема занятия</th></tr>
+            <tr><td>03.09.2026</td><td>Уравнения</td></tr></table>''')
+        marks, plan = (await scan(self.context, lambda _: None))['tables']
+        self.assertEqual([row['theme'] for row in marks['lessons']], ['Ответ на вопрос', 'Дроби'])
+        self.assertNotIn('Ответ', marks['lessons'][0]['label'])
+        self.assertEqual(plan['lessons'][0]['theme'], 'Уравнения')
+
     async def test_math_heading_with_table_caption(self):
         await self.show('marks.aspx?group=6', '''
             <h1>Математика</h1><table><caption>6 «А»</caption>

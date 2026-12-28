@@ -60,9 +60,31 @@ test('одна дата даёт одно предложение даже без
         { ...column, date: '2026-02-31' }, { ...column, date: '2026-11-15', label: '15.11' }] }
     const plan = preview([table, table], { ...local, allLessons: [] }, {})
     expect(plan.missing.map(item => item.fields.quarter)).toEqual([1, 2])
-    expect(plan.changes.map(item => item.lesson)).toEqual([-1, -1])
+    expect(plan.missing.map(lesson => plan.changes.filter(item => item.lesson === lesson.pk)
+        .map(item => item.label))).toEqual([['ОТВ', 'Р/У'], ['ОТВ']])
     expect(preview([{ ...table, group: '7Б' }], local, {}).missing).toHaveLength(0)
     expect(preview([source], local, {}).missing).toHaveLength(0)
+})
+
+test('переносит тему и оценку без вида работы в ОТВ только нового занятия', () => {
+    const column = { date: '2026-09-11', label: '11.09', theme: 'Дроби',
+        rows: [{ name: 'Тест Ученик', marks: ['4'], attendance: '' }] }
+    const plan = preview([{ ...source, lessons: [column, column] }], { ...local, allLessons: [] }, {})
+    expect(plan.missing[0].fields.theme).toBe('Дроби')
+    expect(plan.changes).toHaveLength(1)
+    expect(plan.changes[0]).toMatchObject({ label: 'ОТВ', cells: [{ student: 1, value: '4' }] })
+})
+
+test('предлагает одну тему для пустого поля и пропускает конфликты', () => {
+    const column = { ...source.lessons[0], theme: 'Дроби', label: '', rows: [] }
+    const table = { ...source, lessons: [column] }
+    expect(preview([table, table], local, {}).themes).toEqual([
+        { lesson: 12, group: 2, subject: 3, date: column.date, theme: 'Дроби' },
+    ])
+    const other = { ...table, lessons: [{ ...column, theme: 'Сложение' }] }
+    expect(preview([table, other], local, {}).themes).toEqual([])
+    const filled = { ...lesson, fields: { ...lesson.fields, theme: 'Своя' } }
+    expect(preview([table], { ...local, allLessons: [filled] }, {}).themes).toEqual([])
 })
 
 test('не угадывает занятие и ученика при совпадении имён', () => {

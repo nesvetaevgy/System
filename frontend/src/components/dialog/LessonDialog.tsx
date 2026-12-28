@@ -165,7 +165,7 @@ export function DialogBigLesson(props: {
                     title={true}
                     onBlur={saveText('theme_fact')}
                 />
-                <InputText placeholder="Учебная программа" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
+                <InputText placeholder="Тема по программе" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
             </div>
             <GroupButton element={<>
                 {labels.map(label =>

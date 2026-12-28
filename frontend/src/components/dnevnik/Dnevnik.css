@@ -12,7 +12,15 @@
     margin-bottom: 4px;
     box-shadow: var(--well);
 }
-.diary-dates label { display: flex; align-items: center; gap: 5px; min-height: 32px; cursor: pointer; }
+.diary-dates label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
 .diary-bar { display: flex; align-items: stretch; gap: 5px; }
 .diary-bar > span {
     display: flex;

@@ -66,12 +66,22 @@ def create_columns(columns):
     link.objects.bulk_create(links)
 
 
+def validated_theme(value):
+    check(isinstance(value, str) and value == value.strip() and 0 < len(value) <= 128 and '\0' not in value)
+    return value
+
+
 @transaction.atomic
-def import_lessons(proposals, changes):
+def import_lessons(proposals, changes, themes=None):
     """Resolve temporary IDs and commit the selected dates and marks together."""
-    if not isinstance(proposals, list) or not 1 <= len(proposals) <= 366 or not isinstance(changes, list):
+    if themes is None:
+        themes = []
+    if (not isinstance(proposals, list) or not isinstance(themes, list)
+            or not 1 <= len(proposals) + len(themes) <= 2000 or len(proposals) > 366
+            or not isinstance(changes, list)):
         raise ValueError
-    group, subject = proposals[0]['group'], proposals[0]['subject']
+    first = (proposals or themes)[0]
+    group, subject = first['group'], first['subject']
     check(type(group) is int and type(subject) is int)
     check(Subject.objects.select_for_update().filter(pk=subject, classes_pk=group).exists())
     dates, pending = set(), {}
@@ -83,7 +93,15 @@ def import_lessons(proposals, changes):
         day = date.fromisoformat(row['date'])
         check(day.isoformat() == row['date'] and day not in dates)
         dates.add(day)
-        pending[key] = Lesson(class_pk_id=group, subject_pk_id=subject, date=day, quarter=quarter)
+        pending[key] = Lesson(class_pk_id=group, subject_pk_id=subject, date=day, quarter=quarter,
+                              theme=validated_theme(row['theme']) if 'theme' in row else '')
+    for row in themes:
+        check(row['group'] == group and row['subject'] == subject)
+        check(type(row['lesson']) is int and row['lesson'] > 0)
+        updated = Lesson.objects.filter(pk=row['lesson'], class_pk_id=group, subject_pk_id=subject,
+                                        date=date.fromisoformat(row['date']), theme='').update(
+                                            theme=validated_theme(row['theme']))
+        check(updated == 1)
     check(not Lesson.objects.filter(class_pk_id=group, subject_pk_id=subject, date__in=dates).exists())
     Lesson.objects.bulk_create(list(pending.values()))
     resolved = []

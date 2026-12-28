@@ -10,7 +10,7 @@ interface Entry {
 export interface Source {
     group: string
     subject: string
-    lessons: { date: string, label: string, rows: Entry[] }[]
+    lessons: { date: string, label: string, theme?: string, rows: Entry[] }[]
 }
 
 export interface Local {
@@ -113,9 +113,17 @@ function makeRoster(students: Student[]) {
     return { students, match }
 }
 
+export interface ThemeProposal {
+    lesson: Pk
+    group: Pk
+    subject: Pk
+    date: string
+    theme: string
+}
+
 type PlannedLesson = {
     pk: Pk
-    fields: Pick<Lesson['fields'], 'date' | 'quarter' | 'class_pk' | 'subject_pk' | 'graphs_pk'>
+    fields: Pick<Lesson['fields'], 'date' | 'quarter' | 'class_pk' | 'subject_pk' | 'graphs_pk' | 'theme'>
 }
 
 function quarterFor(day: Date, group: Pk, lessons: Lesson[]) {
@@ -135,7 +143,9 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
     const unresolved: UnresolvedChange[] = []
     const changes: Change[] = []
     const missing: PlannedLesson[] = []
-    if (!tables.length) return { changes, warnings: [], unresolved, missing }
+    const themes: ThemeProposal[] = []
+    if (!tables.length) return { changes, warnings: [], unresolved, missing, themes }
+    const topics = new Map<Pk, Set<string>>()
     const proposals = new Map<string, PlannedLesson>()
     const rosters = new Map<string, ReturnType<typeof makeRoster>>()
     const byLesson = new Map<number, {
@@ -195,15 +205,19 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 if (!lesson) {
                     lesson = { pk: -sourceIndex, fields: {
                         class_pk: classPk, subject_pk: subject.pk, date: day,
-                        quarter: quarterFor(day, classPk, allLessons), graphs_pk: [],
+                        quarter: quarterFor(day, classPk, allLessons), graphs_pk: [], theme: '',
                     } }
                     proposals.set(key, lesson)
                     missing.push(lesson)
                 }
             }
+            const topic = column.theme?.trim()
+            if (lesson && !lesson.fields.theme && topic) propose(topics, lesson.pk, topic)
+            const dateOnly = !column.label.replace(/\d+|[\s./·,:–—-]|январ[ья]|феврал[ья]|марта?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|августа?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья]/gi, '')
             const label = mappings[id]?.label || graphLabel(column.label)
+                || (lesson && lesson.pk < 0 && dateOnly ? 'ОТВ' : undefined)
 
-            if (!lesson || !label) {
+            if (!lesson || (!label && lesson.pk > 0)) {
                 if (!options.length) warnings.add(`${title}: нет местного занятия на эту дату.`)
                 else unresolved.push({ id, title, options, label, lesson: lesson?.pk })
                 return
@@ -217,13 +231,14 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 }
                 byLesson.set(lesson.pk, {
                     lesson,
-                    columns: new Map(),
+                    columns: lesson.pk < 0 ? new Map([['ОТВ', new Map()]]) : new Map(),
                     attendance: new Map(),
                     roster: rosters.get(key)!,
                 })
             }
 
             const plan = byLesson.get(lesson.pk)!
+            if (!label || (!column.label && !column.rows.length)) return
             if (!plan.columns.has(label)) plan.columns.set(label, new Map())
             const scores = plan.columns.get(label)!
 
@@ -243,6 +258,16 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             }
         })
     })
+
+    for (const { pk, fields } of [...allLessons, ...missing]) {
+        const values = topics.get(pk)
+        if (values?.size !== 1) continue
+        const [theme] = Array.from(values)
+        if (theme.length > 128) continue
+        if (pk < 0) fields.theme = theme
+        else themes.push({ lesson: pk, group: fields.class_pk, subject: fields.subject_pk,
+            date: isoDate(fields.date), theme })
+    }
 
     for (const { lesson, columns, attendance: absences, roster } of Array.from(byLesson.values())) {
         const { graphs_pk, class_pk, subject_pk, date } = lesson.fields
@@ -306,5 +331,5 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         }
     }
 
-    return { changes, warnings: Array.from(warnings), unresolved, missing }
+    return { changes, warnings: Array.from(warnings), unresolved, missing, themes }
 }

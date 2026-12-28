@@ -309,8 +309,8 @@ def dnevnik(request):
         if action not in ('sync', 'status', 'close', 'apply'):
             raise ValueError
         if action == 'apply':
-            if 'lessons' in payload:
-                result = import_lessons(payload['lessons'], payload['changes'])
+            if 'lessons' in payload or 'themes' in payload:
+                result = import_lessons(payload.get('lessons', []), payload['changes'], payload.get('themes'))
             else:
                 result = apply_changes(payload['changes'])
         elif os.environ.get('JOURNAL_MODE'):

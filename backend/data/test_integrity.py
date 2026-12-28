@@ -37,6 +37,26 @@ class JournalIntegrityTests(TestCase):
             import_lessons([row], [mark])
         self.assertEqual(Lesson.objects.count(), 2)
 
+    def test_program_topics_preserve_actual_topic_and_conflicts_rollback(self):
+        self.lesson.theme_fact = 'Фактическая'
+        self.lesson.save()
+        topic = dict(lesson=self.lesson.pk, group=self.group.pk, subject=self.subject.pk,
+                     date='2026-09-01', theme='Дроби')
+        new = dict(topic, lesson=-1, date='2026-09-02', quarter=1, theme='Уравнения')
+        for invalid in ('', ' ', 'x' * 129):
+            with self.assertRaises(Conflict):
+                import_lessons([], [], [dict(topic, theme=invalid)])
+        with self.assertRaises(Conflict):
+            import_lessons([new], [self.change('A', before='3')], [topic])
+        self.lesson.refresh_from_db()
+        self.assertEqual(self.lesson.theme, '')
+        saved = import_lessons([new], [], [topic])
+        self.assertEqual(saved['lessons'][0]['fields']['theme'], 'Уравнения')
+        with self.assertRaises(Conflict):
+            import_lessons([], [], [dict(topic, theme='Другое')])
+        self.lesson.refresh_from_db()
+        self.assertEqual((self.lesson.theme, self.lesson.theme_fact), ('Дроби', 'Фактическая'))
+
     def test_empty_lesson_requires_valid_unique_date_and_group(self):
         row = dict(lesson=-1, group=self.group.pk, subject=self.subject.pk, date='2026-09-03', quarter=1)
         for bad in [dict(row, quarter=0), dict(row, group=-1), dict(row, date='2026-09-01')]:
