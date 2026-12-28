@@ -103,15 +103,17 @@ export default function Table({
         return applied
     }, [setAllGraphs, createColumn, handled])
 
+    const stripeRows = students.map(({ pk }) => <div key={pk} aria-hidden="true" className="tail-row"
+        data-wait={highlight.has(pk) || undefined} />)
+
     return <section className="sheet" inert={applying}>
         <div id="table" ref={ref}>
             <div id="table_students">
                 <div className="students-heading"><span>№</span>Фамилия и имя</div>
                 {students.map(({ pk, fields }, index) =>
-                    <div key={pk} className="table-student">
+                    <div key={pk} className="table-student" data-wait={highlight.has(pk) || undefined}>
                         <div className="table-student_number">{index + 1}</div>
                         <div className="table-student_fullname"
-                            data-wait={highlight.has(pk) || undefined}
                             title={`${fields.lastname} ${fields.firstname}${highlight.has(pk) ? ' · Пора спросить на уроке' : ''}`}>
                             {fields.lastname} {fields.firstname}
                         </div>
@@ -131,12 +133,15 @@ export default function Table({
                             {formatDate(fields.date)}
                         </button>
                         <div className="table-graphs" inert={proposed}>
+                            {!fields.graphs_pk.length && !hints.get(pk)?.length &&
+                                <div className="empty-lesson-rows">{stripeRows}</div>}
                             {fields.graphs_pk.map(graphPk =>
                                 <TableColumn key={graphPk}
                                     lessonPk={pk}
                                     date={formatDate(fields.date)}
                                     graphPk={graphPk}
                                     graph={allGraphs[graphPk]}
+                                    highlight={highlight}
                                     suggestion={hints.get(pk)?.find(column => column.graph === graphPk)}
                                     students={students}
                                     save={save}
@@ -148,6 +153,7 @@ export default function Table({
                                     lessonPk={pk}
                                     date={formatDate(fields.date)}
                                     graphPk={null}
+                                    highlight={highlight}
                                     graph={{ label: change.label, scores: {}, files_pk: [], note: '' }}
                                     suggestion={change}
                                     students={students}
@@ -159,20 +165,23 @@ export default function Table({
                     </div>
                 })}
             </div>
-            <div className="next-lesson">
-                <button type="button" id="table_add" disabled={creating} onClick={addLesson}
-                    title="Добавить занятие" aria-label="Добавить занятие">
-                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18">
-                        <path d="M9 3v12M3 9h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    </svg>
-                </button>
+            <div className="table-tail">
+                <div className="next-lesson">
+                    <button type="button" id="table_add" disabled={creating} onClick={addLesson}
+                        title="Добавить занятие" aria-label="Добавить занятие">
+                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18">
+                            <path d="M9 3v12M3 9h12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                        </svg>
+                    </button>
+                </div>
+                {stripeRows}
             </div>
             {!displayed.length && <div className="no-lessons">{semester ? 'В этом семестре' : 'В этой четверти'} пока нет занятий.</div>}
             <div className="averages" aria-label="Средневзвешенный балл">
                 <div className="mean-heading" title={`Средневзвешенный балл за ${periodTitle}`}>Средний</div>
                 {students.map(student => {
                     const mean = means.get(student.pk)
-                    return <div key={student.pk} className="mean">
+                    return <div key={student.pk} className="mean" data-wait={highlight.has(student.pk) || undefined}>
                         <span className={mean?.tone}>{mean?.text}</span>
                     </div>
                 })}

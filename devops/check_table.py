@@ -85,7 +85,7 @@ def snapshot():
         }} for pk in range(1, 41)
     ]
     return {
-        'allSubjects': [{'pk': 1, 'fields': {'title': 'Предмет', 'classes_pk': [1]}}],
+        'allSubjects': [{'pk': 1, 'fields': {'title': 'Информатика', 'classes_pk': [1]}}],
         'allClasses': [{'pk': 1, 'fields': {'title': '7А'}}],
         'allStudents': students, 'allLessons': lessons, 'allFiles': {},
         'allGraphs': {item['pk']: {'label': 'Р/У', 'scores': {}, 'weight': 1, 'files_pk': []}
@@ -111,7 +111,7 @@ class TableTest(TestCase):
                 action = request.post_data_json['action']
                 self.assertIn(action, ('sync', 'close'))
                 result = {'status': 'ready', 'warnings': [], 'tables': [{
-                    'group': '7А', 'subject': 'Предмет', 'lessons': [{
+                    'group': '7А', 'subject': 'Информатика', 'lessons': [{
                         'date': '2026-09-01', 'label': 'Р/У',
                         'rows': [{'name': 'Тест 1', 'marks': ['4'], 'attendance': ''}],
                     }, {
@@ -123,6 +123,9 @@ class TableTest(TestCase):
                 }]}
                 return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
             if request.method == 'GET':
+                if request.url == ORIGIN + '/interface/get_catalog':
+                    return route.fulfill(json={'ok': True, 'result': {
+                        key: data[key] for key in ('allSubjects', 'allClasses', 'allStudents')}})
                 if request.url == ORIGIN + '/interface/get_journal':
                     return route.fulfill(json={'ok': True, 'result': data})
                 if request.url in (ORIGIN + '/', ORIGIN + '/favicon.png') or request.url.startswith(ORIGIN + '/static/'):
@@ -140,6 +143,7 @@ class TableTest(TestCase):
             context.route('**/*', intercept)
             context.add_init_script("localStorage.setItem('schoolYear', '2026')")
             page = context.new_page()
+            page.clock.set_fixed_time('2026-10-10T12:00:00')
             page.on('pageerror', lambda error: errors.append(error.name))
             page.goto(ORIGIN)
             for width in (1440, 390, 320):
@@ -192,6 +196,15 @@ class TableTest(TestCase):
                         }""", end)
                         self.assertEqual((x > 0, y > 0), (end, end))
                         self.assertLessEqual(offset, 1)
+                        self.assertTrue(table.evaluate("""(table, end) => {
+                            const i = end ? 49 : 0
+                            const nodes = ['.table-student', '.table-student_number', '.mean', '.tail-row']
+                                .map(selector => table.querySelectorAll(selector)[i])
+                            const cells = Array.from(table.querySelectorAll('.table-scores'), col => col.children[i])
+                            return [...nodes, ...cells].every(node =>
+                                getComputedStyle(node).backgroundColor === 'rgb(251, 231, 194)' &&
+                                Math.abs(node.getBoundingClientRect().top - nodes[0].getBoundingClientRect().top) <= 1)
+                        }""", end))
                         self.assertEqual(page.evaluate('[scrollX, scrollY]'), [0, 0])
 
             page.locator('.help-button').tap()

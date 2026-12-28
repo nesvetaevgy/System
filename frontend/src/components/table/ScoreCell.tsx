@@ -31,6 +31,7 @@ export interface ScoreCellProps {
     date?: string
     cell?: Cell
     hint?: string
+    waiting?: boolean
     save: (
         lessonPk: Pk,
         graphPk: Pk | null,
@@ -42,7 +43,7 @@ export interface ScoreCellProps {
 }
 
 export const ScoreCell = memo(function ScoreCell({
-    lessonPk, graphPk, label, studentPk, studentName, date, cell, hint, save,
+    lessonPk, graphPk, label, studentPk, studentName, date, cell, hint, save, waiting,
 }: ScoreCellProps) {
     const value = cell?.score ?? ''
     // A reply may update the saved score while a newer edit is already in progress.
@@ -68,7 +69,8 @@ export const ScoreCell = memo(function ScoreCell({
 
     const help = hint ? `Дневник.ру: ${hint}` : undefined
 
-    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} title={hint && value ? `Было ${value} → ${hint}` : help}>
+    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} data-wait={waiting || undefined}
+        title={hint && value ? `Было ${value} → ${hint}` : help}>
         <input
             className={`table-score ${scoreTone(value)}`.trim()}
             value={draft ?? baseline}

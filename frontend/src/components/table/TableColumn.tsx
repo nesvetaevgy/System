@@ -9,13 +9,14 @@ export interface ColumnActions {
 }
 
 export const TableColumn = memo(function TableColumn({
-    lessonPk, date, graphPk, graph, suggestion, students, setDialog, save,
+    lessonPk, date, graphPk, graph, suggestion, students, setDialog, save, highlight,
 }: ColumnActions & {
     lessonPk: Pk
     date: string
     graphPk: Pk | null
     graph: Graph['fields']
     students: Student[]
+    highlight: Set<Pk>
     suggestion?: Change
 }) {
     const suggested = new Map(suggestion?.cells.map(cell => [cell.student, cell.value]))
@@ -33,6 +34,7 @@ export const TableColumn = memo(function TableColumn({
                     date={date}
                     graphPk={graphPk}
                     studentPk={pk}
+                    waiting={highlight.has(pk)}
                     studentName={`${fields.lastname} ${fields.firstname}`}
                     label={graph.label}
                     hint={suggested.get(pk)}

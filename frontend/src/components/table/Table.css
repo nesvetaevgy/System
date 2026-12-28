@@ -107,7 +107,12 @@
     border-radius: var(--radius-sm);
 }
 
-.table-student_fullname[data-wait] { background: var(--wait-highlight); }
+.table-tail { flex: 1 0 50px; }
+.table-tail .next-lesson { width: 50px; }
+.tail-row { height: var(--row); }
+.empty-lesson-rows { flex: 1; padding-top: var(--head); }
+#table [data-wait], #table [data-wait] .table-student_number { background-color: var(--wait-highlight); }
+#table .table-score-wrapper[data-wait]:hover { background-color: #ffda95; }
 
 .averages {
     position: sticky;
