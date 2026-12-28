@@ -36,6 +36,7 @@ export async function diaryRequest<T>(
     lessons?: NewLesson[],
     themes?: ThemeProposal[],
     removals?: Removal[],
+    tasks?: { lesson: Pk, group: Pk, subject: Pk, date: string, token: string }[],
 ): Promise<T> {
     const response = await fetch('/interface/dnevnik', {
         method: 'POST',
@@ -43,7 +44,7 @@ export async function diaryRequest<T>(
         redirect: 'error',
         keepalive: action === 'close',
         headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session, 'X-CSRFToken': csrfToken() },
-        body: JSON.stringify({ action, changes, lessons, themes, removals }),
+        body: JSON.stringify({ action, changes, lessons, themes, removals, tasks }),
     })
     checkSession(response.status)
     if (!response.headers.get('content-type')?.includes('application/json')) {

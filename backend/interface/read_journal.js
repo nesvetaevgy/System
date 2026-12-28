@@ -1,6 +1,15 @@
 (discover) => {
     // Read rendered journal cells only. Never read form values, storage or scripts.
     const empty = {tables: [], links: []}
+    function homework(cell) {
+        if (!cell) return {}
+        const links = Array.from(cell.querySelectorAll('a[href]')).slice(0, 10)
+        const attachments = links.map(a => ({url: a.href, name: a.download || a.title || text(a)}))
+        const copy = cell.cloneNode(true)
+        copy.querySelectorAll('a,script,style').forEach(node => node.remove())
+        const task = copy.textContent.trim().slice(0, 4000)
+        return task || attachments.length ? {task, attachments} : {}
+    }
     if (location.protocol !== 'https:' || !/(^|\.)dnevnik\.ru$/.test(location.hostname)) return empty
     const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden'
     if (Array.from(document.querySelectorAll('input[type=password]')).some(visible)) return empty
@@ -90,12 +99,14 @@
         // A dated lesson plan can supply topics separately from the grade grid.
         const dateCol = rows[0].findIndex(cell => /^дата(?:\s|$)/i.test(text(cell)))
         const topicCol = rows[0].findIndex(cell => /^тема(?:\s|$)/i.test(text(cell)))
-        if (dateCol >= 0 && topicCol >= 0) {
+        const taskCol = rows[0].findIndex(cell => /^(домашн|д\s*\/\s*з)/i.test(text(cell)))
+        if (dateCol >= 0 && (topicCol >= 0 || taskCol >= 0)) {
             const lessons = []
             for (const row of rows.slice(1)) {
                 const date = row[dateCol] && parseDate(headerText(row[dateCol]))
                 const theme = topicText(text(row[topicCol]))
-                if (date && theme) lessons.push({date, theme, label: '', rows: []})
+                const task = homework(row[taskCol])
+                if (date && (theme || task.attachments)) lessons.push({date, theme, ...task, label: '', rows: []})
             }
             if (lessons.length) tables.push({group, subject, lessons})
             continue
@@ -160,7 +171,8 @@
             })
             // Keep every work type separate, including headers spanning several columns.
             const themes = [...new Set(cells.map(headerTheme).filter(Boolean))]
-            lessons.push({date, label: label.slice(0, 180), rows: entries,
+            const task = cells.map(cell => cell.querySelector('[data-homework], .homework')).find(Boolean)
+            lessons.push({date, ...homework(task), label: label.slice(0, 180), rows: entries,
                 theme: themes.length === 1 ? themes[0].slice(0, 180) : undefined})
         }
         if (lessons.length) {

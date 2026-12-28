@@ -52,7 +52,7 @@ export function LessonWork({ lesson, students }: {
                 const reason = (notes[e.pk] ?? e.note).trim()
                 return reason ? [fullName(roster.get(e.student_id)!) + ' — ' + reason] : []
             })
-            setDraft(memoDraft({ ...defaultTemplate, ...profile }, [...chosen].map(id => roster.get(id)!),
+            setDraft(memoDraft({ ...defaultTemplate, ...profile }, Array.from(chosen, id => roster.get(id)!),
                 group, subject, lesson.fields.date, reasons))
         } catch {
             setError('Не удалось загрузить реквизиты докладной.')

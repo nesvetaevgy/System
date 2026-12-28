@@ -28,6 +28,14 @@ test('предлагает новую графу и изменение суще�
     expect(lesson.fields.graphs_pk).toEqual([8, 9])
 })
 
+test('задание и вложение связаны с конкретным занятием', () => {
+    const assignment = { text: 'Читать', names: ['task.pdf'], token: 'test' }
+    const table = { ...source, lessons: [{ ...source.lessons[0], assignment }] }
+    expect(preview([table], local, {}).tasks).toEqual([
+        { ...assignment, group: 2, subject: 3, date: '2026-09-10', lesson: 12 },
+    ])
+})
+
 test.each([
     ['ИК/Р', 'ИК/Р'],
     ['ИКР', 'ИК/Р'],

@@ -32,6 +32,7 @@ export function useReview(selection: Selection) {
     const [checked, setChecked] = useState<Set<number>>(new Set())
     const [skipped, setSkipped] = useState<Set<number>>(new Set())
     const [kept, setKept] = useState<Set<number>>(new Set())
+    const [excludedTasks, setExcludedTasks] = useState<Set<string>>(new Set())
     const [originalGraphs, setOriginalGraphs] = useState<Set<number>>(new Set())
     const creating = useRef(new Map<string, Promise<number>>())
 
@@ -65,6 +66,9 @@ export function useReview(selection: Selection) {
     const themes = plan.themes.filter(item => item.group === selection.classPk &&
         item.subject === selection.subjectPk && visible.has(item.lesson))
     const selectedThemes = themes.filter(item => !skipped.has(item.lesson))
+    const tasks = plan.tasks.filter(item => item.group === selection.classPk &&
+        item.subject === selection.subjectPk && visible.has(item.lesson))
+    const selectedTasks = tasks.filter(item => !excludedTasks.has(item.token))
     const removals = report?.warnings?.length ? [] : plan.removals.filter(item =>
         item.group === selection.classPk && item.subject === selection.subjectPk &&
         visible.has(item.lesson) && originalGraphs.has(item.graph))
@@ -107,6 +111,7 @@ export function useReview(selection: Selection) {
         setChecked(new Set())
         setSkipped(new Set())
         setKept(new Set())
+        setExcludedTasks(new Set())
         setOriginalGraphs(new Set(Object.keys(journal.allGraphs).map(Number)))
         setManual(new Set())
         setMessage('Подключаемся к Дневник.ру…')
@@ -202,7 +207,8 @@ export function useReview(selection: Selection) {
     }, [])
 
     async function confirm() {
-        if ((!selected.length && !pending.length && !selectedThemes.length && !selectedRemovals.length) || applying || busy) return
+        if ((!selected.length && !pending.length && !selectedThemes.length && !selectedRemovals.length &&
+            !selectedTasks.length) || applying || busy) return
         setApplying(true)
         try {
             await finishEdits()
@@ -211,15 +217,36 @@ export function useReview(selection: Selection) {
                 date: fields.date.toISOString().slice(0, 10), quarter: fields.quarter,
                 theme: fields.theme || undefined,
             }))
-            const saved = await diaryRequest<SavedChange[] | { lessons: ApiLesson[], changes: SavedChange[], removed: Pk[] }>(
+            type Updated = { homework: string, files: Record<number, string> }
+            const saved = await diaryRequest<SavedChange[] | { lessons: ApiLesson[], changes: SavedChange[],
+                removed: Pk[], tasks?: Record<number, Updated>, failed?: number }>(
                 session.current, 'apply', selected, lessons.length ? lessons : undefined,
                 selectedThemes.length ? selectedThemes : undefined,
                 selectedRemovals.length ? selectedRemovals : undefined,
+                selectedTasks.length ? selectedTasks.map(({ lesson, group, subject, date, token }) =>
+                    ({ lesson, group, subject, date, token })) : undefined,
             )
             if (Array.isArray(saved)) merge(saved)
-            else merge(saved.changes, saved.lessons, selectedThemes, saved.removed)
+            else {
+                merge(saved.changes, saved.lessons, selectedThemes, saved.removed)
+                const updates = saved.tasks
+                if (updates) {
+                    journal.setAllFiles(current => {
+                        const next = { ...current }
+                        for (const task of Object.values(updates)) {
+                            for (const [id, file] of Object.entries(task.files)) next[Number(id)] = { file }
+                        }
+                        return next
+                    })
+                    setAllLessons(current => current.map(item => {
+                        const task = updates[item.pk]
+                        return task ? { ...item, fields: { ...item.fields, homework: task.homework,
+                            files_pk: Object.keys(task.files).map(Number) } } : item
+                    }))
+                }
+            }
             setReport(undefined)
-            setMessage('')
+            setMessage(!Array.isArray(saved) && saved.failed ? 'Часть файлов не сохранена.' : '')
             disconnect()
         } catch (error) {
             setMessage(error instanceof Error ? error.message : 'Не удалось сохранить изменения.')
@@ -238,6 +265,7 @@ export function useReview(selection: Selection) {
     return {
         journal, report, changes, selected, hints, missing, pending, checked, setChecked,
         themes, selectedThemes, skipped, setSkipped,
+        tasks, selectedTasks, excludedTasks, setExcludedTasks,
         removals, selectedRemovals, kept, setKept,
         message, busy, applying, sync, confirm, cancel, createColumn, handled,
     }

@@ -42,9 +42,11 @@ test('draft includes active pupils and reasons only, without confirmation', asyn
     } } }).mockResolvedValue({ data: { result: {
         school: 'Школа', director: 'Директор', teacher: 'Учитель', signature: 'Подпись',
     } } })
-    jest.mocked(axios.post).mockImplementation(async (_, data) => ({ data: { result: {
-        pk: data.student_pk, student_id: data.student_pk, note: data.value ?? '', cancelled: data.action === 'cancel',
-    } } }))
+    jest.mocked(axios.post).mockImplementation(async (_, payload) => {
+        const data = payload as { student_pk: number, value?: string, action: string }
+        return { data: { result: { pk: data.student_pk, student_id: data.student_pk,
+            note: data.value ?? '', cancelled: data.action === 'cancel' } } }
+    })
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByText('10.09'))
     for (const id of [1, 2]) {

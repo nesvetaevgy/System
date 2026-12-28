@@ -1,11 +1,13 @@
 """Apply the exact set of local cells shown in the confirmation panel."""
 from collections import defaultdict
 from datetime import date
+from hashlib import sha256
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Count, F
 
-from .models import Enrollment, Graph, Lesson, Score, Student, Subject, WorkWeight
+from .models import Enrollment, File, Graph, Lesson, Score, Student, Subject, WorkWeight
 from .snapshot import cell_fields
 from .services import LESSON_MARKS, applies_to_graph, created_record, save_imported_scores
 
@@ -107,18 +109,70 @@ def remove_columns(rows, group, subject, saved):
     return sorted(ids)
 
 
-@transaction.atomic
-def import_lessons(proposals, changes, themes=None, removals=None):
+def import_lessons(proposals, changes, themes=None, removals=None, tasks=None):
+    written = []
+    try:
+        with transaction.atomic():
+            return _import_lessons(proposals, changes, themes, removals, tasks or [], written)
+    except Exception:
+        for field in written:
+            field.storage.delete(field.name)
+        raise
+
+
+def save_tasks(tasks, pending, group, subject, written):
+    updates = {}
+    failed = 0
+    for row in tasks:
+        check(row['group'] == group and row['subject'] == subject)
+        pk = row['lesson']
+        check(type(pk) is int)
+        lesson = pending.get(pk) or Lesson.objects.select_for_update().filter(
+            pk=pk, class_pk_id=group, subject_pk_id=subject).first()
+        check(lesson and lesson.date.isoformat() == row['date'])
+        if row['text'] and not lesson.homework.strip():
+            lesson.homework = row['text']
+            lesson.save(update_fields=['homework'])
+        existing = {}
+        for item in lesson.files_pk.all():
+            try:
+                with item.file.open('rb') as stream:
+                    digest = sha256()
+                    for chunk in stream.chunks():
+                        digest.update(chunk)
+                existing[digest.digest()] = item
+            except OSError:
+                continue
+        for name, data in row['files']:
+            key = sha256(data).digest()
+            if key in existing:
+                continue
+            item = File()
+            try:
+                item.file.save(name, ContentFile(data), save=False)
+            except OSError:
+                failed += 1
+                continue
+            written.append(item.file)
+            item.save()
+            lesson.files_pk.add(item)
+            existing[key] = item
+        updates[lesson.pk] = {'homework': lesson.homework,
+                              'files': dict(lesson.files_pk.values_list('pk', 'file'))}
+    return updates, failed
+
+
+def _import_lessons(proposals, changes, themes, removals, tasks, written):
     """Resolve temporary IDs and commit the selected dates and marks together."""
     if themes is None:
         themes = []
     if removals is None:
         removals = []
     if (not isinstance(proposals, list) or not isinstance(themes, list) or not isinstance(removals, list)
-            or not 1 <= len(proposals) + len(themes) + len(removals) <= 2000 or len(proposals) > 366
+            or not 1 <= len(proposals) + len(themes) + len(removals) + len(tasks) <= 2000 or len(proposals) > 366
             or not isinstance(changes, list)):
         raise ValueError
-    first = (proposals or themes or removals)[0]
+    first = (proposals or themes or removals or tasks)[0]
     group, subject = first['group'], first['subject']
     check(type(group) is int and type(subject) is int)
     check(Subject.objects.select_for_update().filter(pk=subject, classes_pk=group).exists())
@@ -156,8 +210,11 @@ def import_lessons(proposals, changes, themes=None, removals=None):
         resolved.append(item)
     saved = apply_changes(resolved) if resolved else []
     removed = remove_columns(removals, group, subject, saved) if removals else []
-    return {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[]) for lesson in pending.values()],
-            'changes': saved, 'removed': removed}
+    result = {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[]) for lesson in pending.values()],
+              'changes': saved, 'removed': removed}
+    if tasks:
+        result['tasks'], result['failed'] = save_tasks(tasks, pending, group, subject, written)
+    return result
 
 
 @transaction.atomic

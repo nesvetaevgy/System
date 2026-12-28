@@ -83,6 +83,41 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.post('change_penalty', **params, action='cancel', entry_pk=entry['pk'])
         self.assertFalse(self.lesson.lessonpenalty_set.filter(cancelled=False).exists())
 
+    def test_import_homework_new_lesson_and_repeat(self):
+        from interface.homework import stage
+        from uuid import uuid4
+        owner = str(uuid4())
+        self.subject.classes_pk.add(self.group)
+        report = stage(owner, 'sync', {'status': 'ready', 'tables': [{
+            'group': '7А', 'subject': 'Предмет', 'lessons': [{
+                'date': '2026-09-02', 'task': 'Упражнение', 'files': [{'name': 'task.txt', 'data': 'YWJj'}],
+            }],
+        }]})
+        assignment = report['tables'][0]['lessons'][0]['assignment']
+        self.assertNotIn('YWJj', str(report))
+        row = dict(lesson=-1, group=self.group.pk, subject=self.subject.pk, date='2026-09-02')
+
+        def apply(session, new):
+            return self.client.post('/interface/dnevnik', {
+                'action': 'apply', 'lessons': [dict(row, quarter=1)] if new else [], 'changes': [],
+                'tasks': [dict(row, token=assignment['token'])],
+            }, content_type='application/json', HTTP_X_DIARY_SESSION=session, HTTP_ORIGIN='http://127.0.0.1')
+
+        self.assertEqual(apply(str(uuid4()), True).status_code, 409)
+        self.assertEqual(apply(owner, True).status_code, 200)
+        lesson = Lesson.objects.get(date=row['date'])
+        row['lesson'] = lesson.pk
+        self.assertEqual(lesson.homework, 'Упражнение')
+        lesson.homework = 'Местный текст'
+        lesson.save()
+        self.assertEqual(apply(owner, False).status_code, 200)
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.homework, 'Местный текст')
+        file = lesson.files_pk.get()
+        response = self.client.get('/mediafiles/' + file.file.name)
+        self.addCleanup(response.close)
+        self.assertEqual(b''.join(response.streaming_content), b'abc')
+
     def test_editable_memo(self):
         from io import BytesIO
         from xml.etree import ElementTree

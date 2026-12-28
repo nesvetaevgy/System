@@ -146,6 +146,8 @@ async def scan(context, progress):
         if failed:
             raise DiaryError('Журналы по ссылкам не загрузились. Откройте таблицу с оценками в окне Дневник.ру.')
         return None
+    from .homework import collect
+    await collect(context, tables, warnings)
     return {'tables': tables, 'warnings': warnings}
 
 
@@ -295,6 +297,7 @@ def dispatch(owner, action):
 @require_POST
 def dnevnik(request):
     from data.diary_import import Conflict, apply_changes, import_lessons
+    from .homework import stage, resolve
 
     owner = request.headers.get('X-Diary-Session', '')
     if (request.META.get('REMOTE_ADDR') not in LOCAL
@@ -309,15 +312,18 @@ def dnevnik(request):
         if action not in ('sync', 'status', 'close', 'apply'):
             raise ValueError
         if action == 'apply':
-            if 'lessons' in payload or 'themes' in payload or 'removals' in payload:
+            if 'lessons' in payload or 'themes' in payload or 'removals' in payload or 'tasks' in payload:
                 result = import_lessons(payload.get('lessons', []), payload['changes'],
-                                        payload.get('themes'), payload.get('removals'))
+                                        payload.get('themes'), payload.get('removals'),
+                                        resolve(owner, payload.get('tasks', [])))
             else:
                 result = apply_changes(payload['changes'])
         elif os.environ.get('JOURNAL_MODE'):
             result = desktop_reader.request(owner, action)
         else:
             result = dispatch(owner, action)
+        if action != 'apply':
+            result = stage(owner, action, result)
         return JsonResponse({'ok': True, 'result': result})
     except (ValueError, KeyError, TypeError):
         return JsonResponse({'error': 'Проверьте выбранные изменения.'}, status=400)

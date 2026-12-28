@@ -4,7 +4,7 @@ export { DiaryProvider, useDiary } from './useReview'
 export { Review } from './Review'
 
 export default function Dnevnik() {
-    const { busy, applying, sync, selected, missing, themes, removals } = useDiary()
+    const { busy, applying, sync, selected, missing, themes, removals, tasks } = useDiary()
     const title = 'Загрузить изменения из Дневник.ру'
 
     return <button
@@ -13,7 +13,7 @@ export default function Dnevnik() {
         aria-label={title}
         title={title}
         aria-busy={busy}
-        disabled={busy || applying || selected.length + missing.length + themes.length + removals.length > 0}
+        disabled={busy || applying || selected.length + missing.length + themes.length + removals.length + tasks.length > 0}
         onClick={sync}
     >
         {busy ? 'Загрузка…' : 'Дневник.ру'}

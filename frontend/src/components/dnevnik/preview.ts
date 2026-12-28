@@ -11,8 +11,11 @@ export interface Source {
     group: string
     subject: string
     roster?: string[]
-    lessons: { date: string, label: string, theme?: string, rows: Entry[] }[]
+    lessons: { date: string, label: string, theme?: string, rows: Entry[], assignment?: Assignment }[]
 }
+
+interface Assignment { token: string, text: string, names: string[] }
+export interface TaskProposal extends Assignment { lesson: Pk, group: Pk, subject: Pk, date: string }
 
 export interface Local {
     allClasses: Class[]
@@ -156,8 +159,9 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
     const changes: Change[] = []
     const missing: PlannedLesson[] = []
     const themes: ThemeProposal[] = []
+    const tasks: TaskProposal[] = []
     const removals: Removal[] = []
-    if (!tables.length) return { changes, warnings: [], unresolved, missing, themes, removals }
+    if (!tables.length) return { changes, warnings: [], unresolved, missing, themes, removals, tasks }
     const topics = new Map<Pk, Set<string>>()
     const proposals = new Map<string, PlannedLesson>()
     const rosters = new Map<string, ReturnType<typeof makeRoster>>()
@@ -245,6 +249,10 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 }
             }
             const topic = column.theme?.trim()
+            if (lesson && column.assignment) {
+                tasks.push({ ...column.assignment, lesson: lesson.pk, group: lesson.fields.class_pk,
+                    subject: lesson.fields.subject_pk, date: column.date })
+            }
             if (lesson && topic) propose(topics, lesson.pk, topic)
             const dateOnly = !column.label.replace(/\d+|[\s./·,:–—-]|январ[ья]|феврал[ья]|марта?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|августа?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья]/gi, '')
             const label = mappings[id]?.label || graphLabel(column.label)
@@ -393,5 +401,5 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         }
     }
 
-    return { changes, warnings: Array.from(warnings), unresolved, missing, themes, removals }
+    return { changes, warnings: Array.from(warnings), unresolved, missing, themes, removals, tasks }
 }

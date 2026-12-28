@@ -70,6 +70,21 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         page = await self.context.new_page()
         await page.goto(url)
 
+    async def test_homework_uses_authorized_page_and_skips_foreign_files(self):
+        await self.context.route('**/files/task.pdf', lambda route: route.fulfill(
+            content_type='application/pdf', body=b'%PDF-test'))
+        await self.show('marks.aspx?group=4', '''
+            <h1>7А · Алгебра</h1>
+            <table><tr><th>Дата</th><th>Тема</th><th>Домашнее задание</th></tr>
+            <tr><td>01.09.2026</td><td>Счёт</td><td>Задача
+            <a href="/files/task.pdf">task.pdf</a>
+            <a href="https://invalid.example/files/bad.pdf">bad.pdf</a></td></tr></table>''')
+        result = await scan(self.context, lambda _: None)
+        lesson = result['tables'][0]['lessons'][0]
+        self.assertEqual(lesson['task'], 'Задача')
+        self.assertEqual([item['name'] for item in lesson['files']], ['task.pdf'])
+        self.assertTrue(result['warnings'])
+
     async def test_home_opens_once_and_keeps_window_after_denial(self):
         page = await self.context.new_page()
         requests = []
