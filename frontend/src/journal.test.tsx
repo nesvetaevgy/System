@@ -43,7 +43,7 @@ function prepareSync(missing = false) {
     }] }
     const api = jest.fn(async (_url: string, options: RequestInit) => {
         const { action, lessons } = JSON.parse(String(options.body))
-        const result = action === 'sync' ? report : lessons ? {
+        const result: unknown = action === 'sync' ? report : lessons ? {
             lessons: [{ pk: 11, fields: { ...journal.allLessons[0].fields, date: '2026-09-11',
                 theme: lessons[0].theme, graphs_pk: [] } }],
             changes: [{ graph: 12, lesson: 11, label: 'ОТВ', scores: { 1: { score: '3', note: '' } } }],
@@ -92,6 +92,34 @@ test('выбранное занятие и его оценки появляют�
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
     fireEvent.click(screen.getByRole('button', { name: '11.09' }))
     expect((screen.getByPlaceholderText('Тема по программе') as HTMLTextAreaElement).value).toBe('Дроби')
+})
+
+test('лишняя графа остаётся до подтверждения и её можно исключить', async () => {
+    const api = prepareSync()
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: [{ ...lesson, fields: { ...lesson.fields, graphs_pk: [8, 9] } }],
+        allGraphs: { 8: column, 9: { ...column, label: 'ОТВ', scores: { 1: { score: 'Н', note: '' } } } },
+    } } })
+    const result = { status: 'ready', warnings: [], tables: [{
+        group: '7А', subject: 'Предмет', roster: ['Ученик Тест'],
+        lessons: [{ date: '2026-09-10', label: 'Р/У', rows: [] }],
+    }] }
+    for (const response of [result, { lessons: [], changes: [], removed: [9] }]) {
+        api.mockResolvedValueOnce({ ok: true, headers: { get: () => 'application/json' },
+            json: async () => ({ ok: true, result: response }) })
+    }
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
+    const checkbox = await screen.findByRole('checkbox', { name: /10.09 · ОТВ/ })
+    fireEvent.click(checkbox)
+    expect(screen.queryByText('Подтвердить')).toBeNull()
+    fireEvent.click(screen.getByText('Отметить все изменения'))
+    expect(screen.getByDisplayValue('Н')).toBeTruthy()
+    expect(api).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText('Подтвердить'))
+    await waitFor(() => expect(screen.queryByDisplayValue('Н')).toBeNull())
+    expect(JSON.parse(String(api.mock.calls[1][1].body)).removals).toMatchObject([{ graph: 9, before: { 1: 'Н' } }])
 })
 
 test('форма выхода использует POST с токеном Django', async () => {

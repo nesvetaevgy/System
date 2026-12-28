@@ -31,6 +31,8 @@ export function useReview(selection: Selection) {
     const [manual, setManual] = useState<Set<string>>(new Set())
     const [checked, setChecked] = useState<Set<number>>(new Set())
     const [skipped, setSkipped] = useState<Set<number>>(new Set())
+    const [kept, setKept] = useState<Set<number>>(new Set())
+    const [originalGraphs, setOriginalGraphs] = useState<Set<number>>(new Set())
     const creating = useRef(new Map<string, Promise<number>>())
 
     const plan = useMemo(
@@ -63,6 +65,10 @@ export function useReview(selection: Selection) {
     const themes = plan.themes.filter(item => item.group === selection.classPk &&
         item.subject === selection.subjectPk && visible.has(item.lesson))
     const selectedThemes = themes.filter(item => !skipped.has(item.lesson))
+    const removals = report?.warnings?.length ? [] : plan.removals.filter(item =>
+        item.group === selection.classPk && item.subject === selection.subjectPk &&
+        visible.has(item.lesson) && originalGraphs.has(item.graph))
+    const selectedRemovals = removals.filter(item => !kept.has(item.graph))
     const selected = changes
 
     const hints = useMemo(() => {
@@ -100,6 +106,8 @@ export function useReview(selection: Selection) {
         setReport(undefined)
         setChecked(new Set())
         setSkipped(new Set())
+        setKept(new Set())
+        setOriginalGraphs(new Set(Object.keys(journal.allGraphs).map(Number)))
         setManual(new Set())
         setMessage('Подключаемся к Дневник.ру…')
 
@@ -137,7 +145,9 @@ export function useReview(selection: Selection) {
         })
     }
 
-    const merge = useCallback((saved: SavedChange[], created: ApiLesson[] = [], topics: ThemeProposal[] = []) => {
+    const merge = useCallback((saved: SavedChange[], created: ApiLesson[] = [], topics: ThemeProposal[] = [],
+        removed: Pk[] = []) => {
+        const deleted = new Set(removed)
         const byLesson = new Map(topics.map(item => [item.lesson, item]))
         const additions = new Map<number, number[]>()
         for (const item of saved) {
@@ -146,6 +156,7 @@ export function useReview(selection: Selection) {
         }
         setAllGraphs(current => {
             const next: Graphs = { ...current }
+            removed.forEach(pk => { delete next[pk] })
             for (const item of saved) {
                 const graph = current[item.graph] ?? {
                     label: item.label,
@@ -161,8 +172,10 @@ export function useReview(selection: Selection) {
         setAllLessons(current => [...current, ...created.map(parseLesson)].map(lesson => {
             const add = additions.get(lesson.pk)?.filter(pk => !lesson.fields.graphs_pk.includes(pk))
             const proposal = byLesson.get(lesson.pk)
-            if (!add?.length && !proposal) return lesson
+            const prune = deleted.size && lesson.fields.graphs_pk.some(pk => deleted.has(pk))
+            if (!add?.length && !proposal && !prune) return lesson
             const fields = { ...lesson.fields }
+            if (prune) fields.graphs_pk = fields.graphs_pk.filter(pk => !deleted.has(pk))
             if (add?.length) fields.graphs_pk = [...fields.graphs_pk, ...add]
             if (proposal && fields.theme === proposal.before) fields.theme = proposal.theme
             return { ...lesson, fields }
@@ -189,7 +202,7 @@ export function useReview(selection: Selection) {
     }, [])
 
     async function confirm() {
-        if ((!selected.length && !pending.length && !selectedThemes.length) || applying || busy) return
+        if ((!selected.length && !pending.length && !selectedThemes.length && !selectedRemovals.length) || applying || busy) return
         setApplying(true)
         try {
             await finishEdits()
@@ -198,12 +211,13 @@ export function useReview(selection: Selection) {
                 date: fields.date.toISOString().slice(0, 10), quarter: fields.quarter,
                 theme: fields.theme || undefined,
             }))
-            const saved = await diaryRequest<SavedChange[] | { lessons: ApiLesson[], changes: SavedChange[] }>(
+            const saved = await diaryRequest<SavedChange[] | { lessons: ApiLesson[], changes: SavedChange[], removed: Pk[] }>(
                 session.current, 'apply', selected, lessons.length ? lessons : undefined,
                 selectedThemes.length ? selectedThemes : undefined,
+                selectedRemovals.length ? selectedRemovals : undefined,
             )
             if (Array.isArray(saved)) merge(saved)
-            else merge(saved.changes, saved.lessons, selectedThemes)
+            else merge(saved.changes, saved.lessons, selectedThemes, saved.removed)
             setReport(undefined)
             setMessage('')
             disconnect()
@@ -224,6 +238,7 @@ export function useReview(selection: Selection) {
     return {
         journal, report, changes, selected, hints, missing, pending, checked, setChecked,
         themes, selectedThemes, skipped, setSkipped,
+        removals, selectedRemovals, kept, setKept,
         message, busy, applying, sync, confirm, cancel, createColumn, handled,
     }
 }

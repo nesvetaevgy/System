@@ -51,7 +51,6 @@
 .csv-dialog [role=alert], .csv-preview small { display: block; color: var(--no-reason-color); }
 .csv-dialog .csv-save { background: var(--accent-soft); color: var(--accent-pressed); }
 .csv-dialog button:disabled { color: var(--text-secondary); background: var(--surface-subtle); cursor: default; }
-@media (max-width: 1080px) { .csv-trigger span { display: none; } }
 @media (max-width: 560px) {
     .csv-fields { grid-template-columns: minmax(0, 1fr); }
     .csv-trigger { padding: 4px 6px; min-height: 30px; }

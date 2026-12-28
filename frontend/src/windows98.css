@@ -75,6 +75,22 @@
     box-shadow: 0 1px white;
 }
 #navigation .top-actions { gap: 3px; }
+#navigation .top-actions :is(.csv-trigger, .diary-sync) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+.top-actions :is(.csv-trigger, .diary-sync)::before {
+    content: "";
+    flex: none;
+    width: 18px;
+    height: 18px;
+    background: center/contain no-repeat;
+}
+.top-actions .csv-trigger::before { background-image: url(./static/yandex-uchebnik.svg); }
+.top-actions .diary-sync::before { background-image: url(./static/dnevnik.png); }
 #navigation .topbar > .group-button, #navigation .quarters, #navigation .filters .group-button {
     padding: 0;
     border: 0;
@@ -208,8 +224,11 @@
     #navigation .window-title button { width: 44px; height: 44px; }
     #navigation .topbar:not(:has(.admin-link)) { display: none; }
     #navigation .top-actions { width: 100%; }
-    #navigation .top-actions :is(.csv-trigger, .diary-sync) { flex: 1; }
-    #navigation .top-actions .diary-sync { font-size: 13px; gap: 5px; }
+    #navigation .top-actions :is(.csv-trigger, .diary-sync) {
+        flex: 1 0 auto;
+        font-size: clamp(12px, 3.6vw, 14px);
+        padding-inline: 5px;
+    }
     #navigation .mobile-filters { gap: 4px; }
     #desktop .sheet { flex: 1; }
     .students-heading span { width: 22px; }

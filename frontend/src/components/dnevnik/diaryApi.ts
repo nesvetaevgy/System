@@ -1,6 +1,6 @@
 import { checkSession, csrfToken } from '../../session'
 import { Graph, Pk } from '../../types'
-import { Change, Source, ThemeProposal } from './preview'
+import { Change, Removal, Source, ThemeProposal } from './preview'
 
 export interface DiaryReport {
     tables: Source[]
@@ -35,6 +35,7 @@ export async function diaryRequest<T>(
     changes?: Change[],
     lessons?: NewLesson[],
     themes?: ThemeProposal[],
+    removals?: Removal[],
 ): Promise<T> {
     const response = await fetch('/interface/dnevnik', {
         method: 'POST',
@@ -42,7 +43,7 @@ export async function diaryRequest<T>(
         redirect: 'error',
         keepalive: action === 'close',
         headers: { 'Content-Type': 'application/json', 'X-Diary-Session': session, 'X-CSRFToken': csrfToken() },
-        body: JSON.stringify({ action, changes, lessons, themes }),
+        body: JSON.stringify({ action, changes, lessons, themes, removals }),
     })
     checkSession(response.status)
     if (!response.headers.get('content-type')?.includes('application/json')) {

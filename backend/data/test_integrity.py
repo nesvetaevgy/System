@@ -22,6 +22,34 @@ class JournalIntegrityTests(TestCase):
                     date=self.lesson.date.isoformat(), label=label, graph=graph,
                     cells=[dict(student=self.student.pk, before=before, value='5')])
 
+    def test_cleanup_removes_only_selected_attendance_columns(self):
+        extra = self.lesson.graphs_pk.create(label='ОТВ')
+        extra.scores_pk.create(student_pk=self.student, score='Б')
+        row = dict(self.change('ОТВ', extra.pk), before={str(self.student.pk): 'Б'})
+        result = import_lessons([], [self.change('ИК/Р')], removals=[row])
+        self.assertEqual(result['removed'], [extra.pk])
+        self.assertEqual(self.lesson.graphs_pk.get().label, 'ИК/Р')
+        self.assertEqual(Score.objects.get().score, '5')
+
+    def test_cleanup_rolls_back_on_grades_notes_shared_graphs_and_stale_marks(self):
+        extra = self.lesson.graphs_pk.create(label='ОТВ')
+        cell = extra.scores_pk.create(student_pk=self.student, score='Н')
+        row = dict(self.change('ОТВ', extra.pk), before={str(self.student.pk): 'Н'})
+        for value, note in [('5', ''), ('П', ''), ('Н', 'Заметка')]:
+            cell.score, cell.note = value, note
+            cell.save()
+            with self.assertRaises(Conflict):
+                import_lessons([], [self.change('ИК/Р')], removals=[row])
+            self.assertEqual(self.lesson.graphs_pk.count(), 1)
+        cell.note = ''
+        cell.save()
+        other = Lesson.objects.create(subject_pk=self.subject, class_pk=self.group,
+                                      quarter=1, date=date(2026, 9, 2))
+        other.graphs_pk.add(extra)
+        with self.assertRaises(Conflict):
+            import_lessons([], [self.change('ИК/Р')], removals=[row])
+        self.assertEqual(self.lesson.graphs_pk.get(), extra)
+
     def test_missing_lesson_with_marks_is_atomic_and_not_duplicated(self):
         row = dict(lesson=-1, group=self.group.pk, subject=self.subject.pk, date='2026-09-10', quarter=1)
         mark = dict(self.change('A'), **row)

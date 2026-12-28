@@ -19,7 +19,7 @@ export function YandexImport(props: Selection) {
     return <>
         <button type="button" className="csv-trigger" title={title} aria-label={title}
             onClick={() => finishEdits().then(() => setOpen(true), () => undefined)}>
-            <span>Яндекс Учебник · </span>CSV
+            Яндекс Учебник
         </button>
         {open && <ImportDialog {...props} close={() => setOpen(false)} />}
     </>

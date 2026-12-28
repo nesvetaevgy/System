@@ -156,10 +156,20 @@ class TableTest(TestCase):
             page.locator('button[type=submit]').click()
             table = page.locator('#table')
             expect(table.locator('.table-score')).to_have_count(2000)
+            expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
+            for button in ('.csv-trigger', '.diary-sync'):
+                self.assertTrue(page.locator(button).evaluate("""async el => {
+                    const icon = new Image()
+                    icon.src = getComputedStyle(el, '::before').backgroundImage.slice(5, -2)
+                    await icon.decode()
+                    return icon.naturalWidth >= 16
+                }"""))
             for width, height in [(1440, 720), (1024, 420), (720, 320), (480, 720), (390, 720), (320, 640)]:
                 page.set_viewport_size({'width': width, 'height': height})
                 # React switches navigation after the media query change event.
                 expect(page.locator('.mobile-filters')).to_have_count(int(width <= 960))
+                self.assertTrue(page.locator('.top-actions button').evaluate_all(
+                    'buttons => buttons.every(b => b.scrollWidth <= b.clientWidth)'))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                 self.assertTrue(page.evaluate('document.documentElement.scrollHeight <= innerHeight'))
                 self.assertTrue(table.evaluate('el => el.clientHeight > 100 && el.getBoundingClientRect().bottom <= innerHeight'))

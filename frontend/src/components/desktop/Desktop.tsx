@@ -38,6 +38,7 @@ export default function Desktop(props: DesktopProps) {
 
     useEffect(() => {
         setDialog(current => {
+            if (current.graphPk && !allGraphs[current.graphPk]) return { type: '' }
             if (!current.lessonPk || lessons.some(lesson => lesson.pk === current.lessonPk)) return current
             const previous = allLessons.find(lesson => lesson.pk === current.lessonPk)
             const next = current.type === 'updateLesson' && lessons.find(lesson =>
@@ -45,7 +46,7 @@ export default function Desktop(props: DesktopProps) {
             )
             return next ? { type: 'updateLesson', lessonPk: next.pk } : { type: '' }
         })
-    }, [lessons, allLessons])
+    }, [lessons, allLessons, allGraphs])
 
     useEffect(() => {
         setDialog({ type: '' })
@@ -69,7 +70,7 @@ export default function Desktop(props: DesktopProps) {
         /> : <div className="empty" role="status">
             <span>Нет учеников для выбранного предмета и класса.</span>
         </div>}
-        {lesson && <DialogBig
+        {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <DialogBig
             lesson={lesson}
             nextControlWork={warnings.get(lesson.pk)}
             students={students}

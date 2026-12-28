@@ -37,6 +37,16 @@ export interface Mapping {
     label?: string
 }
 
+export interface Removal {
+    lesson: Pk
+    group: Pk
+    subject: Pk
+    date: string
+    graph: Pk
+    label: string
+    before: Record<Pk, string>
+}
+
 export interface UnresolvedChange {
     id: string
     title: string
@@ -146,7 +156,8 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
     const changes: Change[] = []
     const missing: PlannedLesson[] = []
     const themes: ThemeProposal[] = []
-    if (!tables.length) return { changes, warnings: [], unresolved, missing, themes }
+    const removals: Removal[] = []
+    if (!tables.length) return { changes, warnings: [], unresolved, missing, themes, removals }
     const topics = new Map<Pk, Set<string>>()
     const proposals = new Map<string, PlannedLesson>()
     const rosters = new Map<string, ReturnType<typeof makeRoster>>()
@@ -155,10 +166,13 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         columns: Map<string, Map<Pk, Set<string>>>
         attendance: Map<Pk, Set<string>>
         roster: ReturnType<typeof makeRoster>
+        complete: boolean
     }>()
     const byDate = new Map<string, Lesson[]>()
+    const owners = new Map<Pk, number>()
 
     for (const lesson of allLessons) {
+        for (const pk of lesson.fields.graphs_pk) owners.set(pk, (owners.get(pk) ?? 0) + 1)
         const key = isoDate(lesson.fields.date)
         if (!byDate.has(key)) byDate.set(key, [])
         byDate.get(key)!.push(lesson)
@@ -247,10 +261,12 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                     columns: new Map(),
                     attendance: new Map(),
                     roster,
+                    complete: true,
                 })
             }
 
             const plan = byLesson.get(lesson.pk)!
+            if ((column.label || column.rows.length) && (!table.roster?.length || !label)) plan.complete = false
             // Resolve date-only marks after seeing all work types for this lesson.
             const key = label ?? ''
             if (!plan.columns.has(key)) plan.columns.set(key, new Map())
@@ -285,12 +301,14 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             date: isoDate(fields.date), before: fields.theme ?? '', theme })
     }
 
-    for (const { lesson, columns, attendance: absences, roster } of Array.from(byLesson.values())) {
+    for (const { lesson, columns, attendance: absences, roster, complete } of Array.from(byLesson.values())) {
         const { graphs_pk, class_pk, subject_pk, date } = lesson.fields
         const inherited = new Map<Pk, string>()
         const existingLabel = (pk: Pk) => allGraphs[pk].label === 'ИКР' ? 'ИК/Р' : allGraphs[pk].label
         const generic = columns.get('')
         columns.delete('')
+        // Only explicit work types in a fully matched grid can establish absence.
+        const sourceLabels = new Set(columns.keys())
         const types = new Set([...Array.from(columns.keys()), ...graphs_pk.map(existingLabel)])
         if (!types.size) columns.set('ОТВ', generic ?? new Map())
         else if (generic?.size && types.size === 1) {
@@ -305,8 +323,19 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         const canMarkMissing = roster.complete && !roster.ambiguous && roster.present.size > 0
 
         for (const pk of graphs_pk) {
-            const { scores } = allGraphs[pk]
+            const { scores, note, files_pk, has_criteria } = allGraphs[pk]
             const label = existingLabel(pk)
+            const extra = complete && canMarkMissing && sourceLabels.size > 0 &&
+                !sourceLabels.has(graphLabel(label) ?? label)
+            if (extra) {
+                if (owners.get(pk) === 1 && !note && !files_pk.length && !has_criteria &&
+                    Object.values(scores).every(cell => !cell.note && /^[НПБДО-]?$/i.test(cell.score))) {
+                    removals.push({ lesson: lesson.pk, group: class_pk, subject: subject_pk, date: isoDate(date),
+                        label, graph: pk, before: Object.fromEntries(Object.entries(scores).map(([id, cell]) =>
+                            [id, cell.score])) })
+                }
+                continue
+            }
             if ((absences.size || canMarkMissing) && !columns.has(label)) columns.set(label, new Map())
             for (const [id, cell] of Object.entries(scores)) {
                 const value = cell.score.toUpperCase()
@@ -364,5 +393,5 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         }
     }
 
-    return { changes, warnings: Array.from(warnings), unresolved, missing, themes }
+    return { changes, warnings: Array.from(warnings), unresolved, missing, themes, removals }
 }

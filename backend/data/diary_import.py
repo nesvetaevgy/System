@@ -71,16 +71,52 @@ def validated_theme(value):
     return value
 
 
+def remove_columns(rows, group, subject, saved):
+    """Recheck the preview under the same transaction as the imported marks."""
+    ids = {row['graph'] for row in rows}
+    check(len(ids) == len(rows) and all(type(pk) is int and pk > 0 for pk in ids))
+    check(not ids.intersection(item['graph'] for item in saved))
+    graphs = Graph.objects.select_for_update().in_bulk(ids)
+    check(len(graphs) == len(rows))
+    owners = defaultdict(list)
+    for pk, lesson in Lesson.graphs_pk.through.objects.filter(graph_id__in=ids).values_list('graph_id', 'lesson_id'):
+        owners[pk].append(lesson)
+    lessons = Lesson.objects.select_for_update().filter(class_pk_id=group, subject_pk_id=subject).in_bulk(
+        {row['lesson'] for row in rows})
+    check(not Graph.files_pk.through.objects.filter(graph_id__in=ids).exists())
+    marks, score_ids = defaultdict(dict), set()
+    scores = Score.objects.select_for_update().filter(graph__in=ids).values_list(
+        'graph__pk', 'pk', 'student_pk_id', 'score', 'note')
+    for graph, pk, student, value, note in scores:
+        check(not note and (not value or value.upper() in LESSON_MARKS))
+        check(str(student) not in marks[graph])
+        marks[graph][str(student)] = value
+        score_ids.add(pk)
+    remaining = set(Lesson.graphs_pk.through.objects.filter(lesson_id__in=lessons)
+                    .exclude(graph_id__in=ids).values_list('lesson_id', flat=True))
+    for row in rows:
+        graph, lesson = graphs[row['graph']], lessons.get(row['lesson'])
+        check(row['group'] == group and row['subject'] == subject)
+        check(lesson and lesson.pk in remaining and owners[graph.pk] == [lesson.pk])
+        check(lesson.date.isoformat() == row['date'] and Graph.display_label(graph.label) == row['label'])
+        check(not graph.note and not graph.critics and marks[graph.pk] == row['before'])
+    Graph.objects.filter(pk__in=ids).delete()
+    Score.objects.filter(pk__in=score_ids, graph__isnull=True).delete()
+    return sorted(ids)
+
+
 @transaction.atomic
-def import_lessons(proposals, changes, themes=None):
+def import_lessons(proposals, changes, themes=None, removals=None):
     """Resolve temporary IDs and commit the selected dates and marks together."""
     if themes is None:
         themes = []
-    if (not isinstance(proposals, list) or not isinstance(themes, list)
-            or not 1 <= len(proposals) + len(themes) <= 2000 or len(proposals) > 366
+    if removals is None:
+        removals = []
+    if (not isinstance(proposals, list) or not isinstance(themes, list) or not isinstance(removals, list)
+            or not 1 <= len(proposals) + len(themes) + len(removals) <= 2000 or len(proposals) > 366
             or not isinstance(changes, list)):
         raise ValueError
-    first = (proposals or themes)[0]
+    first = (proposals or themes or removals)[0]
     group, subject = first['group'], first['subject']
     check(type(group) is int and type(subject) is int)
     check(Subject.objects.select_for_update().filter(pk=subject, classes_pk=group).exists())
@@ -117,8 +153,9 @@ def import_lessons(proposals, changes, themes=None):
             item = dict(item, lesson=pending[item['lesson']].pk)
         resolved.append(item)
     saved = apply_changes(resolved) if resolved else []
+    removed = remove_columns(removals, group, subject, saved) if removals else []
     return {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[]) for lesson in pending.values()],
-            'changes': saved}
+            'changes': saved, 'removed': removed}
 
 
 @transaction.atomic

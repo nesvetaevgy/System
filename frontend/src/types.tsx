@@ -62,6 +62,7 @@ export interface Graph {
     fields: {
         label: string
         weight?: number
+        has_criteria?: boolean
         scores: Record<Pk, Cell>
         files_pk: Pk[]
         note: string

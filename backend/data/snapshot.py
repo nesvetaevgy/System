@@ -106,12 +106,13 @@ def graph_records():
     graphs = {
         pk: {
             'label': Graph.display_label(label),
+            'has_criteria': bool(critics),
             'weight': float(WorkWeight.for_label(label, weights)),
             'note': note,
             'files_pk': [],
             'scores': {},
         }
-        for pk, label, note in Graph.objects.filter(pk__in=linked).values_list('pk', 'label', 'note')
+        for pk, label, note, critics in Graph.objects.filter(pk__in=linked).values_list('pk', 'label', 'note', 'critics')
     }
     if not graphs:
         return {}

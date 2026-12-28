@@ -46,12 +46,29 @@ test('приоритет оценки, прочерк только вне пол
         ({ pk: i + 2, fields: { ...student.fields, firstname } }))] }
     const table = { ...source, roster, lessons: [{ ...source.lessons[0], label: 'Р/У',
         rows: [{ name: roster[0], attendance: 'Б', marks: ['5'] }] }] }
-    const { changes } = preview([table], data, {})
+    const { changes } = preview([{ ...table, lessons: [...table.lessons,
+        { label: 'Д/Р', date: '2026-09-10', rows: [] }] }], data, {})
     expect(changes[0].cells).toEqual([{ student: 1, before: '4', value: '5' },
         { student: 3, before: '', value: '-' }])
     expect(changes[1].cells).toEqual([{ student: 3, before: '', value: '-' }])
     for (const names of [undefined, [], ['Тест Ученик', 'Неизвестный Ученик']]) {
         expect(preview([{ ...table, roster: names }], data, {}).changes[0].cells).toHaveLength(1)
+    }
+})
+
+test('удаление только при явном составе граф, без оценок и заметок', () => {
+    const table = { ...source, roster: ['Тест Ученик'] }
+    const marks = { ...local.allGraphs[9], scores: { 1: { score: 'Б', note: '' } } }
+    const data = { ...local, allGraphs: { ...local.allGraphs, 9: marks } }
+    const result = preview([table], data, {})
+    expect(result.removals).toMatchObject([{ graph: 9, label: 'Д/Р', before: { 1: 'Б' } }])
+    expect(result.changes.some(item => item.graph === 9)).toBe(false)
+    expect(preview([source], data, {}).removals).toEqual([])
+    expect(preview([{ ...table, lessons: [{ ...table.lessons[0], label: '10.09' }] }], data, {}).removals).toEqual([])
+    for (const extra of [{ note: 'текст' }, { files_pk: [2] }, { has_criteria: true },
+        { scores: { 1: { score: '5', note: '' } } }, { scores: { 1: { score: '-', note: 'текст' } } }]) {
+        const allGraphs = { ...data.allGraphs, 9: { ...marks, ...extra } }
+        expect(preview([table], { ...data, allGraphs }, {}).removals).toEqual([])
     }
 })
 
