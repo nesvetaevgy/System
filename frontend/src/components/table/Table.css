@@ -1,7 +1,7 @@
 .sheet {
     --mean-width: 76px;
     --score-size: 28px;
-    --graph-width: calc(var(--score-size) + 8px);
+    --graph-width: calc(var(--score-size) + 12px);
     --row: 38px;
     --head: 32px;
     display: flex;
@@ -234,7 +234,7 @@
         --head: 44px;
         --mean-width: 62px;
         --score-size: 44px;
-        --graph-width: var(--score-size);
+        --graph-width: calc(var(--score-size) + 4px);
         --student-name-width: clamp(94px, 31vw, 190px);
         --size-emphasis: 16px;
     }
@@ -284,8 +284,8 @@
     position: absolute;
     inset: 0;
     margin: auto;
-    width: calc(var(--graph-width) - 8px);
-    height: calc(var(--graph-width) - 8px);
+    width: calc(var(--graph-width) - 12px);
+    height: calc(var(--graph-width) - 12px);
     display: grid;
     place-items: center;
     background: var(--title-bar);
