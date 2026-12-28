@@ -229,6 +229,12 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.post('update_lesson_date', lesson_pk=pk, value='2026-09-05')
         self.post('toggle_lesson_change_notebooks', lesson_pk=pk)
         self.post('update_lesson_theme_fact', lesson_pk=pk, value='Факт')
+        reason = 'Праздничный день\nЗанятие по новому расписанию'
+        self.post('update_lesson_transfer_reason', lesson_pk=pk, value=reason)
+        snapshot = self.client.get('/interface/get_journal').json()['result']['allLessons'][0]['fields']
+        self.assertEqual(snapshot['transfer_reason'], reason)
+        self.assertEqual(snapshot['theme'], self.lesson.theme)
+        self.assertEqual(snapshot['theme_fact'], 'Факт')
         copy = self.post('create_lesson', subject_pk=self.subject.pk, class_pk=self.group.pk,
                          quarter=2, copy_lesson_pk=pk)['fields']
         self.assertEqual(copy['date'], '2026-09-05')
@@ -236,6 +242,10 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.assertEqual(copy['tasks'], self.lesson.tasks)
         self.assertEqual(copy['graphs_pk'], [])
         self.assertEqual(copy['theme_fact'], '')
+        self.assertIsNone(copy['transfer_reason'])
+        self.post('update_lesson_transfer_reason', lesson_pk=pk, value='')
+        self.lesson.refresh_from_db()
+        self.assertIsNone(self.lesson.transfer_reason)
 
     def test_inheritance_and_snapshot(self):
         pupils = {}

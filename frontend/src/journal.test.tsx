@@ -398,6 +398,23 @@ test('заполненная графа удаляется только посл
     expect(axios.post).toHaveBeenCalledTimes(1)
 })
 
+test('причина переноса сохраняется отдельно и видна при повторном открытии занятия', async () => {
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    const reason = screen.getByLabelText('Возможная причина переноса')
+    fireEvent.blur(reason)
+    expect(axios.post).not.toHaveBeenCalled()
+    fireEvent.change(reason, { target: { value: 'Изменение расписания' } })
+    fireEvent.blur(reason)
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/interface/update_lesson_transfer_reason',
+        { lesson_pk: 10, value: 'Изменение расписания' }))
+    fireEvent.click(screen.getByLabelText('Закрыть'))
+    fireEvent.click(screen.getByText('10.09'))
+    expect(screen.getByDisplayValue('Изменение расписания')).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledTimes(1)
+})
+
 test('календарь не меняет занятие до выбора даты и сохраняет високосный день', async () => {
     jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
     render(<JournalProvider><App /></JournalProvider>)

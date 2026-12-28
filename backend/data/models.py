@@ -252,6 +252,7 @@ class Lesson(models.Model):
     graphs_pk = models.ManyToManyField(to=Graph, blank=True)
     date = models.DateField()
     theme = models.CharField(max_length=128, blank=True)
+    transfer_reason = models.TextField('Возможная причина переноса', blank=True, null=True)
     theme_fact = models.CharField(max_length=128, blank=True)
     themes_repeat = models.TextField(blank=True) # deprecated
     description = models.TextField(blank=True)

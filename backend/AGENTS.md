@@ -47,7 +47,7 @@
 | `upload_lesson_files`, `upload_graph_files` | FormData с `lesson_pk` или `graph_pk` соответственно и файлами `file_0` … `file_31` | Массив записей файлов |
 | `delete_lesson_file`, `delete_graph_file` | `file_pk` | `null` |
 
-Для обновления разрешены `date`, `theme`, `theme_fact`, `description`, `homework`, `tasks` (массив заданий) и `puncts` (массив `{title, checked}`). Для переключения разрешены `pick_notebooks`, `change_notebooks`, `first_lesson`, `last_lesson`. Задавай соответствия явно на сервере.
+Для обновления разрешены `date`, `theme`, `theme_fact`, `transfer_reason`, `description`, `homework`, `tasks` (массив заданий) и `puncts` (массив `{title, checked}`). Пустая причина переноса хранится как null. Не переноси её в копию занятия. Для переключения разрешены `pick_notebooks`, `change_notebooks`, `first_lesson`, `last_lesson`. Задавай соответствия явно на сервере.
 
 ### Оценки и начисления
 

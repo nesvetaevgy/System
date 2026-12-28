@@ -77,6 +77,12 @@ def graph_label(value):
     return Graph.display_label(Graph._meta.get_field('label').clean(value.strip(), None))
 
 
+def transfer_reason(value):
+    if not isinstance(value, str):
+        raise ValidationError('Причина переноса должна быть текстом.')
+    return value or None
+
+
 update_graph_label = field_view(Graph, 'graph_pk', 'label', graph_label)
 update_graph_note = field_view(Graph, 'graph_pk', 'note')
 upload_graph_files = upload_view(Graph, 'graph_pk')
@@ -85,6 +91,7 @@ delete_lesson_file = delete_graph_file = json_view(lambda p: services.delete_fil
 
 update_lesson_date = field_view(Lesson, 'lesson_pk', 'date', date.fromisoformat)
 update_lesson_theme = field_view(Lesson, 'lesson_pk', 'theme')
+update_lesson_transfer_reason = field_view(Lesson, 'lesson_pk', 'transfer_reason', transfer_reason)
 update_lesson_theme_fact = field_view(Lesson, 'lesson_pk', 'theme_fact')
 update_lesson_description = field_view(Lesson, 'lesson_pk', 'description')
 update_lesson_tasks = field_view(Lesson, 'lesson_pk', 'tasks')

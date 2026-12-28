@@ -43,6 +43,7 @@ export interface Lesson {
         graphs_pk: Pk[]
         date: Date
         theme: string
+        transfer_reason: string | null
         theme_fact: string
         themes_repeat: string
         description: string

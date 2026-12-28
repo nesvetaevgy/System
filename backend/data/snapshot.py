@@ -7,7 +7,7 @@ from .models import Class, Enrollment, File, FinalGrade, Graph, Lesson, LessonPe
 
 LESSON_FIELDS = (
     'id', 'class_pk_id', 'subject_pk_id', 'quarter', 'date', 'theme', 'theme_fact',
-    'themes_repeat', 'description', 'tasks', 'homework', 'pick_notebooks',
+    'transfer_reason', 'themes_repeat', 'description', 'tasks', 'homework', 'pick_notebooks',
     'change_notebooks', 'first_lesson', 'last_lesson', 'puncts',
 )
 

@@ -35,7 +35,7 @@
 | --- | --- | --- |
 | `create_lesson` | `subject_pk, class_pk, quarter`, при копировании ещё `copy_lesson_pk` | Преобразуй ApiLesson через `parseLesson` в `src/lessons.ts`. |
 | `delete_lesson` | `pk, lesson_pk` с одинаковым ID | Закрой диалог и убери урок из списка. |
-| `update_lesson_<поле>` | `lesson_pk, value` | Для `date` передай YYYY-MM-DD, для `theme`, `theme_fact`, `description`, `homework` — строку, для `puncts` и `tasks` — массив Punct[] или Task[] соответственно. |
+| `update_lesson_<поле>` | `lesson_pk, value` | Для `date` передай YYYY-MM-DD, для `theme`, `theme_fact`, `transfer_reason`, `description`, `homework` — строку, для `puncts` и `tasks` — массив Punct[] или Task[] соответственно. |
 | `toggle_lesson_<поле>` | `lesson_pk` | Инвертируй `pick_notebooks`, `change_notebooks`, `first_lesson` или `last_lesson` после успеха. |
 | `create_lesson_graph` | `lesson_pk, graph_label` | Добавь Graph с полученными `fields.scores` и `fields.weight`, обнови `graphs_pk`. |
 | `delete_lesson_graph` | `lesson_pk, graph_label` | Удали возвращённый ID из `graphs_pk` и `allGraphs`. |

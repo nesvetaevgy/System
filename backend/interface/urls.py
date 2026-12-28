@@ -30,6 +30,7 @@ urlpatterns = [
     path('create_lesson', views.create_lesson),
     path('update_lesson_date', views.update_lesson_date),
     path('update_lesson_theme', views.update_lesson_theme),
+    path('update_lesson_transfer_reason', views.update_lesson_transfer_reason),
     path('update_lesson_theme_fact', views.update_lesson_theme_fact),
     path('create_lesson_graph', views.create_lesson_graph),
     path('delete_lesson_graph', views.delete_lesson_graph),

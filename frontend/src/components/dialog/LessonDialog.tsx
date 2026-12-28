@@ -69,10 +69,10 @@ export function DialogBigLesson(props: {
         updateFields(() => ({ date: new Date(value) }))
     }
 
-    function saveText(field: 'theme' | 'theme_fact' | 'description' | 'homework') {
+    function saveText(field: 'theme' | 'theme_fact' | 'transfer_reason' | 'description' | 'homework') {
         return async (event: ChangeEvent<HTMLTextAreaElement>) => {
             const value = event.currentTarget.value
-            if (value === lesson.fields[field]) return
+            if (value === (lesson.fields[field] ?? '')) return
             await fetchPost(`update_lesson_${field}`, { lesson_pk: lesson.pk, value })
             updateFields(() => ({ [field]: value }))
         }
@@ -168,6 +168,8 @@ export function DialogBigLesson(props: {
                     onBlur={saveText('theme_fact')}
                 />
                 <InputText placeholder="Тема по программе" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
+                <InputText placeholder="Возможная причина переноса" defaultValue={lesson.fields.transfer_reason ?? ''}
+                    onBlur={saveText('transfer_reason')} />
             </div>
             <GroupButton element={<>
                 {labels.map(label =>
