@@ -96,6 +96,8 @@ def snapshot():
 class TableTest(TestCase):
     def test_table(self):
         data = snapshot()
+        data['allGraphs'][39]['label'] = 'К/Р'
+        data['allGraphs'][40]['label'] = 'ИК/Р'
         data['allLessons'][0]['fields'].update(
             theme_fact='Тема', theme='', description='', homework='',
             puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
@@ -160,6 +162,18 @@ class TableTest(TestCase):
             page.locator('button[type=submit]').click()
             table = page.locator('#table')
             expect(table.locator('.table-score')).to_have_count(2000)
+            expect(table.locator('.table-lesson[data-control]')).to_have_count(2)
+            expect(table.locator('.today[data-control]')).to_have_count(1)
+            self.assertTrue(table.evaluate("""table => {
+                const controls = [...table.querySelectorAll('.table-lesson[data-control]')]
+                return controls.every(col => {
+                    const edge = getComputedStyle(col, '::after')
+                    return edge.borderWidth === '2px' && edge.inset === '0px' &&
+                        edge.borderImageSource.includes('linear-gradient') &&
+                        edge.backgroundImage === 'none' && getComputedStyle(col).backgroundImage === 'none'
+                }) && getComputedStyle(controls[0].firstElementChild).backgroundColor !==
+                    getComputedStyle(controls[1].firstElementChild).backgroundColor
+            }"""))
             expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
             for button in ('.csv-trigger', '.diary-sync'):
                 self.assertTrue(page.locator(button).evaluate("""async el => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { averages } from '../../averages'
+import { hasControlWork } from '../../controlWork'
 import { schoolYear } from '../../journalSelectors'
 import { createLesson } from '../../lessons'
 import { participation } from '../../participation'
@@ -121,11 +122,13 @@ export default function Table({
                 )}
             </div>
             <div id="table_lessons">
-                {displayed.map(({ pk, fields }) => {
+                {displayed.map(lesson => {
+                    const { pk, fields } = lesson
                     const warning = warnings.get(pk)
                     const proposed = pk < 0
                     return <div className={`table-lesson${proposed ? ' pending-lesson' : isToday(fields.date) ? ' today' : ''}`}
-                        key={pk} data-proposal={proposed ? pk : undefined}>
+                        key={pk} data-control={hasControlWork(allGraphs, lesson) || undefined}
+                        data-proposal={proposed ? pk : undefined}>
                         <button type="button" className="table-lesson_date"
                             disabled={proposed}
                             title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}

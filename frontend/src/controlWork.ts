@@ -2,7 +2,7 @@ import { Graphs, Lesson, Pk } from './types'
 
 const CONTROL_WORK_LABELS = new Set(['КР', 'КОНТРОЛЬ', 'К/Р', 'ВК/Р', 'ВКР', 'ИК/Р', 'ИКР'])
 
-function hasControlWork(graphs: Graphs, lesson: Lesson) {
+export function hasControlWork(graphs: Graphs, lesson: { fields: Pick<Lesson['fields'], 'graphs_pk'> }) {
     return lesson.fields.graphs_pk.some(pk => {
         const label = graphs[pk]?.label.trim().toUpperCase()
         return !!label && CONTROL_WORK_LABELS.has(label)

@@ -143,8 +143,8 @@
 #table_lessons, .table-graphs { display: flex; }
 .table-lesson, .table-graph { display: flex; flex-direction: column; }
 .table-lesson { position: relative; flex: none; border-right: 1px solid var(--border); }
-.table-lesson.today { z-index: 0; }
-.table-lesson.today::after {
+.table-lesson:is(.today, [data-control]) { z-index: 0; }
+.table-lesson:is(.today, [data-control])::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -152,7 +152,9 @@
     border: 2px solid var(--accent);
     pointer-events: none;
 }
-.table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
+.table-lesson[data-control]::after { border-image: var(--title-bar) 1; }
+#table .table-lesson:is(.today, [data-control]) .table-lesson_date { border-top: 2px solid var(--accent); }
+#table .table-lesson[data-control] .table-lesson_date { border-image: var(--title-bar) 1; }
 .table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 2px; }
 .table-lesson_date {
     display: flex;
