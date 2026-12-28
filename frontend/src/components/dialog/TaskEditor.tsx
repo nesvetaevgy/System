@@ -2,6 +2,7 @@ import { Lesson, Student, Task } from '../../types'
 import { useJournal } from '../../useJournal'
 import { fetchPost } from '../../utils'
 import { fullName, pointLabels } from './lessonYokes'
+import { useConfirmation } from './Window98'
 
 export function TaskEditor({ lesson, students, learn }: {
     lesson: Lesson
@@ -10,6 +11,7 @@ export function TaskEditor({ lesson, students, learn }: {
 }) {
     const { setAllLessons } = useJournal()
     const { tasks } = lesson.fields
+    const { ask, confirmation } = useConfirmation()
 
     function save(next: Task[]) {
         function replace(from: Task[], to: Task[]) {
@@ -38,6 +40,7 @@ export function TaskEditor({ lesson, students, learn }: {
     }
 
     return <section className="lesson-tasks" aria-label="Задания">
+        {confirmation}
         {tasks.map((task, index) => {
             const names = (task.student_fullname || '').split(',').map(name => name.trim()).filter(Boolean)
             function change(patch: Partial<Task>) {
@@ -50,8 +53,8 @@ export function TaskEditor({ lesson, students, learn }: {
                         onClick={() => move(index, -1)}>↑</button>
                     <button type="button" aria-label="Переместить вниз" disabled={index === tasks.length - 1}
                         onClick={() => move(index, 1)}>↓</button>
-                    <button type="button" aria-label="Удалить задание" onClick={() => {
-                        if (window.confirm('Удалить задание?')) save(tasks.filter(item => item !== task))
+                    <button type="button" aria-label="Удалить задание" onClick={async () => {
+                        if (await ask('Удалить задание?')) save(tasks.filter(item => item !== task))
                     }}>×</button>
                 </div>
                 {(['text', 'answer'] as const).map(field =>

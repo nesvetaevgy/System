@@ -7,6 +7,7 @@ import { IconClose, IconCopyAll, IconDelete, IconSchool } from '../icon/Icon'
 import { DialogBigGraph } from './GraphDialog'
 import { DialogBigLesson } from './LessonDialog'
 import './Dialog.css'
+import { useConfirmation } from './Window98'
 
 export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialog, setSelectedClassPk }: {
     lesson: Lesson
@@ -17,6 +18,7 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
     setSelectedClassPk: (pk: Pk) => void
 }) {
     const [learn, setLearn] = useState(false)
+    const { ask, confirmation } = useConfirmation()
     const { allClasses, allSubjects, setAllLessons } = useJournal()
     const close = () => setDialog({ type: '' })
 
@@ -41,7 +43,7 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
     }
 
     async function removeLesson() {
-        if (!window.confirm('Удалить занятие со всеми графами из журнала?')) return
+        if (!await ask('Удалить занятие со всеми графами из журнала?')) return
         await fetchPost('delete_lesson', { pk: lesson.pk, lesson_pk: lesson.pk })
         close()
         setAllLessons(current => current.filter(item => item.pk !== lesson.pk))
@@ -66,6 +68,7 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
             }
         }}
         onBlurCapture={({ target }) => { delete target.dataset.pointerFocus }}>
+        {confirmation}
         {graphPk
             ? <>{actions}<DialogBigGraph key={graphPk} lesson={lesson} graphPk={graphPk} /></>
             : <DialogBigLesson key={lesson.pk} lesson={lesson} students={students}

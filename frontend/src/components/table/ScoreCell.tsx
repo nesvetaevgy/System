@@ -1,6 +1,7 @@
 import { KeyboardEvent, memo, useState } from 'react'
 import { scoreTone } from '../../scores'
 import { Cell, Pk } from '../../types'
+import { pointLabels, pointTone } from '../dialog/lessonYokes'
 import { ScorePicker } from './ScorePicker'
 
 function moveFocus(event: KeyboardEvent<HTMLInputElement>) {
@@ -46,6 +47,8 @@ export const ScoreCell = memo(function ScoreCell({
     lessonPk, graphPk, label, studentPk, studentName, date, cell, hint, save, waiting,
 }: ScoreCellProps) {
     const value = cell?.score ?? ''
+    const tone = /^(?:[+-]\d+|0)$/.test(value) && pointLabels.some(item => item === label)
+        ? pointTone(Number(value)) : scoreTone(value)
     // A reply may update the saved score while a newer edit is already in progress.
     const [draft, setDraft] = useState<string>()
     const [pending, setPending] = useState<{ value: string }>()
@@ -72,7 +75,7 @@ export const ScoreCell = memo(function ScoreCell({
     return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} data-wait={waiting || undefined}
         title={hint && value ? `Было ${value} → ${hint}` : help}>
         <input
-            className={`table-score ${scoreTone(value)}`.trim()}
+            className={`table-score ${tone}`.trim()}
             value={draft ?? baseline}
             onChange={event => setDraft(event.currentTarget.value)}
             autoComplete="off"

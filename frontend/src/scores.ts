@@ -7,6 +7,7 @@ const SCORE_TONES: Record<string, string> = {
     '4': 'green',
     '3': 'yellow',
     '2': 'red',
+    '1': 'maroon',
     'Б': 'reason',
     'П': 'reason',
     'Д': 'reason',

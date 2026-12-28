@@ -66,7 +66,10 @@
     max-width: calc(100% - 144px);
     height: 34px;
 
-    padding: 0 10px;
+    padding: 0 3px 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
 
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -78,11 +81,9 @@
 
     background-color: var(--surface-subtle);
 }
-.input-date::-webkit-calendar-picker-indicator { opacity: .6; }
-.input-date::-webkit-calendar-picker-indicator:hover {
-    cursor: pointer;
-    opacity: 1;
-}
+.input-date span { display: grid; place-items: center; width: 26px; height: calc(100% - 6px);
+    box-shadow: var(--raised); background: var(--face); font-size: 11px; }
+.input-date[aria-expanded=true] span { box-shadow: var(--pressed); }
 
 .input-text {
     display: block;
@@ -389,10 +390,6 @@
 .points-row > [data-sign=plus] { color: #006000; }
 .points-row > [data-sign=minus] { color: #960000; }
 .points-total { color: black; padding: 2px 4px; text-align: center; min-width: 32px; font-weight: bold; }
-.points-total.red { background: var(--score-red-bg); }
-.points-total.yellow { background: var(--score-yellow-bg); }
-.points-total.green { background: var(--score-green-bg); }
-.points-total.purple { background: var(--score-purple-bg); }
 .lesson-work { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
 .work-heading, .work-select, .work-entry { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .lesson-work select { min-width: 0; flex: 1; padding: 6px; height: 35px; font: inherit; color: var(--text); border: 1px solid transparent; border-radius: var(--radius-sm); }

@@ -35,7 +35,6 @@ test('returning from admin refreshes subject-specific classes', async () => {
 })
 
 test('draft includes active pupils and reasons only, without confirmation', async () => {
-    HTMLDialogElement.prototype.showModal = function () { this.open = true }
     const second = { pk: 2, fields: { ...journal.allStudents[0].fields, lastname: 'Другой' } }
     jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
         ...journal, allStudents: [...journal.allStudents, second],
@@ -237,6 +236,8 @@ test('ввод в подсказку создаёт графу, сохраняе
 })
 
 beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    HTMLDialogElement.prototype.close = function () { this.open = false }
     jest.clearAllMocks()
     localStorage.clear()
     jest.mocked(axios.get).mockResolvedValue({ data: { result: journal } })
@@ -375,21 +376,44 @@ test('пустая четверть позволяет добавить перв
     expect(axios.get).toHaveBeenCalledTimes(1)
 })
 
-test('отмена удаления заполненной графы не отправляет запрос', async () => {
-    const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
+test('заполненная графа удаляется только после подтверждения', async () => {
     jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
         ...journal, allGraphs: { 8: { ...column, scores: { 1: { score: '4', note: '' } } } }
     } } })
-    try {
-        render(<JournalProvider><App /></JournalProvider>)
-        fireEvent.click(await screen.findByText('10.09'))
-        fireEvent.click(screen.getByText('Р/У', { selector: '.button' }))
-        expect(confirm).toHaveBeenCalledTimes(1)
-        expect(axios.post).not.toHaveBeenCalled()
-        expect(screen.getByDisplayValue('4')).toBeTruthy()
-    } finally {
-        confirm.mockRestore()
-    }
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: 8 } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    const graph = screen.getByText('Р/У', { selector: '.button' })
+    fireEvent.click(graph)
+    const cancel = screen.getByText('Отмена')
+    expect(cancel.matches(':focus')).toBe(true)
+    fireEvent.click(cancel)
+    await waitFor(() => expect(screen.queryByText('Отмена')).toBeNull())
+    expect(axios.post).not.toHaveBeenCalled()
+    expect(screen.getByDisplayValue('4')).toBeTruthy()
+    fireEvent.click(graph)
+    fireEvent.click(await screen.findByText('Удалить'))
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/interface/delete_lesson_graph',
+        { lesson_pk: 10, graph_label: 'Р/У' }))
+    expect(axios.post).toHaveBeenCalledTimes(1)
+})
+
+test('календарь не меняет занятие до выбора даты и сохраняет високосный день', async () => {
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    const date = screen.getByLabelText('Дата занятия')
+    fireEvent.click(date)
+    fireEvent.click(screen.getByLabelText('Следующий месяц'))
+    fireEvent.click(screen.getByText('Отмена'))
+    expect(axios.post).not.toHaveBeenCalled()
+    fireEvent.click(date)
+    fireEvent.change(screen.getByLabelText('Год'), { target: { value: '2028' } })
+    fireEvent.change(screen.getByLabelText('Месяц'), { target: { value: '1' } })
+    fireEvent.click(screen.getByLabelText('29.02.2028'))
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/interface/update_lesson_date',
+        { lesson_pk: 10, value: '2028-02-29' }))
+    expect(axios.post).toHaveBeenCalledTimes(1)
 })
 
 test('вес вида работы из журнала пересчитывает среднее без ручного выставления веса', async () => {
@@ -489,6 +513,25 @@ test.each([[1, 2], [2, 3]])('создание занятия в семестре
     fireEvent.click(screen.getByRole('button', { name: 'Добавить занятие' }))
     expect(await screen.findByPlaceholderText('Фактическая тема')).toBeTruthy()
     expect(axios.post).toHaveBeenCalledWith('/interface/create_lesson', { subject_pk: 3, class_pk: 2, quarter })
+})
+
+test('закрытие подтверждения сохраняет задание, удаление требует явного выбора', async () => {
+    const lesson = journal.allLessons[0]
+    const task = { uuid: 't', text: 'Пример', answer: '', student_fullname: '', yokes: {} }
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: [{ ...lesson, fields: { ...lesson.fields, tasks: [task] } }],
+    } } })
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    fireEvent.click(screen.getByLabelText('Удалить задание'))
+    fireEvent.click(within(screen.getByLabelText('Подтверждение удаления')).getByLabelText('Закрыть'))
+    expect(axios.post).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('Удалить задание'))
+    fireEvent.click(screen.getByText('Удалить'))
+    await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/interface/update_lesson_tasks',
+        { lesson_pk: 10, value: [] }))
+    expect(axios.post).toHaveBeenCalledTimes(1)
 })
 
 test('задание сохраняет ответ и баллы, в режиме обучения виден прогресс', async () => {

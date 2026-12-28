@@ -98,6 +98,7 @@ class TableTest(TestCase):
         data = snapshot()
         data['allGraphs'][39]['label'] = 'К/Р'
         data['allGraphs'][40]['label'] = 'ИК/Р'
+        data['allGraphs'][39]['scores'] = {i + 3: {'score': str(i), 'note': ''} for i in range(1, 6)}
         data['allLessons'][0]['fields'].update(
             theme_fact='Тема', theme='', description='', homework='',
             puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
@@ -132,6 +133,11 @@ class TableTest(TestCase):
                     return route.fulfill(json={'ok': True, 'result': data})
                 if request.url in (ORIGIN + '/', ORIGIN + '/favicon.png') or request.url.startswith(ORIGIN + '/static/'):
                     return route.continue_()
+            if request.method == 'POST' and request.url in (
+                ORIGIN + '/interface/update_lesson_date', ORIGIN + '/interface/delete_lesson',
+            ):
+                writes.append(request.post_data_json)
+                return route.fulfill(json={'ok': True, 'result': None})
             if request.method == 'POST' and request.url == ORIGIN + '/interface/update_score_score':
                 writes.append(request.post_data_json)
                 score = {'pk': 1, 'fields': {'student_pk': 1, 'score': '5', 'note': ''}}
@@ -164,16 +170,31 @@ class TableTest(TestCase):
             expect(table.locator('.table-score')).to_have_count(2000)
             expect(table.locator('.table-lesson[data-control]')).to_have_count(2)
             expect(table.locator('.today[data-control]')).to_have_count(1)
+            expect(page.locator('.window-title .brand')).to_have_text('Журнал')
+            self.assertNotRegex(page.locator('#navigation > .window-title').inner_text(), r'\d{4}')
             self.assertTrue(table.evaluate("""table => {
                 const controls = [...table.querySelectorAll('.table-lesson[data-control]')]
                 return controls.every(col => {
                     const edge = getComputedStyle(col, '::after')
-                    return edge.borderWidth === '2px' && edge.inset === '0px' &&
-                        edge.borderImageSource.includes('linear-gradient') &&
-                        edge.backgroundImage === 'none' && getComputedStyle(col).backgroundImage === 'none'
+                    return edge.borderImageSource === 'none' && getComputedStyle(col).backgroundImage.includes('linear-gradient') &&
+                        (col.matches('.today') ? edge.borderWidth === '2px' : edge.content === 'none')
                 }) && getComputedStyle(controls[0].firstElementChild).backgroundColor !==
                     getComputedStyle(controls[1].firstElementChild).backgroundColor
             }"""))
+            def check_contrast(items, count):
+                colors = items.evaluate_all(r"""items => items.map(el => {
+                    const luminance = color => color.match(/\d+/g).slice(0, 3).map(n => n / 255)
+                        .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+                        .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0)
+                    const {color, backgroundColor} = getComputedStyle(el)
+                    const a = luminance(color), b = luminance(backgroundColor)
+                    return [backgroundColor, (Math.max(a,b) + .05) / (Math.min(a,b) + .05)]
+                })""")
+                self.assertEqual(len(set(bg for bg, ratio in colors)), count)
+                self.assertGreaterEqual(min(ratio for bg, ratio in colors), 4.5)
+
+            check_contrast(table.locator('[data-control] .table-score:is(.maroon,.red,.yellow,.green,.purple)'), 5)
+            check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.purple,.yellow)'), 2)
             expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
             for button in ('.csv-trigger', '.diary-sync'):
                 self.assertTrue(page.locator(button).evaluate("""async el => {
@@ -231,6 +252,7 @@ class TableTest(TestCase):
             cell = table.locator('.table-score').first
             cell.tap()
             expect(page.locator('.score-picker')).to_be_visible()
+            check_contrast(page.locator('.score-keys').first.locator('button'), 5)
             page.get_by_text('Отмена', exact=True).tap()
             page.set_viewport_size({'width':1440,'height':720})
             cell.focus()
@@ -278,6 +300,36 @@ class TableTest(TestCase):
             header = page.locator('.lesson-yokes > .points-row')
             self.assertLess(header.evaluate('el => el.clientHeight'), 36)
             expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
+            check_contrast(page.locator('.points-total'), 2)
+            page.locator('.learn-toggle').click()
+            for width in (320, 1440):
+                page.set_viewport_size({'width': width, 'height': 640})
+                page.get_by_label('Дата занятия', exact=True).click()
+                calendar = page.locator('.calendar98')
+                expect(calendar).to_be_in_viewport(ratio=1)
+                expect(calendar.get_by_label('01.09.2026')).to_be_focused()
+                page.keyboard.press('ArrowRight')
+                expect(calendar.get_by_label('02.09.2026')).to_be_focused()
+                calendar.get_by_label('Следующий месяц').click()
+                expect(calendar.get_by_label('Месяц', exact=True)).to_have_value('9')
+                page.keyboard.press('Escape')
+                expect(calendar).not_to_be_attached()
+                page.get_by_label('Удалить занятие').click()
+                confirm = page.locator('.confirm98')
+                expect(confirm).to_be_in_viewport(ratio=1)
+                expect(confirm.get_by_text('Отмена')).to_be_focused()
+                confirm.get_by_text('Отмена').click()
+                expect(confirm).not_to_be_attached()
+                self.assertEqual(len(writes), 1)
+            page.get_by_label('Дата занятия', exact=True).click()
+            page.locator('.calendar98').get_by_label('Следующий месяц').click()
+            page.locator('.calendar98').get_by_label('11.10.2026').click()
+            expect(page.locator('.input-date')).to_contain_text('11.10.2026')
+            self.assertEqual(writes[-1], {'lesson_pk': 1, 'value': '2026-10-11'})
+            page.get_by_label('Удалить занятие').click()
+            page.locator('.confirm98').get_by_text('Удалить', exact=True).click()
+            expect(page.locator('#dialog-big')).not_to_be_attached()
+            self.assertEqual(writes[-1], {'lesson_pk': 1, 'pk': 1})
             data.update(allLessons=[], allGraphs={})
             page.reload()
             expect(page.locator('.no-lessons')).to_be_visible()

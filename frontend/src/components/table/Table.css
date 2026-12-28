@@ -143,8 +143,8 @@
 #table_lessons, .table-graphs { display: flex; }
 .table-lesson, .table-graph { display: flex; flex-direction: column; }
 .table-lesson { position: relative; flex: none; border-right: 1px solid var(--border); }
-.table-lesson:is(.today, [data-control]) { z-index: 0; }
-.table-lesson:is(.today, [data-control])::after {
+.table-lesson.today { z-index: 0; }
+.table-lesson.today::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -152,9 +152,19 @@
     border: 2px solid var(--accent);
     pointer-events: none;
 }
-.table-lesson[data-control]::after { border-image: var(--title-bar) 1; }
-#table .table-lesson:is(.today, [data-control]) .table-lesson_date { border-top: 2px solid var(--accent); }
-#table .table-lesson[data-control] .table-lesson_date { border-image: var(--title-bar) 1; }
+#table .table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
+.table-lesson[data-control] {
+    --control-fill: linear-gradient(90deg, #ffffffbf, #ffffffcf), var(--title-bar);
+    background: var(--control-fill);
+}
+#table .table-lesson[data-control]:not(.today) .table-lesson_date {
+    background: var(--title-bar);
+    color: white;
+    text-shadow: 1px 1px navy;
+}
+#table .table-lesson[data-control] .table-graph:not(.suggested-column) .table-graph_label:not(:hover) {
+    background: var(--control-fill);
+}
 .table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 2px; }
 .table-lesson_date {
     display: flex;
@@ -205,21 +215,25 @@
     border-radius: var(--radius-sm);
     font-weight: 500;
 }
-.sheet .purple {
+.sheet .purple, #app .score-picker .score-keys button.purple, .points-total.purple {
     color: var(--score-purple-text);
     background-color: var(--score-purple-bg);
 }
-.sheet .green {
+.sheet .green, #app .score-picker .score-keys button.green, .points-total.green {
     color: var(--score-green-text);
     background-color: var(--score-green-bg);
 }
-.sheet .yellow {
+.sheet .yellow, #app .score-picker .score-keys button.yellow, .points-total.yellow {
     color: var(--score-yellow-text);
     background-color: var(--score-yellow-bg);
 }
-.sheet .red {
+.sheet .red, #app .score-picker .score-keys button.red, .points-total.red {
     color: var(--score-red-text);
     background-color: var(--score-red-bg);
+}
+.sheet .maroon, #app .score-picker .score-keys button.maroon {
+    color: var(--score-maroon-text);
+    background-color: var(--score-maroon-bg);
 }
 .table-score.no-reason {
     color: var(--no-reason-color);

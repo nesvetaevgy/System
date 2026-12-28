@@ -19,13 +19,13 @@
 }
 
 :root {
-    /* Jeweled Autumn Shades: used only for numeric score fills */
-    --palette-red: #e01305;
-    --palette-amber: #edb55e;
-    --palette-purple: #7d58d9;
+    /* Saturated score fills shared by the grid, picker and lesson totals. */
+    --palette-red: #ff603d;
+    --palette-amber: #ffca08;
+    --palette-purple: #6030c4;
     --palette-lavender: #d6c3df;
     --palette-gray: #e1e1e1;
-    --palette-green: #5cb855;
+    --palette-green: #71ca22;
 
     /* Typography */
     --font-heading: "Noto Serif", Georgia, serif;
@@ -76,12 +76,13 @@
     --reason-color: #0076ca;
     --no-reason-color: #d92d20;
 
-    /* Numeric score tones: lightened Jeweled Autumn Shades with black text */
-    --score-purple-bg: #e4d8f7;
-    --score-green-bg: #d4edd1;
-    --score-yellow-bg: #fce8c4;
-    --score-red-bg: #f9cfcb;
-    --score-purple-text: #000000;
+    --score-purple-bg: var(--palette-purple);
+    --score-green-bg: var(--palette-green);
+    --score-yellow-bg: var(--palette-amber);
+    --score-red-bg: var(--palette-red);
+    --score-maroon-bg: #950020;
+    --score-maroon-text: white;
+    --score-purple-text: white;
     --score-green-text: #000000;
     --score-yellow-text: #000000;
     --score-red-text: #000000;

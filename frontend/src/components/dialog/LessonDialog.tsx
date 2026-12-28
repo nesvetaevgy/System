@@ -23,10 +23,11 @@ import { computeLessonYokes } from './lessonYokes'
 import { Attachments } from './Attachments'
 import {
     InputCheckbox,
-    InputDate,
     InputText,
     List,
 } from './DialogFields'
+import { InputDate } from './InputDate'
+import { useConfirmation } from './Window98'
 import {
     canonicalLabel,
     checklistHints,
@@ -43,6 +44,7 @@ export function DialogBigLesson(props: {
 }) {
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
     const { lesson, nextControlWork } = props
+    const { ask, confirmation } = useConfirmation()
     const { graphs_pk } = lesson.fields
     const pendingColumns = useRef(new Set<string>())
     const results = useMemo(() => computeLessonYokes(allGraphs, props.students, lesson),
@@ -61,8 +63,7 @@ export function DialogBigLesson(props: {
         ))
     }
 
-    async function lessonDateOnChange(event: ChangeEvent<HTMLInputElement>) {
-        const value = event.currentTarget.value
+    async function lessonDateOnChange(value: string) {
         if (!value || value === lesson.fields.date.toISOString().split('T')[0]) return
         await fetchPost('update_lesson_date', { lesson_pk: lesson.pk, value })
         updateFields(() => ({ date: new Date(value) }))
@@ -94,7 +95,7 @@ export function DialogBigLesson(props: {
                 if (column) {
                     const graph = allGraphs[column]
                     const hasData = graph.note || graph.files_pk.length || Object.keys(graph.scores).length
-                    if (hasData && !window.confirm(`Удалить графу «${graph.label}» вместе с данными?`)) return
+                    if (hasData && !await ask(`Удалить графу «${graph.label}» вместе с данными?`)) return
                 }
                 const id = await fetchPost<Pk>('delete_lesson_graph', params)
                 updateFields(fields => ({ graphs_pk: fields.graphs_pk.filter(pk => pk !== id) }))
@@ -148,6 +149,7 @@ export function DialogBigLesson(props: {
             <LessonYokes students={props.students} results={results} />
         </div>}
         <div className="lesson-editor">
+            {confirmation}
             {props.actions}
             <InputDate
                 defaultValue={lesson.fields.date.toISOString().split('T')[0]}

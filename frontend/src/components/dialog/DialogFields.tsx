@@ -44,19 +44,6 @@ export function InputText(props: {
     />
 }
 
-export function InputDate(props: {
-    defaultValue: string
-    onChange: ChangeEventHandler<HTMLInputElement>
-}) {
-    return <input
-        className="input-date"
-        aria-label="Дата занятия"
-        type="date"
-        defaultValue={props.defaultValue}
-        onChange={props.onChange}
-    />
-}
-
 function CheckboxText({ icon, children }: { icon: ReactElement, children: ReactNode }) {
     return <>
         {icon}
