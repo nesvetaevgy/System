@@ -22,14 +22,14 @@
     /* Saturated score fills shared by the grid, picker and lesson totals. */
     --palette-red: #ff603d;
     --palette-amber: #ffca08;
-    --palette-purple: #6030c4;
+    --palette-blue: #000080;
     --palette-lavender: #d6c3df;
     --palette-gray: #e1e1e1;
     --palette-green: #71ca22;
 
     /* Typography */
     --font-heading: "Noto Serif", Georgia, serif;
-    --font-ui: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-ui: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Arial, sans-serif;
     --font-mono: "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
     --special_font-family: var(--font-mono);
     --size-heading: 18px;
@@ -76,13 +76,11 @@
     --reason-color: #0076ca;
     --no-reason-color: #d92d20;
 
-    --score-purple-bg: var(--palette-purple);
+    --score-blue-bg: var(--palette-blue);
     --score-green-bg: var(--palette-green);
     --score-yellow-bg: var(--palette-amber);
     --score-red-bg: var(--palette-red);
-    --score-maroon-bg: #950020;
-    --score-maroon-text: white;
-    --score-purple-text: white;
+    --score-blue-text: white;
     --score-green-text: #000000;
     --score-yellow-text: #000000;
     --score-red-text: #000000;

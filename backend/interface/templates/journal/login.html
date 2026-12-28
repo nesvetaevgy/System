@@ -10,14 +10,15 @@
     * { box-sizing: border-box }
     body {
       margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center;
-      padding: 12px; background: #008080; color: black; font: 14px/1.35 Tahoma, Arial, sans-serif;
+      --font-ui: "MS Sans Serif", "Microsoft Sans Serif", Tahoma, Arial, sans-serif;
+      padding: 12px; background: #008080; color: black; font: 14px/1.35 var(--font-ui);
       --up: inset -1px -1px black, inset 1px 1px white, inset -2px -2px grey, inset 2px 2px #dfdfdf;
       --down: inset -1px -1px white, inset 1px 1px grey, inset -2px -2px #dfdfdf, inset 2px 2px black;
     }
     main { background: silver; width: min(442px, 100%); padding: 4px; box-shadow: var(--up) }
     h1 {
       margin: 0; display: flex; align-items: center; gap: 6px; padding: 4px;
-      color: white; font: bold 14px Tahoma, Arial, sans-serif;
+      color: white; font: bold 14px var(--font-ui);
       background: linear-gradient(90deg, navy, #1084d0);
     }
     img { image-rendering: pixelated }
@@ -27,7 +28,7 @@
     label { grid-column: 2; display: grid; gap: 5px }
     input {
       width: 100%; min-width: 0; background: white; color: black; border: 0; box-shadow: var(--down);
-      border-radius: 0; padding: 6px 8px; font: 16px Tahoma, sans-serif; appearance: none;
+      border-radius: 0; padding: 6px 8px; font: 16px var(--font-ui); appearance: none;
     }
     input:focus { outline: 1px solid navy; outline-offset: -2px }
     footer { grid-column: 1/-1; display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px }

@@ -8,7 +8,7 @@ const student: Student = { pk: 1, fields: {
 
 test('цвет общей суммы баллов на всех границах', () => {
     expect([-3, -2, -1, 0, 1, 2, 3].map(pointTone))
-        .toEqual(['red', 'red', 'yellow', 'green', 'green', 'purple', 'purple'])
+        .toEqual(['red', 'red', 'yellow', 'green', 'green', 'blue', 'blue'])
 })
 
 test('ручные начисления, задания и графы суммируются один раз и только на этом уроке', () => {

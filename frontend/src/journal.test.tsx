@@ -314,9 +314,9 @@ test('отмена ввода, сохранение по Enter и цвет ср�
     field.focus()
     fireEvent.change(field, { target: { value: '5' } })
     fireEvent.keyDown(field, { key: 'Enter' })
-    await waitFor(() => expect(field.classList.contains('purple')).toBe(true))
+    await waitFor(() => expect(field.classList.contains('blue')).toBe(true))
     expect(axios.post).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('5,00').classList.contains('purple')).toBe(true)
+    expect(screen.getByText('5,00').classList.contains('blue')).toBe(true)
 })
 
 test('таблица без повторной шапки и заметок, прежние задания доступны', async () => {

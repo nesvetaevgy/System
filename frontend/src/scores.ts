@@ -3,11 +3,11 @@ import { Graphs, Pk, Score } from './types'
 export type ScoreUpdate = { graph_pk: Pk, score: Score }
 
 const SCORE_TONES: Record<string, string> = {
-    '5': 'purple',
+    '5': 'blue',
     '4': 'green',
     '3': 'yellow',
     '2': 'red',
-    '1': 'maroon',
+    '1': 'red',
     'Б': 'reason',
     'П': 'reason',
     'Д': 'reason',
@@ -17,7 +17,7 @@ const SCORE_TONES: Record<string, string> = {
 }
 
 export function scoreTone(value: string): string {
-    return SCORE_TONES[value.toUpperCase()] ?? ''
+    return SCORE_TONES[value.toUpperCase()] ?? (/[а-яёa-z]/i.test(value) ? 'mark' : '')
 }
 
 export function applyScores(graphs: Graphs, changes: ScoreUpdate[]): Graphs {

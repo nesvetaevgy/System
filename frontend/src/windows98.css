@@ -7,7 +7,6 @@
     --pressed: inset 1px 1px black, inset -1px -1px white, inset 2px 2px gray;
     --ridge: inset -1px -1px #808080, inset 1px 1px white;
     --well: inset 1px 1px #808080, inset -1px -1px white;
-    --font-ui: Tahoma, "MS Sans Serif", Arial, sans-serif;
     --font-heading: var(--font-ui);
     --canvas: #008080;
     --border: #808080;

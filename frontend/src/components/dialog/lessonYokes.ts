@@ -3,7 +3,7 @@ import { Graphs, Lesson, Pk, Student } from '../../types'
 export const pointLabels = ['Р/У', 'ОТВ'] as const
 export type Points = { 'Р/У'?: number, 'ОТВ'?: number, penalty?: number, total: number }
 export function pointTone(value: number) {
-    return value <= -2 ? 'red' : value === -1 ? 'yellow' : value < 2 ? 'green' : 'purple'
+    return value <= -2 ? 'red' : value === -1 ? 'yellow' : value < 2 ? 'green' : 'blue'
 }
 export const fullName = ({ fields }: Student) => `${fields.lastname} ${fields.firstname}`.trim()
 

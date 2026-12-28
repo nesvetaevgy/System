@@ -215,9 +215,9 @@
     border-radius: var(--radius-sm);
     font-weight: 500;
 }
-.sheet .purple, #app .score-picker .score-keys button.purple, .points-total.purple {
-    color: var(--score-purple-text);
-    background-color: var(--score-purple-bg);
+.sheet .blue, #app .score-picker .score-keys button.blue, .points-total.blue {
+    color: var(--score-blue-text);
+    background-color: var(--score-blue-bg);
 }
 .sheet .green, #app .score-picker .score-keys button.green, .points-total.green {
     color: var(--score-green-text);
@@ -231,21 +231,10 @@
     color: var(--score-red-text);
     background-color: var(--score-red-bg);
 }
-.sheet .maroon, #app .score-picker .score-keys button.maroon {
-    color: var(--score-maroon-text);
-    background-color: var(--score-maroon-bg);
+.table-score:is(.reason, .no-reason, .late, .mark),
+#app .score-picker .score-keys button:is(.reason, .no-reason, .late) {
+    color: var(--score-blue-bg);
 }
-.table-score.no-reason {
-    color: var(--no-reason-color);
-    background-color: transparent;
-    font-weight: 600;
-}
-.table-score.reason {
-    color: var(--reason-color);
-    background-color: transparent;
-    font-weight: 600;
-}
-.table-score.late { color: var(--text-muted); }
 .no-lessons { padding: 22px; color: var(--text-muted); min-width: 130px; font-size: var(--size-body); }
 @media (max-height: 780px), (max-width: 780px) {
     .sheet { --row: 34px; --head: 29px; }

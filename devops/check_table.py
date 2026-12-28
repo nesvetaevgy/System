@@ -99,6 +99,8 @@ class TableTest(TestCase):
         data['allGraphs'][39]['label'] = 'К/Р'
         data['allGraphs'][40]['label'] = 'ИК/Р'
         data['allGraphs'][39]['scores'] = {i + 3: {'score': str(i), 'note': ''} for i in range(1, 6)}
+        data['allGraphs'][38]['scores'] = {i + 4: {'score': mark, 'note': ''}
+                                          for i, mark in enumerate(['Б', 'Н', 'П', 'О', '-'])}
         data['allLessons'][0]['fields'].update(
             theme_fact='Тема', theme='', description='', homework='',
             puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
@@ -193,8 +195,13 @@ class TableTest(TestCase):
                 self.assertEqual(len(set(bg for bg, ratio in colors)), count)
                 self.assertGreaterEqual(min(ratio for bg, ratio in colors), 4.5)
 
-            check_contrast(table.locator('[data-control] .table-score:is(.maroon,.red,.yellow,.green,.purple)'), 5)
-            check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.purple,.yellow)'), 2)
+            check_contrast(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'), 4)
+            check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.blue,.yellow)'), 2)
+            blue = table.locator('.table-score.blue').first.evaluate('el => getComputedStyle(el).backgroundColor')
+            self.assertEqual(blue, 'rgb(0, 0, 128)')
+            marks = table.locator('.table-score:is(.reason,.no-reason,.late)')
+            expect(marks).to_have_count(5)
+            self.assertEqual(set(marks.evaluate_all('els => els.map(el => getComputedStyle(el).color)')), {blue})
             expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
             for button in ('.csv-trigger', '.diary-sync'):
                 self.assertTrue(page.locator(button).evaluate("""async el => {
@@ -252,7 +259,9 @@ class TableTest(TestCase):
             cell = table.locator('.table-score').first
             cell.tap()
             expect(page.locator('.score-picker')).to_be_visible()
-            check_contrast(page.locator('.score-keys').first.locator('button'), 5)
+            check_contrast(page.locator('.score-keys').first.locator('button'), 4)
+            self.assertEqual(set(page.locator('.score-keys').last.locator('button').evaluate_all(
+                'els => els.map(el => getComputedStyle(el).color)')), {blue})
             page.get_by_text('Отмена', exact=True).tap()
             page.set_viewport_size({'width':1440,'height':720})
             cell.focus()

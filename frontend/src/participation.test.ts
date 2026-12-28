@@ -69,7 +69,7 @@ test('цвет среднего меняется начиная с шести д
     expect(mean()).toEqual({ text: '4,40', tone: 'green' })
     graphs[0].weight = 2
     graphs[1].weight = 3
-    expect(mean()).toEqual({ text: '4,60', tone: 'purple' })
+    expect(mean()).toEqual({ text: '4,60', tone: 'blue' })
     graphs[0].scores[1].score = '2'
     graphs[1].scores[1].score = '3'
     expect(mean()?.tone).toBe('yellow')
@@ -88,7 +88,7 @@ test('цвет определяется до округления среднег
     expect(result()).toEqual({ text: '4,60', tone: 'green' })
     graphs[0].weight = 0.2
     graphs[1].weight = 0.3
-    expect(result()).toEqual({ text: '4,60', tone: 'purple' })
+    expect(result()).toEqual({ text: '4,60', tone: 'blue' })
     graphs[0].weight = 0
     graphs[1].weight = 0
     expect(result()).toEqual({ text: '—', tone: '' })
