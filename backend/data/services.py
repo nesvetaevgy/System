@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import Count, F
 
 from .snapshot import cell_fields, journal as journal
+from .models import class_order
 from .models import Class, File, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
 
 
@@ -37,7 +38,7 @@ def get_all_subjects():
 
 
 def get_all_classes():
-    return records(Class.objects.order_by('title'))
+    return records(Class.objects.order_by(*class_order()))
 
 
 def get_all_students():

@@ -13,6 +13,17 @@ def default_comps():
     return [{'lastname': ''} for _ in range(8 + 5 + 1)]
 
 
+def class_order():
+    from django.db.models.functions import Cast, Lower, Trim
+    title = Trim('title')
+    return (
+        models.Case(models.When(title__regex=r'^\s*[0-9]', then=0), default=1),
+        Cast(title, models.IntegerField()),
+        Lower(models.Func(title, models.Value('0123456789 -–«»"'), function='LTRIM')),
+        'title', 'pk',
+    )
+
+
 class Class(models.Model):
     class Meta:
         verbose_name = 'класс'

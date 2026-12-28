@@ -6,7 +6,7 @@ from django.db.models import Count, Exists, OuterRef, Q
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .models import Class, Enrollment, File, Graph, Lesson, Score, Student, Subject, Theme, WorkWeight
+from .models import Class, Enrollment, File, Graph, Lesson, Score, Student, Subject, Theme, WorkWeight, class_order
 
 admin.site.site_url = 'http://127.0.0.1/'
 
@@ -94,7 +94,9 @@ class ClassAdmin(JournalAdmin):
     form = ClassForm
     list_display = ('name', 'pupils', 'subjects')
     search_fields = ('title',)
-    ordering = ('title',)
+    def get_ordering(self, request):
+        return class_order()
+
     fieldsets = (
         (None, {'fields': ('title', 'subjects', 'schedule')}),
         ('Рассадка', {'classes': ('collapse',), 'fields': ('desks', 'comps')}),
@@ -167,7 +169,7 @@ class GroupFilter(admin.SimpleListFilter):
     parameter_name = 'group'
 
     def lookups(self, request, model_admin):
-        return Class.objects.values_list('pk', 'title')
+        return Class.objects.order_by(*class_order()).values_list('pk', 'title')
 
     def queryset(self, request, queryset):
         if self.value():

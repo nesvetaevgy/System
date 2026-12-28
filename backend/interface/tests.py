@@ -534,6 +534,15 @@ class JournalApiTests(SignedInJournal, TestCase):
         legacy.refresh_from_db()
         self.assertEqual(legacy.grade, 1)
 
+    def test_class_number_then_letter_across_catalogs(self):
+        for title in ['Кружок', '11 ДО', '10А', '6В', '11А', '6А']:
+            Class.objects.create(title=title)
+        expected = ['6А', '6В', '7А', '10А', '11А', '11 ДО', 'Кружок']
+        for method in ['get_catalog', 'get_journal', 'get_all_classes']:
+            result = self.client.get('/interface/' + method).json()['result']
+            rows = result if isinstance(result, list) else result['allClasses']
+            self.assertEqual([row['fields']['title'] for row in rows], expected)
+
     def test_admin_catalog_refresh(self):
         from django.contrib.auth import get_user_model
         self.client.force_login(get_user_model().objects.create(username='editor', is_staff=True, is_superuser=True))

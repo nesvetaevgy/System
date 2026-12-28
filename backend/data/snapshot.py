@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.db.models import IntegerField, Value
+from .models import class_order
 
 from .models import Class, Enrollment, File, FinalGrade, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
 
@@ -35,7 +36,7 @@ def catalog():
             students[pk]['subjects_pk'].append(subject)
         else:
             students[pk].setdefault('enrollments', []).append([group, subject])
-    classes = {pk: {'title': title} for pk, title in Class.objects.order_by('title').values_list('pk', 'title')}
+    classes = {pk: {'title': title} for pk, title in Class.objects.order_by(*class_order()).values_list('pk', 'title')}
     return {
         'allSubjects': records_by_id(subjects),
         'allClasses': records_by_id(classes),
