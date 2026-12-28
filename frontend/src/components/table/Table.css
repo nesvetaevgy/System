@@ -152,8 +152,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    font: 500 var(--size-caption) var(--font-ui);
+    padding-inline: 0;
+    font: 700 var(--size-caption) var(--font-ui);
     color: var(--text);
 }
 .table-graph {
