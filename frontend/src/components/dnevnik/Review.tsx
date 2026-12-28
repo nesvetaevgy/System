@@ -25,7 +25,7 @@ export function Review() {
                 {formatDate(fields.date)}{fields.theme && ` · ${fields.theme}`}
             </label>)}
             {themes.length > 0 && <strong>Темы по программе</strong>}
-            {themes.map(({ lesson, date, theme }) => <label key={lesson}>
+            {themes.map(({ lesson, date, before, theme }) => <label key={lesson}>
                 <input type="checkbox" checked={!skipped.has(lesson)} disabled={applying}
                     onChange={event => {
                         const next = new Set(skipped)
@@ -33,7 +33,7 @@ export function Review() {
                         else next.add(lesson)
                         setSkipped(next)
                     }} />
-                {formatDate(new Date(date))} · {theme}
+                <span>{formatDate(new Date(date))} · {before && <><del>{before}</del> → </>}{theme}</span>
             </label>)}
         </div>}
         <div className="diary-bar">

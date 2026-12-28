@@ -59,9 +59,14 @@ function prepareSync(missing = false) {
 
 test('выбранное занятие и его оценки появляются вместе только после подтверждения', async () => {
     const api = prepareSync(true)
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: [{ ...lesson, fields: { ...lesson.fields, theme: 'Прежняя' } }],
+    } } })
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByRole('button', { name: /Загрузить изменения/ }))
     const date = await screen.findByRole('checkbox', { name: '11.09 · Дроби' })
+    expect(screen.getByText('Прежняя').tagName).toBe('DEL')
     expect(screen.queryByLabelText('Дневник.ру: 3')).toBeNull()
     fireEvent.click(date)
     expect(screen.getByLabelText('Дневник.ру: 3')).toBeTruthy()
@@ -72,7 +77,8 @@ test('выбранное занятие и его оценки появляют�
     fireEvent.click(screen.getByText('Подтвердить'))
     expect(await screen.findByDisplayValue('3')).toBeTruthy()
     const body = JSON.parse(String(api.mock.calls[1][1].body))
-    expect(body.themes).toEqual([{ lesson: 10, date: '2026-09-10', group: 2, subject: 3, theme: 'Сложение' }])
+    expect(body.themes).toEqual([{ lesson: 10, date: '2026-09-10', group: 2, subject: 3,
+        before: 'Прежняя', theme: 'Сложение' }])
     expect(body.lessons).toEqual([{ lesson: -2, date: '2026-09-11', group: 2, subject: 3, quarter: 1, theme: 'Дроби' }])
     expect(body.changes.find((item: { lesson: number }) => item.lesson === -2).cells[0].value).toBe('3')
     expect(screen.queryByText('Добавить занятия')).toBeNull()

@@ -138,7 +138,7 @@ export function useReview(selection: Selection) {
     }
 
     const merge = useCallback((saved: SavedChange[], created: ApiLesson[] = [], topics: ThemeProposal[] = []) => {
-        const byLesson = new Map(topics.map(item => [item.lesson, item.theme]))
+        const byLesson = new Map(topics.map(item => [item.lesson, item]))
         const additions = new Map<number, number[]>()
         for (const item of saved) {
             if (!additions.has(item.lesson)) additions.set(item.lesson, [])
@@ -160,11 +160,11 @@ export function useReview(selection: Selection) {
         })
         setAllLessons(current => [...current, ...created.map(parseLesson)].map(lesson => {
             const add = additions.get(lesson.pk)?.filter(pk => !lesson.fields.graphs_pk.includes(pk))
-            const theme = byLesson.get(lesson.pk)
-            if (!add?.length && !theme) return lesson
+            const proposal = byLesson.get(lesson.pk)
+            if (!add?.length && !proposal) return lesson
             const fields = { ...lesson.fields }
             if (add?.length) fields.graphs_pk = [...fields.graphs_pk, ...add]
-            if (theme && !fields.theme) fields.theme = theme
+            if (proposal && fields.theme === proposal.before) fields.theme = proposal.theme
             return { ...lesson, fields }
         }))
     }, [setAllGraphs, setAllLessons])

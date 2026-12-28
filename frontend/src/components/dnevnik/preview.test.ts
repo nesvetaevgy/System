@@ -79,12 +79,15 @@ test('предлагает одну тему для пустого поля и �
     const column = { ...source.lessons[0], theme: 'Дроби', label: '', rows: [] }
     const table = { ...source, lessons: [column] }
     expect(preview([table, table], local, {}).themes).toEqual([
-        { lesson: 12, group: 2, subject: 3, date: column.date, theme: 'Дроби' },
+        { lesson: 12, group: 2, subject: 3, date: column.date, before: '', theme: 'Дроби' },
     ])
     const other = { ...table, lessons: [{ ...column, theme: 'Сложение' }] }
     expect(preview([table, other], local, {}).themes).toEqual([])
     const filled = { ...lesson, fields: { ...lesson.fields, theme: 'Своя' } }
-    expect(preview([table], { ...local, allLessons: [filled] }, {}).themes).toEqual([])
+    expect(preview([table], { ...local, allLessons: [filled] }, {}).themes)
+        .toMatchObject([{ before: 'Своя', theme: 'Дроби' }])
+    const same = { ...lesson, fields: { ...lesson.fields, theme: 'Дроби' } }
+    expect(preview([table], { ...local, allLessons: [same] }, {}).themes).toEqual([])
 })
 
 test('не угадывает занятие и ученика при совпадении имён', () => {

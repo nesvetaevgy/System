@@ -2,11 +2,9 @@
 .diary-sync:disabled { opacity: .65; }
 .diary-review { flex: none; padding: 4px; }
 .diary-dates {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 2px 6px;
-    gap: 0 12px;
     max-height: 18dvh;
     overflow-y: auto;
     margin-bottom: 4px;
@@ -14,6 +12,7 @@
 }
 .diary-dates label {
     display: flex;
+    width: fit-content;
     align-items: center;
     gap: 5px;
     min-height: 32px;

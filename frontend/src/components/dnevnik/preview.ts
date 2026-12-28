@@ -115,6 +115,7 @@ function makeRoster(students: Student[]) {
 
 export interface ThemeProposal {
     lesson: Pk
+    before: string
     group: Pk
     subject: Pk
     date: string
@@ -212,7 +213,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 }
             }
             const topic = column.theme?.trim()
-            if (lesson && !lesson.fields.theme && topic) propose(topics, lesson.pk, topic)
+            if (lesson && topic) propose(topics, lesson.pk, topic)
             const dateOnly = !column.label.replace(/\d+|[\s./·,:–—-]|январ[ья]|феврал[ья]|марта?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|августа?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья]/gi, '')
             const label = mappings[id]?.label || graphLabel(column.label)
                 || (lesson && lesson.pk < 0 && dateOnly ? 'ОТВ' : undefined)
@@ -263,10 +264,10 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         const values = topics.get(pk)
         if (values?.size !== 1) continue
         const [theme] = Array.from(values)
-        if (theme.length > 128) continue
+        if (theme.length > 128 || theme === fields.theme) continue
         if (pk < 0) fields.theme = theme
         else themes.push({ lesson: pk, group: fields.class_pk, subject: fields.subject_pk,
-            date: isoDate(fields.date), theme })
+            date: isoDate(fields.date), before: fields.theme ?? '', theme })
     }
 
     for (const { lesson, columns, attendance: absences, roster } of Array.from(byLesson.values())) {

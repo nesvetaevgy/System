@@ -95,12 +95,17 @@ def import_lessons(proposals, changes, themes=None):
         dates.add(day)
         pending[key] = Lesson(class_pk_id=group, subject_pk_id=subject, date=day, quarter=quarter,
                               theme=validated_theme(row['theme']) if 'theme' in row else '')
+    seen = set()
     for row in themes:
         check(row['group'] == group and row['subject'] == subject)
-        check(type(row['lesson']) is int and row['lesson'] > 0)
-        updated = Lesson.objects.filter(pk=row['lesson'], class_pk_id=group, subject_pk_id=subject,
-                                        date=date.fromisoformat(row['date']), theme='').update(
-                                            theme=validated_theme(row['theme']))
+        check(type(row['lesson']) is int and row['lesson'] > 0 and row['lesson'] not in seen)
+        seen.add(row['lesson'])
+        before = row.get('before', '')
+        check(isinstance(before, str))
+        updated = Lesson.objects.filter(
+            pk=row['lesson'], class_pk_id=group, subject_pk_id=subject,
+            date=date.fromisoformat(row['date']), theme=before,
+        ).update(theme=validated_theme(row['theme']))
         check(updated == 1)
     check(not Lesson.objects.filter(class_pk_id=group, subject_pk_id=subject, date__in=dates).exists())
     Lesson.objects.bulk_create(list(pending.values()))

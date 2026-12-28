@@ -117,6 +117,8 @@ class TableTest(TestCase):
                     }, {
                         'date': '2026-10-12', 'label': '12.10', 'theme': 'Дроби',
                         'rows': [{'name': 'Тест 1', 'marks': ['3'], 'attendance': ''}],
+                    }, {
+                        'date': '2026-10-13', 'label': '13.10', 'theme': 'Сложение', 'rows': [],
                     }],
                 }]}
                 return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
@@ -205,7 +207,13 @@ class TableTest(TestCase):
             expect(table.locator('.score-hint')).to_have_text('4')
             expect(cell).to_have_value('5')
             expect(table.locator('.mean').first).to_have_text('5,00')
-            page.set_viewport_size({'width': 320, 'height': 640})
+            for width in (1440, 320):
+                page.set_viewport_size({'width': width, 'height': 640})
+                heading, first, second = page.locator('.diary-dates > *').evaluate_all(
+                    'items => items.map(item => item.getBoundingClientRect().toJSON())')
+                self.assertGreaterEqual(first['top'], heading['bottom'])
+                self.assertGreaterEqual(second['top'], first['bottom'])
+                self.assertEqual(first['left'], second['left'])
             expect(page.get_by_text('Подтвердить', exact=True)).to_be_in_viewport()
             page.get_by_role('checkbox', name='12.10 · Дроби').check()
             expect(table.locator('.pending-lesson .table-graph_label')).to_have_text('ОТВ')

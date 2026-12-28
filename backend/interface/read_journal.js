@@ -50,7 +50,9 @@
     const namePattern = /^[А-ЯЁA-Z][а-яёa-z-]+(?:\s+[А-ЯЁA-Z][а-яёa-z.-]*){1,3}$/u
     const nameHeader = /фамили|ученик|учащи|обучающ|ф\.?\s*и\.?\s*о\.?/i
     const themeLabel = /(?:^|[\s·|])тема(?:\s+(?:урока|занятия|по программе))?\s*[:–—-]\s*/i
-    const cleanTheme = value => value?.split(/\r?\n|\s*\|\s*|(?:домашнее задание|д\/з|вид работы)\s*:/i)[0]
+    // Drop standalone controls at the edges, keeping expressions and names like C++.
+    const topicText = value => value.trim().replace(/^\+(?:\s+|$)|\s+\+$/g, '').trim()
+    const cleanTheme = value => topicText(value).split(/\r?\n|\s*\|\s*|(?:домашнее задание|д\/з|вид работы)\s*:/i)[0]
         .replace(/\s+/g, ' ').trim()
     function headerTheme(cell) {
         const node = cell.querySelector('[data-lesson-theme],[data-theme],[data-topic],.lesson-theme,.lesson-topic')
@@ -91,7 +93,7 @@
             const lessons = []
             for (const row of rows.slice(1)) {
                 const date = row[dateCol] && parseDate(headerText(row[dateCol]))
-                const theme = text(row[topicCol])
+                const theme = topicText(text(row[topicCol]))
                 if (date && theme) lessons.push({date, theme, label: '', rows: []})
             }
             if (lessons.length) tables.push({group, subject, lessons})
