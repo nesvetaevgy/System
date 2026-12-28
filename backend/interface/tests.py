@@ -75,6 +75,14 @@ class JournalApiTests(SignedInJournal, TestCase):
                   entry_pk=entries[1]['pk'], action='cancel')
         self.assertEqual(self.lesson.lessonpenalty_set.filter(cancelled=False).count(), 2)
 
+    def test_penalty_select_is_idempotent_and_cancel_removes_point(self):
+        self.student.subjects_pk.add(self.subject)
+        params = dict(lesson_pk=self.lesson.pk, student_pk=self.student.pk)
+        entry = self.post('change_penalty', **params, action='select')
+        self.assertEqual(self.post('change_penalty', **params, action='select'), entry)
+        self.post('change_penalty', **params, action='cancel', entry_pk=entry['pk'])
+        self.assertFalse(self.lesson.lessonpenalty_set.filter(cancelled=False).exists())
+
     def test_editable_memo(self):
         from io import BytesIO
         from xml.etree import ElementTree

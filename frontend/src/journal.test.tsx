@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import axios from 'axios'
 import App from './App'
 import { JournalProvider } from './useJournal'
@@ -32,6 +32,36 @@ test('returning from admin refreshes subject-specific classes', async () => {
     fireEvent.click(await screen.findByText('Новый'))
     expect(await screen.findByText('8Б')).toBeTruthy()
     expect(screen.queryByText('7А')).toBeNull()
+})
+
+test('draft includes active pupils and reasons only, without confirmation', async () => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true }
+    const second = { pk: 2, fields: { ...journal.allStudents[0].fields, lastname: 'Другой' } }
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allStudents: [...journal.allStudents, second],
+    } } }).mockResolvedValue({ data: { result: {
+        school: 'Школа', director: 'Директор', teacher: 'Учитель', signature: 'Подпись',
+    } } })
+    jest.mocked(axios.post).mockImplementation(async (_, data) => ({ data: { result: {
+        pk: data.student_pk, student_id: data.student_pk, note: data.value ?? '', cancelled: data.action === 'cancel',
+    } } }))
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    for (const id of [1, 2]) {
+        fireEvent.change(await screen.findByLabelText('Ученик №' + id), { target: { value: id } })
+        const note = await screen.findByLabelText('Причина №' + id)
+        fireEvent.change(note, { target: { value: 'Случай ' + id } })
+        fireEvent.blur(note)
+    }
+    fireEvent.click(screen.getByText('Написать докладную'))
+    const text = await screen.findByLabelText('Текст докладной') as HTMLTextAreaElement
+    expect(text.value).toContain('Другой Тест — Случай 2')
+    expect(text.value).toContain('Ученик Тест — Случай 1')
+    fireEvent.click(within(screen.getByLabelText('Черновик докладной')).getByText('Закрыть'))
+    fireEvent.click(screen.getByLabelText('Удалить строку №2'))
+    await waitFor(() => expect(screen.queryByLabelText('Причина №2')).toBeNull())
+    fireEvent.click(screen.getByText('Написать докладную'))
+    expect((await screen.findByLabelText('Текст докладной') as HTMLTextAreaElement).value).not.toContain('Другой')
 })
 
 const originalFetch = window.fetch

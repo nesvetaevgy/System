@@ -195,7 +195,10 @@ def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
     if not lesson or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=student_pk).exists():
         raise ValidationError('Ученик не входит в группу занятия.')
     entries = LessonPenalty.objects.filter(lesson=lesson, student_id=student_pk)
-    if action == 'add' and entry_pk is None:
+    if action == 'select' and entry_pk is None:
+        entry = entries.filter(cancelled=False).first() or LessonPenalty.objects.create(
+            lesson=lesson, student_id=student_pk)
+    elif action == 'add' and entry_pk is None:
         entry = LessonPenalty.objects.create(lesson=lesson, student_id=student_pk)
     else:
         entry = entries.select_for_update().filter(pk=entry_pk).first()
@@ -204,6 +207,12 @@ def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
         if action == 'note' and isinstance(value, str) and len(value) <= 2000:
             entry.note = value
             entry.save(update_fields=['note'])
+        elif action == 'replace' and type(value) is int and 0 < value < 2**63:
+            if (entry.cancelled or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=value).exists()
+                    or LessonPenalty.objects.filter(lesson=lesson, student_id=value, cancelled=False).exists()):
+                raise ValidationError('Проверьте выбранного ученика.')
+            entry.student_id = student_pk = value
+            entry.save(update_fields=['student'])
         elif action in ('cancel', 'restore'):
             entry.cancelled = action == 'cancel'
             entry.save(update_fields=['cancelled'])

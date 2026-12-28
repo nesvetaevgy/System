@@ -8,11 +8,11 @@ type Draft = ReturnType<typeof memoDraft>
 
 export function Memo({ initial, close }: { initial: Draft, close: () => void }) {
     const ref = useRef<HTMLDialogElement>(null)
-    const [draft, setDraft] = useState(initial)
+    const draft = initial
     const [busy, setBusy] = useState(false)
     const [failed, setFailed] = useState(false)
-    const { recipient, school, director, title, intro, body, date, signature, reason } = draft
-    const text = intro + ' ' + body.trim()
+    const { recipient, school, director, title, date, signature } = draft
+    const [text, setText] = useState([draft.intro + ' ' + draft.body, draft.reason].filter(Boolean).join('\n'))
     useEffect(() => {
         ref.current?.showModal()
     }, [])
@@ -22,7 +22,7 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
         setFailed(false)
         try {
             const reviewed = { recipient, school, director, title, date, signature,
-                body: [text, reason.trim()].filter(Boolean).join('\n') }
+                body: text.trim() }
             const response = await axios.post('/interface/memo_docx', new URLSearchParams(reviewed), {
                 responseType: 'blob',
             })
@@ -45,12 +45,8 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
         <dialog className="memo" ref={ref} aria-label="Черновик докладной" onCancel={close}>
             <article className="memo-page">
                 {address}
-                <p>{intro}</p>
-                <textarea rows={3} aria-label="Занятие и ученики" value={body}
-                    onChange={event => setDraft({ ...draft, body: event.target.value })} />
-                <textarea rows={3} className="memo-reason" aria-label="Причина докладной"
-                    placeholder="Опишите причину докладной" value={reason}
-                    onChange={event => setDraft({ ...draft, reason: event.target.value })} />
+                <textarea rows={10} aria-label="Текст докладной" value={text}
+                    onChange={event => setText(event.target.value)} />
                 {footer}
             </article>
             {failed && <p role="alert">Не удалось создать файл. Повторите попытку.</p>}
@@ -63,7 +59,6 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
         {createPortal(<article className="memo-page memo-print" aria-hidden="true">
             {address}
             <p>{text}</p>
-            {reason.trim() && <p>{reason.trim()}</p>}
             {footer}
         </article>, document.body)}
     </>

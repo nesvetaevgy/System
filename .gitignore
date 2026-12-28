@@ -111,6 +111,7 @@ ngrok.exe
 *.pfx
 *.p12
 *.sqlite3*
+backend/.memo.json
 *.db
 *.zip
 *.bak

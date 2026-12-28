@@ -1,4 +1,5 @@
 """Read stationery defaults and render a reviewed draft without storing the document."""
+import json
 from io import BytesIO
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -13,6 +14,12 @@ from django.views.decorators.http import require_GET, require_POST
 @never_cache
 @require_GET
 def memo_profile(request):
+    profile = settings.JOURNAL_PASSWORD_FILE.with_name('.memo.json')
+    if profile.is_file():
+        values = json.loads(profile.read_text(encoding='utf-8-sig'))
+        return JsonResponse({'ok': True, 'result': {
+            key: values[key] for key in ('school', 'teacher', 'signature', 'director')
+        }})
     surname = getattr(settings, 'TEACHER_SURNAME', '')
     if not surname:
         # Do not infer a surname from a login or choose between namesakes.

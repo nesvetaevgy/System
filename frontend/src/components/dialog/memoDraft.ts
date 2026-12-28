@@ -2,10 +2,10 @@ import { Student } from '../../types'
 
 export const defaultTemplate = {
     recipient: 'Директору',
-    school: process.env.REACT_APP_MEMO_SCHOOL || '________________',
-    director: process.env.REACT_APP_MEMO_DIRECTOR || '________________',
-    teacher: process.env.REACT_APP_MEMO_TEACHER || '________________',
-    signature: process.env.REACT_APP_MEMO_SIGNATURE || '________________',
+    school: '',
+    director: '',
+    teacher: '',
+    signature: '',
     title: 'Докладная',
 }
 export type Template = typeof defaultTemplate
