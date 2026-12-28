@@ -78,15 +78,37 @@ class JournalAdmin(admin.ModelAdmin):
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
 
+class ClassForm(forms.ModelForm):
+    subjects = forms.ModelMultipleChoiceField(
+        label='Предметы', queryset=Subject.objects.all(), required=False,
+        widget=forms.CheckboxSelectMultiple, help_text='Выберите, в каких журналах показывать класс.')
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial['subjects'] = list(self.instance.subject_set.values_list('pk', flat=True))
+
+
 @admin.register(Class)
 class ClassAdmin(JournalAdmin):
+    form = ClassForm
     list_display = ('name', 'pupils', 'subjects')
     search_fields = ('title',)
     ordering = ('title',)
     fieldsets = (
-        (None, {'fields': ('title', 'schedule')}),
+        (None, {'fields': ('title', 'subjects', 'schedule')}),
         ('Рассадка', {'classes': ('collapse',), 'fields': ('desks', 'comps')}),
     )
+
+    def get_form(self, request, obj=None, **kwargs):
+        form = super().get_form(request, obj, **kwargs)
+        form.base_fields['subjects'].disabled = not request.user.has_perm('data.change_subject')
+        return form
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if request.user.has_perm('data.change_subject') and 'subjects' in form.changed_data:
+            form.instance.subject_set.set(form.cleaned_data['subjects'])
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(

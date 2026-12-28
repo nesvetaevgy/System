@@ -23,6 +23,8 @@
 
 ### Загрузка
 
+- При возвращении фокуса обновляй только справочники через get_catalog, не заменяй редактируемые данные занятий.
+
 - Используй selectStudents для основной группы и точных дополнительных пар enrollments. Не перемножай списки классов и предметов.
 
 `JournalProvider` получает снимок одним `GET /interface/get_journal` без параметров. Тип `JournalSnapshot` описан в `src/useJournal.tsx`. Массивы `allSubjects`, `allClasses`, `allStudents`, `allLessons` содержат объекты `{pk, fields}`. Словари `allGraphs` и `allFiles` содержат поля по ключу pk. В `allGraphs[graphPk].scores[studentPk]` лежит `{score, note}`. Отсутствие записи означает пустую ячейку.

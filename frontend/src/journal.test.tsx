@@ -20,6 +20,20 @@ const journal = {
     allFiles: {}
 }
 
+test('returning from admin refreshes subject-specific classes', async () => {
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: journal } })
+    render(<JournalProvider><App /></JournalProvider>)
+    await screen.findByText('7А')
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        allStudents: [], allClasses: [...journal.allClasses, { pk: 7, fields: { title: '8Б' } }],
+        allSubjects: [...journal.allSubjects, { pk: 4, fields: { title: 'Новый', classes_pk: [7] } }],
+    } } })
+    fireEvent.focus(window)
+    fireEvent.click(await screen.findByText('Новый'))
+    expect(await screen.findByText('8Б')).toBeTruthy()
+    expect(screen.queryByText('7А')).toBeNull()
+})
+
 const originalFetch = window.fetch
 const originalCrypto = window.crypto
 

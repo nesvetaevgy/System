@@ -491,6 +491,24 @@ class JournalApiTests(SignedInJournal, TestCase):
         legacy.refresh_from_db()
         self.assertEqual(legacy.grade, 1)
 
+    def test_admin_catalog_refresh(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create(username='editor', is_staff=True, is_superuser=True))
+        response = self.client.post('/admin/data/class/add/', {
+            'title': '8Б', 'subjects': [self.subject.pk], 'desks': '[{}]', 'comps': '[{}]', '_save': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        group = Class.objects.get(title='8Б')
+        response = self.client.post('/admin/data/subject/add/', {
+            'title': 'Новый', 'classes_pk': [group.pk], '_save': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        catalog = self.client.get('/interface/get_catalog').json()['result']
+        self.assertEqual(len(catalog['allSubjects']), 2)
+        for item in catalog['allSubjects']:
+            self.assertEqual(item['fields']['classes_pk'], [group.pk])
+        self.assertIn(group.pk, [item['pk'] for item in catalog['allClasses']])
+
     def test_second_group_in_student_admin_keeps_scores_separate(self):
         from django.contrib.auth import get_user_model
         self.client.force_login(get_user_model().objects.create(username='editor', is_staff=True, is_superuser=True))

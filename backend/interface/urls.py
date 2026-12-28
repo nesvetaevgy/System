@@ -8,6 +8,7 @@ from .yandex import yandex_export
 urlpatterns = [
     path('dnevnik', dnevnik),
     path('get_journal', views.get_journal),
+    path('get_catalog', views.get_catalog),
     path('change_penalty', views.change_penalty),
     path('import_yandex', views.import_yandex),
     path('yandex_export', yandex_export),

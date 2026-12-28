@@ -8,6 +8,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from data import services
+from data.snapshot import catalog
 from data.yandex_import import apply_grades
 from data.models import Graph, Lesson
 
@@ -61,6 +62,7 @@ def get_journal(request):
     )
 
 
+get_catalog = never_cache(read_view(catalog))
 get_all_subjects = read_view(services.get_all_subjects)
 get_all_classes = read_view(services.get_all_classes)
 get_all_students = read_view(services.get_all_students)

@@ -46,9 +46,24 @@ function useJournalState() {
                 })
         }
 
+        let version = 0
+        async function refreshCatalog() {
+            const current = ++version
+            try {
+                const next = await fetchGet<NonNullable<typeof catalog>>('get_catalog')
+                if (active && current === version && next?.allSubjects && next.allClasses && next.allStudents) {
+                    setCatalog(previous => previous && JSON.stringify(previous) !== JSON.stringify(next) ? next : previous)
+                }
+            } catch {
+                // Keep the open journal intact and retry on the next focus.
+            }
+        }
+
         load(0)
+        window.addEventListener('focus', refreshCatalog)
         return () => {
             active = false
+            window.removeEventListener('focus', refreshCatalog)
             clearTimeout(retry)
         }
     }, [])
