@@ -6,11 +6,18 @@ export function Review() {
         missing, pending, checked, setChecked, themes, selectedThemes, skipped, setSkipped } = useDiary()
     if (!busy && !message && !report) return null
     const count = selected.reduce((total, change) => total + change.cells.length, 0)
-    const ready = count > 0 || pending.length > 0 || selectedThemes.length > 0
-    const status = missing.length || themes.length
-        ? [missing.length && `Занятий — ${pending.length}`, themes.length && `Тем — ${selectedThemes.length}`,
-            `Отметок — ${count}`].filter(Boolean).join(' · ')
-        : count ? `К проверке — ${count}` : 'Нет изменений для этого периода.'
+    const columns = selected.filter(item => item.graph === null && !item.cells.length).length
+    const ready = selected.length > 0 || pending.length > 0 || selectedThemes.length > 0
+    const status = [missing.length && `Занятий — ${pending.length}`, themes.length && `Тем — ${selectedThemes.length}`,
+        columns && `Граф — ${columns}`, count && `Отметок — ${count}`].filter(Boolean).join(' · ')
+    function selectAll() {
+        const dates = new Set(checked)
+        const excluded = new Set(skipped)
+        missing.forEach(item => dates.add(item.pk))
+        themes.forEach(item => excluded.delete(item.lesson))
+        setChecked(dates)
+        setSkipped(excluded)
+    }
     return <section className="diary-review" aria-label="Подтверждение изменений">
         {(missing.length > 0 || themes.length > 0) && <div className="diary-dates">
             {missing.length > 0 && <strong>Добавить занятия</strong>}
@@ -37,7 +44,11 @@ export function Review() {
             </label>)}
         </div>}
         <div className="diary-bar">
-            <span role="status">{message || status}</span>
+            <span role="status">{message || status || 'Нет изменений для этого периода.'}</span>
+            {(missing.length > 0 || themes.length > 0) && <button type="button" onClick={selectAll}
+                disabled={applying || (pending.length === missing.length && selectedThemes.length === themes.length)}>
+                Отметить все изменения
+            </button>}
             {ready && <button className="accept" onClick={confirm} disabled={busy || applying}>
                 {applying ? 'Сохранение…' : 'Подтвердить'}
             </button>}

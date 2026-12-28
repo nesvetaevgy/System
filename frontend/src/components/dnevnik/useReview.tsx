@@ -57,7 +57,7 @@ export function useReview(selection: Selection) {
             cells: change.cells.filter(cell =>
                 !manual.has(`${change.lesson}:${change.label}:${cell.student}`)),
         }))
-        .filter(change => change.cells.length || change.lesson < 0),
+        .filter(change => change.cells.length || change.graph === null),
     [manual, plan, selection, visible])
 
     const themes = plan.themes.filter(item => item.group === selection.classPk &&

@@ -106,6 +106,22 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         self.assertEqual(first['lessons'][1]['rows'][0]['attendance'], 'н')
         self.assertEqual(second['lessons'][0]['date'], '2026-10-15')
 
+    async def test_roster_includes_empty_cells_and_control_header_stays_on_first_date(self):
+        await self.show('marks.aspx?group=7', '''
+            <h1>7А · История</h1>
+            <table><tr><th rowspan="2">ФИО</th><th colspan="2">ИКР</th></tr>
+            <tr><th>01.09.2026</th><th>02.09.2026</th></tr>
+            <tr><td>Тест Первый</td><td>Б и 5</td><td>Б4</td></tr>
+            <tr><td>Тест Второй</td><td></td><td></td></tr></table>''')
+        table = (await scan(self.context, lambda _: None))['tables'][0]
+        self.assertEqual(table['roster'], ['Тест Первый', 'Тест Второй'])
+        first, second = table['lessons']
+        self.assertIn('ИКР', first['label'])
+        self.assertNotIn('ИКР', second['label'])
+        for column, grade in [(first, '5'), (second, '4')]:
+            self.assertEqual(column['rows'][0]['marks'], [grade])
+            self.assertEqual(column['rows'][0]['attendance'], '')
+
     async def test_topics_in_headers_and_dated_plans(self):
         await self.show('marks.aspx?group=1', '''
             <h1>7А · Алгебра</h1>

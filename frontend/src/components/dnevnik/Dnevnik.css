@@ -43,6 +43,7 @@
     .diary-bar { flex-wrap: wrap; }
     .diary-bar > span { flex-basis: 100%; }
     .diary-review button { min-height: 44px; flex: 1; padding-inline: 5px; }
+    .diary-bar button:has(+ .accept) { flex-basis: 100%; }
 }
 @media (max-width: 960px) {
     #app:has(#dialog-big) .diary-review { display: none; }

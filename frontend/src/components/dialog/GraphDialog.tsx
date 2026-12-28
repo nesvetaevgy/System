@@ -18,7 +18,8 @@ export function DialogBigGraph({ lesson, graphPk }: { lesson: Lesson, graphPk: P
 
     async function saveLabel(event: ChangeEvent<HTMLTextAreaElement>) {
         const input = event.currentTarget
-        const value = input.value.trim()
+        const raw = input.value.trim()
+        const value = raw === 'ИКР' ? 'ИК/Р' : raw
         input.value = value || graph.label
         if (!value) return
         if (value === graph.label) return

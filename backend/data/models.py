@@ -114,7 +114,10 @@ class WorkWeight(models.Model):
     @classmethod
     def for_label(cls, label, defaults=None):
         weights = cls.defaults() if defaults is None else defaults
-        return weights.get(cls.key(label), 1)
+        key = cls.key(label)
+        if key in ('ИКР', 'ИК/Р'):
+            return weights.get(key, weights.get('ИК/Р' if key == 'ИКР' else 'ИКР', 1))
+        return weights.get(key, 1)
 
 
 class FinalGrade(models.Model):
@@ -169,6 +172,10 @@ class File(models.Model):
 
 
 class Graph(models.Model):
+    @staticmethod
+    def display_label(label):
+        return 'ИК/Р' if label == 'ИКР' else label
+
     class Meta:
         verbose_name = 'графа'
         verbose_name_plural = 'Графы'

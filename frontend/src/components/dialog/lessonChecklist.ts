@@ -26,7 +26,7 @@ function active(items: (string | false)[]): string[] {
 export function canonicalLabel(label: string) {
     if (label === 'ПР') return 'П Р'
     if (label === 'C/Р') return 'С/Р'
-    if (label === 'ИК/Р') return 'ИКР'
+    if (label === 'ИКР') return 'ИК/Р'
     if (label === 'ВК/Р') return 'ВКР'
     return label
 }

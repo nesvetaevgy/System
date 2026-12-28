@@ -72,7 +72,7 @@ get_all_files = read_view(services.get_all_files)
 def graph_label(value):
     if not isinstance(value, str):
         raise ValidationError('Укажите название графы.')
-    return Graph._meta.get_field('label').clean(value.strip(), None)
+    return Graph.display_label(Graph._meta.get_field('label').clean(value.strip(), None))
 
 
 update_graph_label = field_view(Graph, 'graph_pk', 'label', graph_label)

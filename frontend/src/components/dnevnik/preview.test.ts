@@ -29,14 +29,48 @@ test('предлагает новую графу и изменение суще�
 })
 
 test.each([
-    ['ИК/Р', 'ИКР'],
+    ['ИК/Р', 'ИК/Р'],
+    ['ИКР', 'ИК/Р'],
     ['ВК/Р', 'ВКР'],
-    ['Итоговая контрольная работа', 'ИКР'],
+    ['Итоговая контрольная работа', 'ИК/Р'],
     ['Входная контрольная работа', 'ВКР'],
     ['К/Р', 'К/Р'],
 ])('%s распознаётся как %s, а не как К/Р', (diaryLabel, expected) => {
     const table = { ...source, lessons: [{ ...source.lessons[0], label: diaryLabel }] }
     expect(preview([table], local, {}).changes[0].label).toBe(expected)
+})
+
+test('приоритет оценки, прочерк только вне полного списка, пустая ячейка не означает отсутствие', () => {
+    const roster = ['Тест Ученик', 'Тест Второй']
+    const data = { ...local, allStudents: [student, ...['Второй', 'Третий'].map((firstname, i) =>
+        ({ pk: i + 2, fields: { ...student.fields, firstname } }))] }
+    const table = { ...source, roster, lessons: [{ ...source.lessons[0], label: 'Р/У',
+        rows: [{ name: roster[0], attendance: 'Б', marks: ['5'] }] }] }
+    const { changes } = preview([table], data, {})
+    expect(changes[0].cells).toEqual([{ student: 1, before: '4', value: '5' },
+        { student: 3, before: '', value: '-' }])
+    expect(changes[1].cells).toEqual([{ student: 3, before: '', value: '-' }])
+    for (const names of [undefined, [], ['Тест Ученик', 'Неизвестный Ученик']]) {
+        expect(preview([{ ...table, roster: names }], data, {}).changes[0].cells).toHaveLength(1)
+    }
+})
+
+test('единственная ИК/Р без лишней ОТВ, следующая дата получает только ОТВ', () => {
+    const exam = { ...source.lessons[0], label: 'ИКР', rows: [] }
+    const plain = { ...exam, label: '10.09', rows: [{ name: 'Тест Ученик', marks: ['5'], attendance: 'Б' }] }
+    const table = { ...source, lessons: [plain, exam, { ...plain, date: '2026-09-11', label: '11.09', rows: [] }] }
+    const empty = { ...lesson, fields: { ...lesson.fields, graphs_pk: [] } }
+    for (const allLessons of [[], [empty]]) {
+        const { changes } = preview([table], { ...local, allLessons }, {})
+        expect(changes.map(item => item.label)).toEqual(['ИК/Р', 'ОТВ'])
+        expect(changes[0].cells[0].value).toBe('5')
+    }
+    const old = { ...empty, fields: { ...empty.fields, graphs_pk: [8] } }
+    const data = { ...local, allLessons: [old], allGraphs: { 8: { ...local.allGraphs[8], label: 'ИКР' } } }
+    expect(preview([table], data, {}).changes[0]).toMatchObject({ label: 'ИК/Р', graph: 8 })
+    const dateOnly = { ...source, lessons: [{ ...plain, rows: [] }] }
+    expect(preview([dateOnly], { ...local, allLessons: [empty] }, {}).changes)
+        .toMatchObject([{ label: 'ОТВ', lesson: 12, cells: [] }])
 })
 
 test.each(['6А', '6В'])('%s: выбирает математическую группу по предмету', group => {

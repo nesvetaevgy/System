@@ -37,6 +37,17 @@ class JournalIntegrityTests(TestCase):
             import_lessons([row], [mark])
         self.assertEqual(Lesson.objects.count(), 2)
 
+    def test_legacy_control_column_is_reused_and_keeps_its_weight(self):
+        old = self.lesson.graphs_pk.create(label='ИКР')
+        WorkWeight.objects.update_or_create(label='ИКР', defaults={'weight': 2})
+        self.assertEqual(WorkWeight.for_label('ИК/Р'), 2)
+        self.assertEqual(journal()['allGraphs'][old.pk]['label'], 'ИК/Р')
+        apply_changes([self.change('ИК/Р', old.pk)])
+        self.assertEqual(old.scores_pk.get().score, '5')
+        with self.assertRaises(Conflict):
+            apply_changes([self.change('ИК/Р')])
+        self.assertEqual(self.lesson.graphs_pk.count(), 1)
+
     def test_program_topics_preserve_actual_topic_and_conflicts_rollback(self):
         self.lesson.theme_fact = 'Фактическая'
         self.lesson.save()

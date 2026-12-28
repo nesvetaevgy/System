@@ -1,7 +1,26 @@
-import { memo, useState } from 'react'
+import { KeyboardEvent, memo, useState } from 'react'
 import { scoreTone } from '../../scores'
 import { Cell, Pk } from '../../types'
 import { ScorePicker } from './ScorePicker'
+
+function moveFocus(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+    const dx = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+    const dy = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (!dx && !dy) return
+    const input = event.currentTarget
+    const column = input.closest('.table-scores')
+    const table = input.closest('#table')
+    if (!table || !column) return
+    const row = Array.from(column.children).indexOf(input.parentElement!)
+    const columns = Array.from(table.querySelectorAll('.table-graphs:not([inert]) .table-scores'))
+    const target = columns[columns.indexOf(column) + dx]?.children[row + dy]?.querySelector('input')
+    event.preventDefault()
+    if (!target) return
+    target.focus({ preventScroll: true })
+    target.select()
+    target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+}
 
 export interface ScoreCellProps {
     lessonPk: Pk
@@ -65,6 +84,7 @@ export const ScoreCell = memo(function ScoreCell({
             }}
             aria-label={help ?? `${studentName}, ${label}`}
             onKeyDown={event => {
+                moveFocus(event)
                 if (event.key === 'Enter') event.currentTarget.blur()
                 if (event.key === 'Escape') {
                     event.currentTarget.value = baseline

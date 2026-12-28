@@ -196,6 +196,11 @@ class TableTest(TestCase):
             expect(page.locator('.score-picker')).to_be_visible()
             page.get_by_text('Отмена', exact=True).tap()
             page.set_viewport_size({'width':1440,'height':720})
+            cell.focus()
+            for key, index in [('ArrowUp', 0), ('ArrowDown', 1), ('ArrowRight', 51),
+                               ('ArrowUp', 50), ('ArrowLeft', 0)]:
+                page.keyboard.press(key)
+                expect(table.locator('.table-score').nth(index)).to_be_focused()
             cell.fill('4')
             cell.press('Escape')
             expect(cell).to_have_value('')
@@ -219,6 +224,8 @@ class TableTest(TestCase):
             expect(table.locator('.pending-lesson .table-graph_label')).to_have_text('ОТВ')
             expect(table.locator('.pending-lesson .table-lesson_date')).to_be_in_viewport()
             expect(table.locator('.pending-lesson .score-hint')).to_have_text('3')
+            page.get_by_role('button', name='Отметить все изменения').click()
+            expect(table.locator('.pending-lesson')).to_have_count(2)
             expect(table.locator('.mean').first).to_have_text('5,00')
             page.get_by_text('Не подтверждать').click()
             expect(table.locator('.pending-lesson')).to_have_count(0)

@@ -76,6 +76,7 @@
         return `${date} ${strip(text(cell))} ${strip(hint)}`.trim()
     }
     const tables = []
+    let complete = false
     let names = []
     for (const table of Array.from(document.querySelectorAll('table,[role=grid]')).filter(visible)) {
         if (table.closest('[aria-busy=true]')) continue
@@ -118,15 +119,27 @@
         if (start < 1) continue
         const headers = rows.slice(0, start)
         const body = rows.slice(start)
-        if (!split) names = body.map(row => text(row[nameCol]))
+        if (!split) {
+            names = body.map(row => text(row[nameCol]))
+            const total = Number(table.getAttribute('aria-rowcount'))
+            complete = rows.length < 180 && total >= 0 && total <= rows.length &&
+                !table.querySelector('tbody tr[hidden],tbody tr[aria-hidden=true]') &&
+                !table.parentElement?.querySelector('.pagination, .pager, [aria-label*="страниц" i]') &&
+                names.every(name => name && !nameHeader.test(name) && !/^(итого|средн)/i.test(name))
+        }
         const lessons = []
         const width = Math.max(...headers.map(row => row.length))
         for (let col = 0; col < width; col++) {
             if (col === nameCol) continue
             const cells = [...new Set(headers.map(row => row[col]).filter(Boolean))]
             const parts = cells.map(headerText)
-            const label = parts.join(' · ')
-            if (/средн|итог|процент/i.test(parts.at(-1) || '')) continue
+            // A merged work heading can span multiple dates. Do not copy its work type to the next day.
+            const label = parts.map((part, i) => {
+                const cell = cells[i]
+                const shared = col > 0 && headers.some(row => row[col - 1] === cell)
+                return shared && !parseDate(part) && /ик\/?р|итогов.*контрол/i.test(part) ? '' : part
+            }).filter(Boolean).join(' · ')
+            if (/средн|процент|итог(?!ов.*контрол)/i.test(parts.at(-1) || '')) continue
             const dateIndex = parts.findIndex(part => parseDate(part))
             const date = (dateIndex >= 0 && parseDate(parts[dateIndex])) || parseDate(parts.join(' '))
                 || (/оценк|отметк|посещаем|присутств/i.test(label) && parseDate(title))
@@ -136,13 +149,14 @@
                 const cell = row[col]
                 const name = names[i]
                 if (!name || !cell || nameHeader.test(name) || /^(итого|средн)/i.test(name)) return
-                const value = text(cell.querySelector('option:checked')) || text(cell) || cell.getAttribute('aria-label') || ''
+                const raw = text(cell.querySelector('option:checked')) || text(cell) || cell.getAttribute('aria-label') || ''
+                const value = raw.replace(/([нпбдо])(?=[1-5])|([1-5])(?=[нпбдо])/gi, '$1$2 ')
                 const hint = cell.title || cell.querySelector('[title]')?.title || ''
                 const status = (value || hint).match(/(?:^|[\s,;])([нпбдо-]|болел[аи]?|отсутствовал[аи]?|опоздал[аи]?|пропуск)(?=$|[\s,;])/i)
                 const marks = value.match(/(?:^|[\s,/;])(?:[1-5][+-]?|н\/а|зач[её]т)(?=$|[\s,/;])/gi)
                 if (!status && !marks) return
                 entries.push({name, marks: marks?.map(mark => mark.replace(/^[\s,/;]+/, '')) || [],
-                    attendance: status ? status[1] : ''})
+                    attendance: status && !marks ? status[1] : ''})
             })
             // Keep every work type separate, including headers spanning several columns.
             const themes = [...new Set(cells.map(headerTheme).filter(Boolean))]
@@ -150,8 +164,9 @@
                 theme: themes.length === 1 ? themes[0].slice(0, 180) : undefined})
         }
         if (lessons.length) {
-            tables.push({group, subject, lessons})
+            tables.push({group, subject, lessons, roster: complete && names.length === body.length ? names : undefined})
             names = []
+            complete = false
         }
     }
     return {tables, links}

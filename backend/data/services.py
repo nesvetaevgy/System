@@ -52,6 +52,7 @@ def get_all_graphs():
     weights = WorkWeight.defaults()
     for fields in graphs.values():
         fields['weight'] = float(WorkWeight.for_label(fields['label'], weights))
+        fields['label'] = Graph.display_label(fields['label'])
     return graphs
 
 
@@ -247,7 +248,13 @@ def create_lesson_graph(lesson_pk, graph_label):
 
 def delete_lesson_graph(lesson_pk, graph_label):
     lesson = Lesson.objects.only('pk').get(pk=lesson_pk)
-    graph = lesson.graphs_pk.get(label=graph_label)
+    if Graph.display_label(graph_label) == 'ИК/Р':
+        matches = list(lesson.graphs_pk.filter(label__in=['ИКР', 'ИК/Р'])[:2])
+        if len(matches) != 1:
+            raise ValidationError('Проверьте графы итоговой работы.')
+        graph = matches[0]
+    else:
+        graph = lesson.graphs_pk.get(label=graph_label)
     graph_pk = graph.pk
     graph.delete()
     return graph_pk

@@ -105,7 +105,7 @@ def graph_records():
     weights = WorkWeight.defaults()
     graphs = {
         pk: {
-            'label': label,
+            'label': Graph.display_label(label),
             'weight': float(WorkWeight.for_label(label, weights)),
             'note': note,
             'files_pk': [],

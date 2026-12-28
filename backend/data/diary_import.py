@@ -28,7 +28,7 @@ def existing_columns(lessons, changes):
     for lesson, label, graph in Lesson.graphs_pk.through.objects.filter(
         lesson_id__in=lessons
     ).values_list('lesson_id', 'graph__label', 'graph_id'):
-        columns[lesson, label].append(graph)
+        columns[lesson, Graph.display_label(label)].append(graph)
 
     ids = {item['graph'] for item in changes if item['graph'] is not None}
     owners = Graph.objects.filter(pk__in=ids).annotate(total=Count('lesson'))
@@ -134,7 +134,7 @@ def apply_changes(changes):
     defaults = WorkWeight.defaults() if any(item['graph'] is None for item in changes) else {}
     for item in changes:
         lesson = lessons.get(item['lesson'])
-        label = item['label']
+        label = Graph.display_label(item['label'])
         check(lesson and lesson.date.isoformat() == item['date']
               and lesson.class_pk_id == item['group'] and lesson.subject_pk_id == item['subject'])
         check(isinstance(label, str) and label.strip() == label and 1 <= len(label) <= 8)

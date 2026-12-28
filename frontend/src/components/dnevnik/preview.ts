@@ -10,6 +10,7 @@ interface Entry {
 export interface Source {
     group: string
     subject: string
+    roster?: string[]
     lessons: { date: string, label: string, theme?: string, rows: Entry[] }[]
 }
 
@@ -44,11 +45,11 @@ export interface UnresolvedChange {
     lesson?: Pk
 }
 
-export const labels = ['Р/У', 'ОТВ', 'П/Р', 'Р/Т', 'Д/Р', 'П Р', 'С/Р', 'К/Р', 'ВКР', 'ИКР']
+export const labels = ['Р/У', 'ОТВ', 'П/Р', 'Р/Т', 'Д/Р', 'П Р', 'С/Р', 'К/Р', 'ВКР', 'ИК/Р']
 
 const aliases: [RegExp, string][] = [
     [/домашн|д\/з|д\/р/i, 'Д/Р'],
-    [/итог.{1,30}контрол|(?:^|[^А-ЯЁA-Z])ик\/р/i, 'ИКР'],
+    [/итог.{1,30}контрол|(?:^|[^А-ЯЁA-Z])ик\/?р(?![А-ЯЁA-Z])/i, 'ИК/Р'],
     [/входн.{1,30}контрол|(?:^|[^А-ЯЁA-Z])вк\/р/i, 'ВКР'],
     // К/Р must not match the tail of ИК/Р or ВК/Р handled above.
     [/контрольн|(?:^|[^А-ЯЁA-Z])к\/р/i, 'К/Р'],
@@ -61,8 +62,8 @@ const aliases: [RegExp, string][] = [
 
 function graphLabel(value: string) {
     const parts = value.toUpperCase().split('·').map(part => part.trim())
-    const exact = parts.find(part => part === 'ИК/Р' || part === 'ВК/Р')
-    if (exact) return exact.replace('/', '')
+    if (parts.includes('ИКР')) return 'ИК/Р'
+    if (parts.includes('ВК/Р')) return 'ВКР'
     return labels.find(label => parts.includes(label))
         ?? aliases.find(([pattern]) => pattern.test(value))?.[1]
 }
@@ -110,7 +111,7 @@ function makeRoster(students: Student[]) {
         }
         return matches.length === 1 ? matches[0] : undefined
     }
-    return { students, match }
+    return { students, match, present: new Set<Pk>(), complete: false, ambiguous: false }
 }
 
 export interface ThemeProposal {
@@ -183,6 +184,23 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 && classKey(title.replace(/\s*\(м\)\s*$/i, '')) === group
         })
 
+        let roster: ReturnType<typeof makeRoster> | undefined
+        if (classes.length === 1 && subject) {
+            const key = `${classes[0].pk}:${subject.pk}`
+            roster = rosters.get(key)
+            if (!roster) {
+                roster = makeRoster(selectStudents(allStudents, classes[0].pk, subject.pk))
+                rosters.set(key, roster)
+            }
+            if (table.roster?.length) {
+                roster.complete = true
+                for (const name of table.roster) {
+                    const pk = roster.match(name)
+                    if (pk === undefined) roster.ambiguous = true
+                    else roster.present.add(pk)
+                }
+            }
+        }
         table.lessons.forEach((column, columnIndex) => {
             sourceIndex++
             const id = `${tableIndex}:${columnIndex}`
@@ -216,32 +234,27 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             if (lesson && topic) propose(topics, lesson.pk, topic)
             const dateOnly = !column.label.replace(/\d+|[\s./·,:–—-]|январ[ья]|феврал[ья]|марта?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|августа?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья]/gi, '')
             const label = mappings[id]?.label || graphLabel(column.label)
-                || (lesson && lesson.pk < 0 && dateOnly ? 'ОТВ' : undefined)
 
-            if (!lesson || (!label && lesson.pk > 0)) {
+            if (!lesson || !roster) {
                 if (!options.length) warnings.add(`${title}: нет местного занятия на эту дату.`)
                 else unresolved.push({ id, title, options, label, lesson: lesson?.pk })
                 return
             }
 
             if (!byLesson.has(lesson.pk)) {
-                const { class_pk, subject_pk } = lesson.fields
-                const key = `${class_pk}:${subject_pk}`
-                if (!rosters.has(key)) {
-                    rosters.set(key, makeRoster(selectStudents(allStudents, class_pk, subject_pk)))
-                }
                 byLesson.set(lesson.pk, {
                     lesson,
-                    columns: lesson.pk < 0 ? new Map([['ОТВ', new Map()]]) : new Map(),
+                    columns: new Map(),
                     attendance: new Map(),
-                    roster: rosters.get(key)!,
+                    roster,
                 })
             }
 
             const plan = byLesson.get(lesson.pk)!
-            if (!label || (!column.label && !column.rows.length)) return
-            if (!plan.columns.has(label)) plan.columns.set(label, new Map())
-            const scores = plan.columns.get(label)!
+            // Resolve date-only marks after seeing all work types for this lesson.
+            const key = label ?? ''
+            if (!plan.columns.has(key)) plan.columns.set(key, new Map())
+            const scores = plan.columns.get(key)!
 
             for (const row of column.rows) {
                 const pk = plan.roster.match(row.name)
@@ -249,8 +262,10 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                     warnings.add(`${table.group} · ${row.name}: нет однозначного совпадения.`)
                     continue
                 }
+                plan.roster.present.add(pk)
                 const mark = attendance(row.attendance)
-                if (mark) propose(plan.attendance, pk, mark)
+                if (mark && !row.marks.length) propose(plan.attendance, pk, mark)
+                if (!label && !dateOnly) continue
                 if (row.marks.length === 1 && /^[1-5]$/.test(row.marks[0])) {
                     propose(scores, pk, row.marks[0])
                 } else if (row.marks.length) {
@@ -273,10 +288,26 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
     for (const { lesson, columns, attendance: absences, roster } of Array.from(byLesson.values())) {
         const { graphs_pk, class_pk, subject_pk, date } = lesson.fields
         const inherited = new Map<Pk, string>()
+        const existingLabel = (pk: Pk) => allGraphs[pk].label === 'ИКР' ? 'ИК/Р' : allGraphs[pk].label
+        const generic = columns.get('')
+        columns.delete('')
+        const types = new Set([...Array.from(columns.keys()), ...graphs_pk.map(existingLabel)])
+        if (!types.size) columns.set('ОТВ', generic ?? new Map())
+        else if (generic?.size && types.size === 1) {
+            const target = Array.from(types)[0]
+            if (!columns.has(target)) columns.set(target, new Map())
+            generic.forEach((marks, student) => marks.forEach(mark => propose(columns.get(target)!, student, mark)))
+        }
+        if (types.has('ИК/Р') && !columns.get('ОТВ')?.size) columns.delete('ОТВ')
+        for (const scores of Array.from(columns.values())) {
+            scores.forEach((_, pk) => absences.delete(pk))
+        }
+        const canMarkMissing = roster.complete && !roster.ambiguous && roster.present.size > 0
 
         for (const pk of graphs_pk) {
-            const { label, scores } = allGraphs[pk]
-            if (absences.size && !columns.has(label)) columns.set(label, new Map())
+            const { scores } = allGraphs[pk]
+            const label = existingLabel(pk)
+            if ((absences.size || canMarkMissing) && !columns.has(label)) columns.set(label, new Map())
             for (const [id, cell] of Object.entries(scores)) {
                 const value = cell.score.toUpperCase()
                 if (/^[НПД-]$/.test(value)
@@ -288,7 +319,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
         }
 
         for (const [label, values] of Array.from(columns)) {
-            const existing = graphs_pk.filter(pk => allGraphs[pk].label === label)
+            const existing = graphs_pk.filter(pk => existingLabel(pk) === label)
             if (existing.length > 1) {
                 warnings.add(`${isoDate(date)} · ${label}: несколько одинаковых граф.`)
                 continue
@@ -299,7 +330,9 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
 
             for (const student of roster.students) {
                 const pk = student.pk
+                const before = graph ? allGraphs[graph].scores[pk]?.score ?? '' : ''
                 const proposed = new Set(values.get(pk))
+                if (canMarkMissing && !roster.present.has(pk) && !before) proposed.add('-')
                 absences.get(pk)?.forEach(mark => {
                     if (applicable(label, mark)) proposed.add(mark)
                 })
@@ -312,7 +345,6 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                     continue
                 }
                 const value = Array.from(proposed)[0]
-                const before = graph ? allGraphs[graph].scores[pk]?.score ?? '' : ''
                 if (value && value !== before.toUpperCase()) {
                     cells.push({ student: pk, before, value })
                 }
