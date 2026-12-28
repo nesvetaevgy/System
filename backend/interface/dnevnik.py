@@ -149,6 +149,13 @@ async def scan(context, progress):
     return {'tables': tables, 'warnings': warnings}
 
 
+def chrome_profile():
+    root = os.environ.get('LOCALAPPDATA')
+    if not root or not Path(root).is_absolute():
+        raise DiaryError('Не найдена папка локального профиля Windows.')
+    return Path(root) / 'SchoolJournal' / 'DnevnikChrome'
+
+
 class Reader(threading.Thread):
     """Keep Playwright's event loop running even between short HTTP requests."""
 
@@ -168,7 +175,9 @@ class Reader(threading.Thread):
     def run(self):
         try:
             asyncio.run(self.serve())
-        except (BrowserError, OSError, DiaryError):
+        except DiaryError as exc:
+            self.state = {'status': 'error', 'message': str(exc)}
+        except (BrowserError, OSError):
             self.state = {'status': 'error', 'message': 'Не удалось открыть Дневник.ру. Повторите подключение.'}
         finally:
             self.stopping.set()
@@ -189,12 +198,15 @@ class Reader(threading.Thread):
     async def serve(self):
         async with async_playwright() as playwright:
             try:
-                browser = await playwright.chromium.launch(channel='chrome', headless=False)
+                context = await playwright.chromium.launch_persistent_context(
+                    chrome_profile(), channel='chrome', headless=False,
+                    accept_downloads=False, no_viewport=True,
+                )
             except BrowserError:
-                browser = await playwright.chromium.launch(channel='msedge', headless=False)
-            async with browser:
-                context = await browser.new_context(accept_downloads=False, no_viewport=True)
-                page = await context.new_page()
+                raise DiaryError('Не удалось открыть профиль Дневник.ру. Проверьте установку Chrome '
+                                 'и закройте предыдущее окно импорта.') from None
+            async with context:
+                page = context.pages[0] if context.pages else await context.new_page()
                 try:
                     await navigate(page, START_PAGE)
                 except (BrowserError, DiaryError):
@@ -203,7 +215,7 @@ class Reader(threading.Thread):
                 expires = loop.time() + IDLE_SECONDS
                 task = None
                 try:
-                    while not self.stopping.is_set() and browser.is_connected() and context.pages:
+                    while not self.stopping.is_set() and context.pages:
                         if self.release.is_set():
                             if task:
                                 task.cancel()
@@ -233,7 +245,6 @@ class Reader(threading.Thread):
                     if task:
                         task.cancel()
                         await asyncio.gather(task, return_exceptions=True)
-                    await context.close()
 
     def detach(self):
         # Stop collecting data but keep the isolated window signed in.
