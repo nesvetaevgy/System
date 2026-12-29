@@ -85,7 +85,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
-                 '/interface/backup', '/interface/materials', '/interface/performance'):
+                 '/interface/backup', '/interface/materials', '/interface/performance', '/interface/programs'):
         probe(18086, path, 404)
 
 
@@ -202,7 +202,33 @@ for grade in '45545':
             page.reload()
             click('1 четверть')
             expect(page.locator('.mean').first).to_have_text('4,60')
-            click('Отчёты')
+            expect(page.locator('.top-actions > .admin-link:last-child')).to_be_visible()
+            click('Отчеты')
+            expect(page.locator('.report-menu button')).to_have_text(
+                ['Успеваемость', 'Выполнение программ', 'Анализ контрольных работ', 'КТП'])
+            click('Выполнение программ')
+            report = page.locator('.performance')
+            expect(report.locator('select').nth(1)).to_have_value('q1')
+            click('Предпросмотр')
+            expect(report.locator('tbody tr')).to_have_count(2)
+            expect(report.locator('tbody tr').first.locator('td')).to_have_text(
+                ['1', '6В', '1', '1', '100%', 'ОТВ - 5'])
+            page.set_viewport_size({'width': 320, 'height': 640})
+            self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
+            report.locator('select').nth(2).select_option(index=1)
+            expect(report.get_by_text('Скачать XLSX')).to_be_disabled()
+            click('Предпросмотр')
+            expect(report.locator('tbody tr')).to_have_count(1)
+            with page.expect_download() as downloaded:
+                click('Скачать XLSX')
+            with ZipFile(downloaded.value.path()) as book:
+                cells = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml')).findall('.//{*}row')[-1]
+                self.assertEqual([c.findtext('{*}v') or c.findtext('{*}is/{*}t') for c in cells],
+                                 ['1', '6В', '1', '1', '1.0', 'ОТВ - 5'])
+                self.assertEqual(cells[4].findtext('{*}f'), 'D7/C7')
+            page.get_by_role('dialog').get_by_label('Закрыть').click()
+            page.set_viewport_size({'width': 1440, 'height': 720})
+            click('Отчеты')
             expect(page.get_by_role('button', name='КТП')).to_be_disabled()
             click('Успеваемость')
             report = page.locator('.performance')
@@ -245,7 +271,7 @@ for grade in '45545':
             click('Разморозить')
             expect(row).not_to_have_attribute('data-frozen', 'true')
             expect(page.locator('.sheet-status')).to_contain_text('Всего: 1, активных: 1')
-            click('Отчёты')
+            click('Отчеты')
             click('Успеваемость')
             click('Предпросмотр')
             expect(report.locator('tbody td').nth(2)).to_have_text('1')
@@ -283,7 +309,7 @@ for grade in '45545':
             memo.get_by_text('Закрыть').click()
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
             editor.get_by_label('Закрыть').click()
-            click('Выгрузить материалы занятий')
+            click('Выгрузить материалы')
             for width in (320, 1440):
                 page.set_viewport_size({'width': width, 'height': 720})
                 for label in ('С', 'По'):
@@ -311,7 +337,7 @@ for grade in '45545':
                 self.assertNotIn('demo.txt', text)
                 self.assertIn('Файлы занятия:\n\nДомашнее задание:', text)
                 self.assertIn('Файлы ДЗ:\n\nПлохая работа на уроке:', text)
-            click('Резервные копии')
+            click('Резервная копия')
             with page.expect_download() as downloaded:
                 click('Сохранить')
             archive = downloaded.value
@@ -342,7 +368,7 @@ for grade in '45545':
                 expect(page.get_by_role('button', name='Добавить предмет')).to_be_visible()
                 expect(item).to_have_count(0)
             for action in ('Отмена', 'Заменить данные'):
-                click('Резервные копии')
+                click('Резервная копия')
                 with page.expect_file_chooser() as picker:
                     click('Восстановить')
                 picker.value.set_files({'name': archive.suggested_filename, 'mimeType': 'application/zip',

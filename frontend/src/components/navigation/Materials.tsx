@@ -17,7 +17,7 @@ export default function Materials(props: Selection) {
     const [open, setOpen] = useState(false)
     return <>
         <button className="button backup-trigger" disabled={!props.selectedClassPk}
-            onClick={() => setOpen(true)}>Выгрузить материалы занятий</button>
+            onClick={() => setOpen(true)}>Выгрузить материалы</button>
         {open && <MaterialsDialog {...props} close={() => setOpen(false)} />}
     </>
 }

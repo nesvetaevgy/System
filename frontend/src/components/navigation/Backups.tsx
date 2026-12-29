@@ -9,7 +9,7 @@ type Preview = { date: string, ticket: string }
 export default function Backups() {
     const [open, setOpen] = useState(false)
     return <>
-        <button type="button" className="button backup-trigger" onClick={() => setOpen(true)}>Резервные копии</button>
+        <button type="button" className="button backup-trigger" onClick={() => setOpen(true)}>Резервная копия</button>
         {open && <BackupDialog close={() => setOpen(false)} />}
     </>
 }

@@ -81,14 +81,19 @@ def report(subject, year, period, selected):
             notes.append(group.title + ': ' + ', '.join(messages))
     if not rows:
         raise ValueError
+    teacher = teacher_name(notes)
+    title = f'{year}/{year + 1} учебный год, {subject.title}, {dict(FinalGrade.PERIODS)[period]}'
+    return {'title': (teacher + ', ' if teacher else '') + title, 'rows': rows, 'notes': notes}
+
+
+def teacher_name(notes):
     profile = settings.JOURNAL_PASSWORD_FILE.with_name('.memo.json')
     teacher = ''
     if profile.is_file():
         teacher = json.loads(profile.read_text(encoding='utf-8-sig')).get('teacher', '').strip()
     if not teacher:
         notes.append('В локальном профиле не указано ФИО учителя.')
-    title = f'{year}/{year + 1} учебный год, {subject.title}, {dict(FinalGrade.PERIODS)[period]}'
-    return {'title': (teacher + ', ' if teacher else '') + title, 'rows': rows, 'notes': notes}
+    return teacher
 
 
 def ods(data):
@@ -120,7 +125,7 @@ def ods(data):
 
 @never_cache
 @require_POST
-def performance(request):
+def performance(request, *, build=report, export=ods, mime=MIME, filename="performance.ods"):
     if request.public_journal or not request.journal_token:
         raise PermissionDenied
     params = request.POST
@@ -131,7 +136,7 @@ def performance(request):
                 and period in dict(FinalGrade.PERIODS)):
             raise ValueError
         with transaction.atomic():
-            data = report(Subject.objects.get(pk=subject, archived_at=None), year, period, group)
+            data = build(Subject.objects.get(pk=subject, archived_at=None), year, period, group)
     except (ValueError, KeyError, Subject.DoesNotExist):
         return JsonResponse({'error': 'Проверьте предмет, период и состав классов.'}, status=400)
     version = sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
@@ -139,5 +144,5 @@ def performance(request):
         return JsonResponse({**data, 'version': version})
     if params['version'] != version:
         return JsonResponse({'error': 'Данные изменились. Обновите предпросмотр.'}, status=409)
-    return HttpResponse(ods(data), content_type=MIME,
-                        headers={'Content-Disposition': 'attachment; filename="performance.ods"'})
+    return HttpResponse(export(data), content_type=mime,
+                        headers={'Content-Disposition': f'attachment; filename="{filename}"'})

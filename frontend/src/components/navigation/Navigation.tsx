@@ -96,6 +96,7 @@ export default function Navigation(props: NavigationProps) {
                     <Dnevnik />
                     <Backups />
                     <Materials {...props} />
+                    <Reports {...props} />
                     <a className="admin-link" href="http://127.0.0.1:8000/admin/" target="_blank"
                         rel="noopener noreferrer" aria-label="Администрирование" title="Администрирование">
                         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -103,7 +104,6 @@ export default function Navigation(props: NavigationProps) {
                             <path fill="white" fillRule="evenodd" d="M11 3h3v15q-2 .5-4 .5-6 0-6-5.5t6-5.5h1zm0 7h-1q-3 0-3 3t3 3h1zm5-7h3v3h-3zm0 5h3v7q0 5-4 7l-2-2q3-1 3-5z" />
                         </svg>
                     </a>
-                    <Reports {...props} />
                 </>}
 
             </div>

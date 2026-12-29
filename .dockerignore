@@ -19,3 +19,4 @@
 **/*.sqlite3*
 **/*.log
 **/*.zip
+!backend/interface/xlsx/*.xml
