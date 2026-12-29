@@ -7,7 +7,7 @@ from zipfile import ZipFile
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
-from data.models import Class, File, Lesson, Subject
+from data.models import Class, File, Lesson, LessonPenalty, Student, Subject
 from .test_support import SignedInJournal
 
 
@@ -31,22 +31,41 @@ class MaterialsTests(SignedInJournal, TestCase):
         self.client.post('/interface/catalog_access', {'username': 'admin', 'password': password})
         for day, quarter in [(9, 1), (10, 1), (10, 1), (11, 2), (11, 1)]:
             lesson = Lesson.objects.create(subject_pk=subject, class_pk=group, date=f'2026-10-{day:02}',
-                quarter=quarter, theme='<script>', description='Карантин', transfer_reason='Ремонт',
-                tasks=[{'text': 'Задача', 'answer': 'Ответ'}], homework='Повторить')
-        for relation, name in [(lesson.files_pk, 'memo.docx'), (lesson.homework_files_pk, 'task.pdf')]:
+                quarter=quarter)
+        lesson.theme_fact = 'Дроби'
+        lesson.theme = 'Доли & проценты'
+        lesson.description = 'Строка 1\r\nСтрока 2'
+        lesson.transfer_reason = 'Карантин'
+        lesson.homework = '№ 2\n№ 3'
+        lesson.save()
+        for name, note, cancelled in [('Анна', 'Причина 1', False), ('Иван', 'Причина 2', False),
+                                      ('Олег', 'Отменённая запись', True)]:
+            pupil = Student.objects.create(class_pk=group, lastname='Пример', firstname=name, contacts=[])
+            LessonPenalty.objects.create(student=pupil, lesson=lesson, note=note, cancelled=cancelled)
+        memo = 'Докладная_11.10.2026_abC1234.docx'
+        for relation, name in [(lesson.files_pk, memo), (lesson.homework_files_pk, 'задача.pdf')]:
             (media / name).write_bytes(name.encode())
             relation.add(File.objects.create(file=name))
         self.assertEqual(export(start='2026-10-12').status_code, 400)
         self.assertEqual(export(group=group.pk + 1).status_code, 400)
         with ZipFile(BytesIO(b''.join(export().streaming_content))) as archive:
-            pages = [p for p in archive.namelist() if p.endswith('.html')]
+            self.assertFalse(any(p.endswith('.html') for p in archive.namelist()))
+            pages = [p for p in archive.namelist() if p.endswith('/Занятие.txt')]
             self.assertEqual(len(set(pages)), 3)
             self.assertIn('/Тест_А/6А/11.10.2026', pages[-1])
-            html = archive.read(pages[-1]).decode()
-            for item in ['Отменено', 'Ремонт', '&lt;script&gt;', 'Повторить', 'Задача', 'Ответ', 'memo.docx', 'task.pdf']:
-                self.assertIn(item, html)
-            self.assertNotIn('<script>', html)
-            for name in ['memo.docx', 'task.pdf']:
+            empty = archive.read(pages[0]).decode('utf-8')
+            self.assertEqual(empty.count(':\n—'), 8)
+            self.assertIn('Докладная: нет файла', empty)
+            folder = pages[-1].rsplit('/', 1)[0]
+            doc, task = [next(p.split('/')[-1] for p in archive.namelist()
+                              if p.startswith(folder + '/') and p.endswith(name)) for name in (memo, 'задача.pdf')]
+            self.assertEqual(archive.read(pages[-1]).decode('utf-8'), (
+                'Фактическая тема:\nДроби\n\nТема по программе:\nДоли & проценты\n\n'
+                'Причина переноса:\nКарантин\n\nОписание занятия:\nСтрока 1\nСтрока 2\n\n'
+                f'Файлы занятия:\n{doc}\n\nДомашнее задание:\n№ 2\n№ 3\n\nФайлы ДЗ:\n{task}\n\n'
+                'Плохая работа на уроке:\nПример Анна — Причина 1\nПример Иван — Причина 2\n'
+                f'Докладная: сформирована\n{doc}\n'))
+            for name in [memo, 'задача.pdf']:
                 self.assertEqual(archive.read(next(p for p in archive.namelist() if p.endswith(name))), name.encode())
-        (media / 'task.pdf').unlink()
+        (media / 'задача.pdf').unlink()
         self.assertEqual(export().status_code, 400)

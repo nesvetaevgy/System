@@ -1,5 +1,4 @@
 from datetime import date
-from html import escape
 from pathlib import Path
 import re
 from shutil import copyfileobj
@@ -20,9 +19,8 @@ from data.models import Lesson
 from .catalog import grant_key
 
 
-CANCELLED = re.compile(
-    r'(?:(?:урок|занятие)\s+)?(?:отмена(?:\s+(?:урока|занятия))?|отмен[её]н[оа]?|не состоится|карантин)'
-    r'(?:[.!]|\s*[:—–-].*|\s+(?:из-за|по причине|в связи с)\s+.+)?', re.I)
+# Django replaces spaces with underscores and adds a suffix on filename collisions.
+MEMO = re.compile(r'Докладная[ _]\d{2}\.\d{2}\.\d{4}(?:_\w+)?\.docx', re.I)
 
 
 def safe(value):
@@ -32,23 +30,12 @@ def safe(value):
     return name
 
 
-def page(lesson, archive, folder):
-    title = escape(str(lesson))
-    parts = ['<!doctype html><html lang="ru"><meta charset="utf-8">',
-             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">',
-             '<meta name="viewport" content="width=device-width, initial-scale=1">',
-             '<style>body{font:16px/1.5 Arial;margin:2em auto;padding:0 1em;max-width:48em;overflow-wrap:anywhere}'
-             'h1,h2{color:navy}p{white-space:pre-wrap;border-bottom:1px solid #ccc;padding-bottom:.5em}</style>',
-             f'<title>{title}</title><h1>{title}</h1>']
+def lesson_text(lesson, archive, folder):
+    memos = []
 
-    def row(label, value):
-        if isinstance(value, bool):
-            value = 'Да' if value else 'Нет'
-        parts.append(f'<p><b>{escape(label)}</b><br>{escape(str(value or "—"))}</p>')
-
-    def files(label, relation):
+    def files(label, relation, *, check_memos=False):
         names = []
-        for obj in relation.all():
+        for obj in relation.order_by('pk'):
             path = Path(obj.file.path)
             if not path.resolve().is_relative_to(Path(settings.MEDIA_ROOT).resolve()) or not path.is_file():
                 raise OSError
@@ -56,37 +43,30 @@ def page(lesson, archive, folder):
             with path.open('rb') as src, archive.open(folder + name, 'w') as dst:
                 copyfileobj(src, dst)
             names.append(name)
-        row(label, '\n'.join(names))
+            if check_memos and MEMO.fullmatch(path.name):
+                memos.append(name)
+        return names
 
-    cancelled = any(CANCELLED.fullmatch(text.strip()) for text in (lesson.theme_fact, lesson.description))
-    row('Четверть', lesson.quarter)
-    row('Статус', 'Отменено' if cancelled else 'Без отметки об отмене')
-    row('Фактическая тема', lesson.theme_fact)
-    row('Тема по программе', lesson.theme)
-    row('Причина переноса', lesson.transfer_reason)
-    row('Описание занятия', lesson.description)
-    files('Файлы занятия', lesson.files_pk)
-    row('Домашнее задание', lesson.homework)
-    files('Файлы ДЗ', lesson.homework_files_pk)
-    for label, field in [('Сдаем тетради', lesson.pick_notebooks), ('Меняемся тетрадями', lesson.change_notebooks),
-                         ('Первое занятие', lesson.first_lesson), ('Последнее занятие', lesson.last_lesson)]:
-        row(label, field)
-    for item in lesson.puncts:
-        row(item['title'], item['checked'])
-    for i, task in enumerate(lesson.tasks, 1):
-        parts.append(f'<h2>Задание {i}</h2>')
-        for key, label in [('text', 'Текст'), ('answer', 'Ответ'), ('student_fullname', 'Ученик')]:
-            row(label, task.get(key))
-        for name, points in task.get('yokes', {}).items():
-            row(name, points)
-    parts.append('<h2>Плохая работа на уроке</h2>')
-    for entry in lesson.lessonpenalty_set.filter(cancelled=False).select_related('student'):
-        row(f'{entry.student.lastname} {entry.student.firstname}', entry.note)
-    for graph in lesson.graphs_pk.all():
-        parts.append(f'<h2>Графа {escape(graph.display_label(graph.label))}</h2>')
-        row('Примечание', graph.note)
-        files(f'Графа {graph.pk}', graph.files_pk)
-    return ''.join(parts) + '</html>'
+    ordinary = files('Файлы занятия', lesson.files_pk, check_memos=True)
+    for graph in lesson.graphs_pk.order_by('pk'):
+        ordinary.extend(files(f'Графа {graph.pk}', graph.files_pk))
+    homework = files('Файлы ДЗ', lesson.homework_files_pk)
+    entries = lesson.lessonpenalty_set.filter(cancelled=False).select_related('student').order_by('pk')
+    observations = [f'{e.student.lastname} {e.student.firstname} — {e.note or "причина не указана"}'
+                    for e in entries]
+    memo = 'сформирована\n' + '\n'.join(memos) if memos else 'нет файла'
+    fields = [
+        ('Фактическая тема', lesson.theme_fact),
+        ('Тема по программе', lesson.theme),
+        ('Причина переноса', lesson.transfer_reason),
+        ('Описание занятия', lesson.description),
+        ('Файлы занятия', '\n'.join(ordinary)),
+        ('Домашнее задание', lesson.homework),
+        ('Файлы ДЗ', '\n'.join(homework)),
+        ('Плохая работа на уроке', '\n'.join(observations or ['—']) + '\nДокладная: ' + memo),
+    ]
+    text = '\n\n'.join(f'{label}:\n{value or "—"}' for label, value in fields)
+    return (text.replace('\r\n', '\n').replace('\r', '\n') + '\n').encode('utf-8')
 
 
 @never_cache
@@ -120,7 +100,7 @@ def materials(request):
             for lesson in lessons:
                 folder = (f'{root}/{safe(lesson.subject_pk)}/{safe(lesson.class_pk)}/'
                           f'{lesson.date:%d.%m.%Y} №{lesson.pk}/')
-                archive.writestr(folder + 'Занятие.html', page(lesson, archive, folder))
+                archive.writestr(folder + 'Занятие.txt', lesson_text(lesson, archive, folder))
                 if out.tell() > 512 * 1024**2:
                     raise OSError
         out.seek(0)

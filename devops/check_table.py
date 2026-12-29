@@ -223,14 +223,29 @@ class TableTest(TestCase):
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
             editor.get_by_label('Закрыть').click()
             click('Выгрузить материалы занятий')
+            for width in (320, 1440):
+                page.set_viewport_size({'width': width, 'height': 720})
+                for label in ('С', 'По'):
+                    field = page.get_by_label(label, exact=True)
+                    expect(field).to_be_visible()
+                    expect(field).to_have_css('padding', '8px 12px')
+                    self.assertTrue(field.evaluate("""el => {
+                        const rect = el.getBoundingClientRect()
+                        return rect.left >= 0 && rect.right <= innerWidth &&
+                            el.scrollWidth <= el.clientWidth && !!el.value
+                    }"""))
             with page.expect_download() as downloaded:
                 click('Скачать ZIP')
             with ZipFile(downloaded.value.path()) as materials:
                 self.assertEqual(materials.read(next(p for p in materials.namelist() if p.endswith('.docx'))),
                                  document.value.path().read_bytes())
                 self.assertEqual(materials.read(next(p for p in materials.namelist() if p.endswith('demo.txt'))), b'example')
-                self.assertIn('Материалы тестового урока', materials.read(
-                    next(p for p in materials.namelist() if p.endswith('.html'))).decode())
+                self.assertFalse(any(p.endswith('.html') for p in materials.namelist()))
+                text = materials.read(next(p for p in materials.namelist() if p.endswith('/Занятие.txt'))).decode()
+                self.assertIn('Материалы тестового урока', text)
+                self.assertIn('Пример Новый — Тестовая причина', text)
+                memo_name = next(p for p in materials.namelist() if p.endswith('.docx')).split('/')[-1]
+                self.assertIn('Докладная: сформирована\n' + memo_name, text)
             click('Резервные копии')
             with page.expect_download() as downloaded:
                 click('Сохранить')
