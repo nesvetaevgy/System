@@ -9,7 +9,12 @@ type Preview = { date: string, ticket: string }
 export default function Backups() {
     const [open, setOpen] = useState(false)
     return <>
-        <button type="button" className="button backup-trigger" onClick={() => setOpen(true)}>Резервная копия</button>
+        <button type="button" className="button backup-trigger file-action" onClick={() => setOpen(true)}>
+            <svg viewBox="0 0 12 12" aria-hidden="true" shapeRendering="crispEdges">
+                <path fill="currentColor" fillRule="evenodd" d="M0 1h12v4h-1v6H1V5H0zM1 2v1h10V2zM2 5v5h8V5zM4 6h4v1H4z" />
+            </svg>
+            Резервная копия
+        </button>
         {open && <BackupDialog close={() => setOpen(false)} />}
     </>
 }

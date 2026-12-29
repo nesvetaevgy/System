@@ -74,6 +74,8 @@
     box-shadow: 0 1px white;
 }
 #navigation .top-actions { gap: 3px; }
+#navigation .top-actions .file-action { gap: 4px; padding-inline: 4px; }
+#navigation .top-actions .file-action svg { flex: none; width: 12px; height: 12px; }
 #navigation .top-actions :is(.csv-trigger, .diary-sync) {
     display: inline-flex;
     align-items: center;

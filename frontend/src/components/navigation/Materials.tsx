@@ -16,8 +16,13 @@ interface Selection {
 export default function Materials(props: Selection) {
     const [open, setOpen] = useState(false)
     return <>
-        <button className="button backup-trigger" disabled={!props.selectedClassPk}
-            onClick={() => setOpen(true)}>Выгрузить материалы</button>
+        <button className="button backup-trigger file-action" disabled={!props.selectedClassPk}
+            onClick={() => setOpen(true)}>
+            <svg viewBox="0 0 12 12" aria-hidden="true" shapeRendering="crispEdges">
+                <path fill="currentColor" d="M5 0h2v5h3L6 9 2 5h3zM0 8h2v2h8V8h2v4H0z" />
+            </svg>
+            Выгрузить материалы
+        </button>
         {open && <MaterialsDialog {...props} close={() => setOpen(false)} />}
     </>
 }
