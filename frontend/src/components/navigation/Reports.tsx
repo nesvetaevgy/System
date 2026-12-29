@@ -29,8 +29,13 @@ export default function Reports(props: Selection) {
     const [anchor, setAnchor] = useState<HTMLButtonElement>()
     const [open, setOpen] = useState<'programs' | 'performance'>()
     return <>
-        <button className="button backup-trigger" aria-haspopup="dialog"
-            onClick={event => setAnchor(event.currentTarget)}>Отчеты</button>
+        <button className="button backup-trigger file-action" aria-haspopup="dialog"
+            onClick={event => setAnchor(event.currentTarget)}>
+            <svg viewBox="0 0 12 12" aria-hidden="true" shapeRendering="crispEdges">
+                <path fill="currentColor" fillRule="evenodd" d="M1 0h7l3 3v9H1zM2 1v10h8V4H7V1zM3 2h3v1H3zM3 5h6v5H3zM4 6v1h1V6zM6 6v1h2V6zM4 8v1h1V8zM6 8v1h2V8z" />
+            </svg>
+            Отчеты
+        </button>
         {anchor && <Window98 title="Отчеты" anchor={anchor} cancel={() => setAnchor(undefined)}>
             <div className="catalog-form report-menu">
                 <button data-initial onClick={() => { setAnchor(undefined); setOpen('performance') }}>Успеваемость</button>
