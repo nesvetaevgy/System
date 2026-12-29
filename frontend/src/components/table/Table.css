@@ -235,10 +235,10 @@
 #app .score-picker .score-keys button:is(.reason, .no-reason, .late) {
     color: var(--score-blue-bg);
 }
-.table-score:is(.red, .yellow, .green, .blue):is([value="2"], [value="3"], [value="4"], [value="5"]),
-#app .score-picker .score-keys button:is([value="2"], [value="3"], [value="4"], [value="5"]) {
+.mean > span:is(.red, .yellow, .green, .blue),
+.table-score.red[value="2"], .table-score.green[value="4"],
+#app .score-picker .score-keys button:is([value="2"], [value="4"]) {
     color: white;
-    text-shadow: -1px 0 black, 1px 0 black, 0 -1px black, 0 1px black;
 }
 .table-score.no-reason:is([value="Н"], [value="н"]),
 #app .score-picker .score-keys button[value="Н"],
@@ -303,7 +303,6 @@
 
 .suggestion:not(:focus-within) .table-score {
     color: transparent;
-    text-shadow: none;
     background-color: transparent;
 }
 

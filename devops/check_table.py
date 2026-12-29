@@ -204,12 +204,9 @@ class TableTest(TestCase):
                 })""")
                 self.assertEqual({value for value, *_ in grades}, set('12345'))
                 for value, color, bg, shadow in grades:
-                    if value == '1':
-                        self.assertEqual(color, 'rgb(0, 0, 0)')
-                        continue
-                    self.assertEqual(bg, palette[value])
-                    self.assertEqual(color, 'rgb(255, 255, 255)')
-                    self.assertIn('rgb(0, 0, 0)', shadow)
+                    self.assertEqual(bg, palette['2' if value == '1' else value])
+                    self.assertEqual(color, 'rgb(0, 0, 0)' if value in ('1', '3') else 'rgb(255, 255, 255)')
+                    self.assertEqual(shadow, 'none')
 
             def check_marks(items):
                 colors = items.evaluate_all('els => els.map(el => [el.value, getComputedStyle(el).color])')
@@ -219,6 +216,11 @@ class TableTest(TestCase):
                         self.assertEqual(color, blue)
 
             check_grades(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'))
+            means = table.locator('.mean > span:is(.red,.yellow,.green,.blue)')
+            expect(means).to_have_count(5)
+            for mean in means.all():
+                expect(mean).to_have_css('color', 'rgb(255, 255, 255)')
+                expect(mean).to_have_css('text-shadow', 'none')
             check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.blue,.yellow)'), 2)
             blue = table.locator('.table-score.blue').first.evaluate('el => getComputedStyle(el).backgroundColor')
             self.assertEqual(blue, 'rgb(0, 0, 128)')
