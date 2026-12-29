@@ -341,6 +341,7 @@ class TableTest(TestCase):
         )
         data['allGraphs'][1]['scores'] = {2: {'score': '+2', 'note': ''}, 3: {'score': '-1', 'note': ''}}
         errors, writes = [], []
+        homework_only = False
 
         def intercept(route):
             request = route.request
@@ -363,6 +364,12 @@ class TableTest(TestCase):
                 return route.continue_()
             if request.url == ORIGIN + '/interface/dnevnik':
                 action = request.post_data_json['action']
+                if action == 'apply':
+                    self.assertEqual(request.post_data_json['tasks'], [
+                        dict(lesson=1, group=1, subject=1, date='2026-09-01', token='example')])
+                    return route.fulfill(json={'ok': True, 'result': {
+                        'changes': [], 'lessons': [], 'removed': [],
+                        'tasks': {'1': {'homework': 'Решить', 'files': {'72': 'example.pdf'}}}}})
                 self.assertIn(action, ('sync', 'close'))
                 result = {'status': 'ready', 'warnings': [], 'tables': [{
                     'group': '7А', 'subject': 'Информатика', 'lessons': [{
@@ -375,8 +382,14 @@ class TableTest(TestCase):
                         'date': '2026-10-13', 'label': '13.10', 'theme': 'Сложение', 'rows': [],
                     }],
                 }]}
+                if homework_only:
+                    result['tables'][0]['lessons'] = [dict(date='2026-09-01', label='', rows=[],
+                        assignment=dict(token='example', text='Решить', names=['example.pdf']))]
                 return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
             if request.method == 'GET':
+                if request.url == ORIGIN + '/mediafiles/example.pdf':
+                    return route.fulfill(body=b'%PDF-test', content_type='application/pdf',
+                                         headers={'Content-Disposition': 'attachment; filename=example.pdf'})
                 if request.url == ORIGIN + '/interface/get_catalog':
                     return route.fulfill(json={'ok': True, 'result': {
                         key: data[key] for key in ('allSubjects', 'allClasses', 'allStudents')}})
@@ -589,8 +602,20 @@ class TableTest(TestCase):
             expect(cell).to_have_value('5')
             self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': '5'}])
             self.check_editor(page, table)
+            homework_only = True
+            page.locator('.diary-sync').click()
+            expect(page.get_by_text('01.09 · Решить · example.pdf')).to_be_visible()
+            page.get_by_text('Подтвердить', exact=True).click()
+            expect(page.locator('.diary-review')).to_have_count(0)
             table.evaluate('el => el.scrollTo(0, 0)')
             page.locator('.table-lesson_date').first.click()
+            expect(page.get_by_placeholder('Домашнее задание')).to_have_value('Решить')
+            files = page.get_by_role('group', name='Файлы домашнего задания')
+            link = files.get_by_role('link', name='example.pdf')
+            expect(link).to_have_attribute('href', '/mediafiles/example.pdf')
+            with page.expect_download() as downloaded:
+                link.click()
+            self.assertEqual(downloaded.value.path().read_bytes(), b'%PDF-test')
             expect(page.locator('#dialog-big')).to_have_css('background-image', 'none')
             expect(page.locator('.task-add')).to_have_css('background-image', 'none')
             page.locator('.learn-toggle').click()

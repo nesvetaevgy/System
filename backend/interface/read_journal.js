@@ -3,12 +3,15 @@
     const empty = {tables: [], links: []}
     function homework(cell) {
         if (!cell) return {}
-        const links = Array.from(cell.querySelectorAll('a[href]')).slice(0, 10)
-        const attachments = links.map(a => ({url: a.href, name: a.download ||
-            [text(a), a.title].find(name => /\.\w{2,5}$/.test(name)) || ''}))
+        const links = Array.from(cell.querySelectorAll('a[href]'))
+            .filter(a => !/\/homework\/?$/i.test(a.pathname)).slice(0, 10)
+        const attachments = links.map(a => ({url: a.href, name:
+            [a.download, a.title, text(a)].find(name => /\.\w{2,5}$/.test(name))
+                ?.replace(/\s+(\.\w{2,5})$/, '$1') || ''}))
         const copy = cell.cloneNode(true)
         copy.querySelectorAll('a,script,style').forEach(node => node.remove())
-        const task = copy.textContent.trim().slice(0, 4000)
+        const task = copy.textContent.replace(/[\u2066-\u2069]/g, '')
+            .replace(/\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку\s*$/i, '').trim().slice(0, 4000)
         return task || attachments.length ? {task, attachments} : {}
     }
     if (location.protocol !== 'https:' || !/(^|\.)dnevnik\.ru$/.test(location.hostname)) return empty

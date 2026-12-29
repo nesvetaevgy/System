@@ -85,6 +85,33 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         self.assertEqual([item['name'] for item in lesson['files']], ['task.pdf'])
         self.assertTrue(result['warnings'])
 
+    async def test_plan_cdn_without_cors_and_homework_card(self):
+        url = 'https://b4.csdnevnik.ru/' + 'a' * 32 + '.pdf?lesson_id=11&homework_id=12'
+        requests = []
+
+        async def respond(route):
+            requests.append(route.request.url)
+            await route.fulfill(content_type='application/pdf', body=b'%PDF-test')
+
+        await self.show('journal', f'''
+            <title>7 А, Алгебра</title>
+            <table><tr><th>№</th><th>Дата</th><th>Тема урока</th>
+            <th>Домашнее задание к следующему уроку</th></tr>
+            <tr><td>1</td><td>01.09.2026</td><td>Счёт</td><td>Решить
+            <a href="/v2/r/test/homework?school=1&work=12"><img></a>
+            <a href="{url}">Пример <span>.pdf</span></a><a href="{url}">Пример.pdf</a>
+            <div>+ ДЗ к след. \u2068уроку\u2069</div></td></tr>
+            <tr><td>2</td><td>02.09.2026</td><td>Итог</td><td>+ ДЗ к след. уроку</td></tr></table>''')
+        await self.context.route('**/*', respond)
+        report = await scan(self.context, lambda _: None)
+        first, second = report['tables'][0]['lessons']
+        self.assertEqual(requests, [url])
+        self.assertEqual(first['task'], 'Решить')
+        self.assertEqual(first['files'], [{'name': 'Пример.pdf', 'data': 'JVBERi10ZXN0'}])
+        self.assertNotIn('task', second)
+        self.assertFalse(report['warnings'])
+        self.assertEqual(len(self.context.pages), 1)
+
     async def test_home_opens_once_and_keeps_window_after_denial(self):
         page = await self.context.new_page()
         requests = []
