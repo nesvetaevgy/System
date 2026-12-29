@@ -241,7 +241,7 @@ export function useReview(selection: Selection) {
                     setAllLessons(current => current.map(item => {
                         const task = updates[item.pk]
                         return task ? { ...item, fields: { ...item.fields, homework: task.homework,
-                            files_pk: Object.keys(task.files).map(Number) } } : item
+                            homework_files_pk: Object.keys(task.files).map(Number) } } : item
                     }))
                 }
             }

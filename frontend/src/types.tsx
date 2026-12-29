@@ -52,6 +52,7 @@ export interface Lesson {
         tasks: Task[]
         penalties?: LessonPenalty[]
         homework: string
+        homework_files_pk?: Pk[]
         pick_notebooks: boolean
         change_notebooks: boolean
         first_lesson: boolean

@@ -39,6 +39,8 @@ urlpatterns = [
     path('delete_lesson_graph', views.delete_lesson_graph),
     path('update_lesson_description', views.update_lesson_description),
     path('upload_lesson_files', views.upload_lesson_files),
+    path('upload_homework_files', views.upload_homework_files),
+    path('delete_homework_file', views.delete_homework_file),
     path('delete_lesson_file', views.delete_lesson_file),
     path('update_lesson_tasks', views.update_lesson_tasks),
     path('update_lesson_homework', views.update_lesson_homework),

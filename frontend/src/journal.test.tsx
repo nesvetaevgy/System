@@ -395,6 +395,8 @@ test('таблица без повторной шапки и заметок, п�
     const homework = screen.getByLabelText('Домашнее задание')
     expect(description.compareDocumentPosition(attach) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(attach.compareDocumentPosition(homework) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const homeworkFiles = screen.getByLabelText('Прикрепить файл домашнего задания')
+    expect(homework.compareDocumentPosition(homeworkFiles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(axios.post).not.toHaveBeenCalled()
 })
 
@@ -628,5 +630,28 @@ test('крестик удаляет только выбранное вложен
     await waitFor(() => expect(screen.queryByText('План #1.pdf')).toBeNull())
     expect(screen.getByRole('link', { name: 'Схема.pdf' })).toBeTruthy()
     expect(axios.post).toHaveBeenCalledTimes(1)
-    expect(axios.post).toHaveBeenCalledWith('/interface/delete_lesson_file', { file_pk: 51 })
+    expect(axios.post).toHaveBeenCalledWith('/interface/delete_lesson_file', { file_pk: 51, lesson_pk: 10 })
+})
+
+test('файлы ДЗ добавляются и удаляются отдельно от материалов урока', async () => {
+    const lesson = journal.allLessons[0]
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
+        ...journal, allLessons: [{ ...lesson, fields: { ...lesson.fields, files_pk: [51] } }],
+        allFiles: { 51: { file: 'План.pdf' } },
+    } } })
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: [{ pk: 52, fields: { file: 'Задачи.pdf' } }] } })
+        .mockResolvedValueOnce({ data: { result: null } })
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: '10.09' }))
+    const files = within(screen.getByRole('group', { name: 'Файлы домашнего задания' }))
+    fireEvent.change(files.getByLabelText('Прикрепить файл домашнего задания'), {
+        target: { files: [new File(['test'], 'Задачи.pdf')] },
+    })
+    expect(await files.findByRole('link', { name: 'Задачи.pdf' })).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledWith('/interface/upload_homework_files', expect.any(FormData))
+    expect(files.queryByText('План.pdf')).toBeNull()
+    fireEvent.click(files.getByRole('button', { name: 'Удалить файл Задачи.pdf' }))
+    await waitFor(() => expect(files.queryByText('Задачи.pdf')).toBeNull())
+    expect(axios.post).toHaveBeenCalledWith('/interface/delete_homework_file', { file_pk: 52, lesson_pk: 10 })
+    expect(screen.getByRole('link', { name: 'План.pdf' })).toBeTruthy()
 })

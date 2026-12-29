@@ -11,6 +11,50 @@ from .models import Class, Lesson, Student, Subject
 
 
 class JournalTests(TestCase):
+    def test_confirmed_pairs_are_local_and_keep_history(self):
+        from .management.commands.unify_sixth import reconcile
+        from .models import Enrollment, FinalGrade, Freeze, LessonPenalty
+        group, other = (Class.objects.create(title=t) for t in ('6А', '6В'))
+        info, math = (Subject.objects.create(title=t) for t in ('Информатика', 'Математика'))
+        for subject in (info, math):
+            subject.classes_pk.add(group, other)
+
+        def pupil(cls, subject, name):
+            person = Student.objects.create(class_pk=cls, firstname=name, lastname='Тест', contacts=[])
+            person.subjects_pk.add(subject)
+            return person
+
+        keep, old = (pupil(group, subject, 'Пример') for subject in (info, math))
+        stranger = pupil(other, math, 'Пример')
+        extra = Class.objects.create(title='Группа')
+        math.classes_pk.add(extra)
+        link = Enrollment.objects.create(student=old, group=extra, subject=math)
+        for subject in (info, math, math):
+            pupil(group, subject, 'Совпадение')
+        for person, subject, mark in ((keep, info, '5'), (old, math, 'Н')):
+            Freeze.objects.create(student=person, group=group, start=date(2026, 9, 3))
+            lesson = Lesson.objects.create(subject_pk=subject, class_pk=group, quarter=1,
+                date=date(2026, 9, 1), tasks=[{'recipient_ids': {'Пример': person.pk}}])
+            lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=person, score=mark, note='тест')
+        penalty = LessonPenalty.objects.create(student=old, lesson=lesson, cancelled=True)
+        final = FinalGrade.objects.create(student_pk=old, subject_pk=math, class_pk=group, year=2026, period='q1', grade=4)
+        self.assertEqual(reconcile(group, info, math)[0], 1)
+        self.assertTrue(Student.objects.filter(pk=old.pk).exists())
+        count, review = reconcile(group, info, math, True)
+        self.assertEqual((count, len(review)), (1, 1))
+        self.assertEqual(reconcile(group, info, math, True)[0], 0)
+        for record in (link, penalty, final, lesson):
+            record.refresh_from_db()
+        self.assertEqual((link.student_id, penalty.student_id, final.student_pk_id), (keep.pk,) * 3)
+        self.assertEqual(lesson.tasks[0]['recipient_ids']['Пример'], keep.pk)
+        self.assertEqual(Freeze.objects.get().student_id, keep.pk)
+        self.assertEqual(Student.roster(other, math).get(), stranger)
+        self.assertEqual(Student.objects.filter(firstname='Совпадение').count(), 3)
+        for row in Lesson.objects.all():
+            score = row.graphs_pk.get().scores_pk.get()
+            self.assertEqual((score.student_pk_id, score.score, score.note),
+                             (keep.pk, '5' if row.subject_pk == info else 'Н', 'тест'))
+
     def test_defaults_are_independent(self):
         group = Class()
         group.desks[0]['lastname'] = 'X'

@@ -47,7 +47,7 @@ def get_all_students():
 
 
 def get_all_lessons():
-    return records(Lesson.objects.order_by('date').prefetch_related('graphs_pk', 'files_pk'))
+    return records(Lesson.objects.order_by('date').prefetch_related('graphs_pk', 'files_pk', 'homework_files_pk'))
 
 
 def get_all_graphs():
@@ -79,21 +79,31 @@ def toggle_lesson(lesson_pk, field):
         raise Lesson.DoesNotExist
 
 
-def upload_files(owner, files):
+def upload_files(owner, files, relation='files_pk'):
     created = []
     for index in range(MAX_FILES):
         key = f'file_{index}'
         if key in files:
             attachment = File.objects.create(file=files[key])
-            owner.files_pk.add(attachment)
+            getattr(owner, relation).add(attachment)
             created.append(attachment)
     return records(created)
 
 
-def delete_file(file_pk):
-    attachment = File.objects.get(pk=file_pk)
-    attachment.file.delete(save=False)
+@transaction.atomic
+def delete_file(file_pk, relation, owner_pk=None):
+    attachment = File.objects.select_for_update().filter(pk=file_pk).first()
+    if not attachment:
+        raise ValidationError('Файл не найден.')
+    owners = getattr(attachment, relation)
+    links = owners.all() if owner_pk is None else owners.filter(pk=owner_pk)
+    if links.count() != 1:
+        raise ValidationError('Проверьте принадлежность файла.')
+    owners.remove(links.get())
+    if attachment.lesson_set.exists() or attachment.graph_set.exists() or attachment.homework_lessons.exists():
+        return
     attachment.delete()
+    transaction.on_commit(lambda: attachment.file.delete(save=False))
 
 
 def applies_to_graph(mark, label):
@@ -245,7 +255,7 @@ def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
         quarter=quarter,
         **fields,
     )
-    return created_record(lesson, graphs_pk=[], files_pk=[])
+    return created_record(lesson, graphs_pk=[], files_pk=[], homework_files_pk=[])
 
 
 @transaction.atomic

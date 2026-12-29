@@ -193,6 +193,10 @@ export function DialogBigLesson(props: {
             </div>
             {props.learn && <List element={<>{renderChecks(checklist.summary)}</>} />}
             <InputText placeholder="Домашнее задание" defaultValue={lesson.fields.homework} onBlur={saveText('homework')} />
+            <div className="lesson-files" role="group" aria-label="Файлы домашнего задания">
+                <Attachments kind="homework" pk={lesson.pk} ids={lesson.fields.homework_files_pk ?? []}
+                    update={change => updateFields(fields => ({ homework_files_pk: change(fields.homework_files_pk ?? []) }))} />
+            </div>
             {props.learn && <List element={<>{renderChecks(checklist.end)}</>} />}
             {!props.learn && <List element={<>
                 <InputCheckbox

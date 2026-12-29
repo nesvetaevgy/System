@@ -256,6 +256,15 @@ class TableTest(TestCase):
         expect(editor.locator('.work-heading')).to_have_css('font-size', '13px')
         expect(editor.locator('.work-heading')).to_have_css('font-weight', '700')
         expect(editor.get_by_placeholder('Причина переноса')).to_be_visible()
+        homework = editor.get_by_placeholder('Домашнее задание')
+        files = editor.get_by_role('group', name='Файлы домашнего задания')
+        self.assertTrue(homework.evaluate("el => el.nextElementSibling.matches('.lesson-files')"))
+        upload = files.get_by_label('Прикрепить файл домашнего задания')
+        upload.set_input_files({'name': 'task.pdf', 'mimeType': 'application/pdf', 'buffer': b'test'})
+        expect(files.get_by_role('link')).to_have_attribute('href', '/mediafiles/task.pdf')
+        expect(editor.locator('.lesson-files').first.get_by_role('link')).to_have_count(0)
+        files.get_by_label('Удалить файл task.pdf').click()
+        expect(files.get_by_role('link')).to_have_count(0)
         button = editor.locator('.task-add')
         expect(button).to_have_css('background-image', 'none')
         button.hover()
@@ -315,6 +324,11 @@ class TableTest(TestCase):
 
         def intercept(route):
             request = route.request
+            if request.url == ORIGIN + '/interface/upload_homework_files':
+                return route.fulfill(json={'ok': True, 'result': [{'pk': 71, 'fields': {'file': 'task.pdf'}}]})
+            if request.url == ORIGIN + '/interface/delete_homework_file':
+                self.assertEqual(request.post_data_json['file_pk'], 71)
+                return route.fulfill(json={'ok': True, 'result': None})
             if request.url == ORIGIN + '/interface/memo_profile':
                 return route.fulfill(json={'ok': True, 'result': dict(teacher='Тестовый Учитель', school='Школа',
                                                                       director='Директор', signature='Подпись')})

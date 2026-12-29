@@ -136,7 +136,10 @@ def save_tasks(tasks, pending, group, subject, written):
             lesson.homework = row['text']
             lesson.save(update_fields=['homework'])
         existing = {}
-        for item in lesson.files_pk.all():
+        # Older imports used the general lesson field. Reuse matching content without
+        # removing a teacher's original link or copying the bytes a second time.
+        attachments = [*lesson.files_pk.all(), *lesson.homework_files_pk.all()] if row['files'] else []
+        for item in attachments:
             try:
                 with item.file.open('rb') as stream:
                     digest = sha256()
@@ -148,6 +151,7 @@ def save_tasks(tasks, pending, group, subject, written):
         for name, data in row['files']:
             key = sha256(data).digest()
             if key in existing:
+                lesson.homework_files_pk.add(existing[key])
                 continue
             item = File()
             try:
@@ -157,10 +161,10 @@ def save_tasks(tasks, pending, group, subject, written):
                 continue
             written.append(item.file)
             item.save()
-            lesson.files_pk.add(item)
+            lesson.homework_files_pk.add(item)
             existing[key] = item
         updates[lesson.pk] = {'homework': lesson.homework,
-                              'files': dict(lesson.files_pk.values_list('pk', 'file'))}
+                              'files': dict(lesson.homework_files_pk.values_list('pk', 'file'))}
     return updates, failed
 
 
@@ -212,7 +216,7 @@ def _import_lessons(proposals, changes, themes, removals, tasks, written):
         resolved.append(item)
     saved = apply_changes(resolved) if resolved else []
     removed = remove_columns(removals, group, subject, saved) if removals else []
-    result = {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[]) for lesson in pending.values()],
+    result = {'lessons': [created_record(lesson, graphs_pk=[], files_pk=[], homework_files_pk=[]) for lesson in pending.values()],
               'changes': saved, 'removed': removed}
     if tasks:
         result['tasks'], result['failed'] = save_tasks(tasks, pending, group, subject, written)

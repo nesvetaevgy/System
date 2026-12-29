@@ -46,11 +46,14 @@ def toggle_view(field):
     return json_view(lambda p: services.toggle_lesson(p['lesson_pk'], field))
 
 
-def upload_view(model, pk_key):
+def upload_view(model, pk_key, relation='files_pk'):
     @require_POST
     def view(request):
-        owner = model.objects.get(pk=request.POST[pk_key])
-        return response_ok(services.upload_files(owner, request.FILES))
+        pk = request.POST.get(pk_key, '')
+        owner = model.objects.filter(pk=int(pk)).first() if pk.isdecimal() and len(pk) <= 18 else None
+        if not owner:
+            return JsonResponse({'ok': False, 'error': 'Проверьте получателя файла.'}, status=400)
+        return response_ok(services.upload_files(owner, request.FILES, relation))
     return view
 
 
@@ -88,7 +91,16 @@ update_graph_label = field_view(Graph, 'graph_pk', 'label', graph_label)
 update_graph_note = field_view(Graph, 'graph_pk', 'note')
 upload_graph_files = upload_view(Graph, 'graph_pk')
 upload_lesson_files = upload_view(Lesson, 'lesson_pk')
-delete_lesson_file = delete_graph_file = json_view(lambda p: services.delete_file(p['file_pk']))
+upload_homework_files = upload_view(Lesson, 'lesson_pk', 'homework_files_pk')
+delete_lesson_file = json_view(lambda p: services.delete_file(p['file_pk'], 'lesson_set', p.get('lesson_pk')))
+delete_graph_file = json_view(lambda p: services.delete_file(p['file_pk'], 'graph_set', p.get('graph_pk')))
+
+
+@json_view
+def delete_homework_file(p):
+    if type(p.get('lesson_pk')) is not int or type(p.get('file_pk')) is not int:
+        raise ValidationError('Укажите занятие и файл.')
+    return services.delete_file(p['file_pk'], 'homework_lessons', p['lesson_pk'])
 
 update_lesson_date = field_view(Lesson, 'lesson_pk', 'date', date.fromisoformat)
 update_lesson_theme = field_view(Lesson, 'lesson_pk', 'theme')

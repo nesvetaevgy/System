@@ -5,7 +5,7 @@ import { fetchPost } from '../../utils'
 import { InputFiles } from './DialogFields'
 
 export function Attachments({ kind, pk, ids, update }: {
-    kind: 'graph' | 'lesson'
+    kind: 'graph' | 'lesson' | 'homework'
     pk: Pk
     ids: Pk[]
     update: (change: (current: Pk[]) => Pk[]) => void
@@ -16,7 +16,7 @@ export function Attachments({ kind, pk, ids, update }: {
         const files = event.currentTarget.files
         if (!files?.length) return
         const data = new FormData()
-        data.append(`${kind}_pk`, String(pk))
+        data.append(kind === 'graph' ? 'graph_pk' : 'lesson_pk', String(pk))
         Array.from(files).forEach((file, index) => data.append(`file_${index}`, file))
         event.currentTarget.value = ''
         const added = await fetchPost<File[]>(`upload_${kind}_files`, data)
@@ -29,16 +29,14 @@ export function Attachments({ kind, pk, ids, update }: {
     }
 
     async function remove(id: Pk) {
-        await fetchPost(`delete_${kind}_file`, { file_pk: id })
+        await fetchPost(`delete_${kind}_file`, { file_pk: id, [kind === 'graph' ? 'graph_pk' : 'lesson_pk']: pk })
+        // A legacy lesson file can also be linked to homework. Keep the shared
+        // metadata until the next snapshot, removing only the selected link.
         update(current => current.filter(filePk => filePk !== id))
-        setAllFiles(current => {
-            const next = { ...current }
-            delete next[id]
-            return next
-        })
     }
 
     return <InputFiles
+        label={kind === 'homework' ? 'Прикрепить файл домашнего задания' : 'Прикрепить файл'}
         allFiles={allFiles}
         filesPk={ids}
         onChange={upload}

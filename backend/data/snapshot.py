@@ -54,7 +54,7 @@ def lesson_records():
         pk = fields.pop('id')
         fields['class_pk'] = fields.pop('class_pk_id')
         fields['subject_pk'] = fields.pop('subject_pk_id')
-        fields.update(graphs_pk=[], files_pk=[], penalties=[])
+        fields.update(graphs_pk=[], files_pk=[], homework_files_pk=[], penalties=[])
         lessons[pk] = fields
     if not lessons:
         return []
@@ -62,8 +62,9 @@ def lesson_records():
         lessons[entry.pop('lesson_id')]['penalties'].append(entry)
     for pk, graph_pk in Lesson.graphs_pk.through.objects.order_by('pk').values_list('lesson_id', 'graph_id').iterator():
         lessons[pk]['graphs_pk'].append(graph_pk)
-    for pk, file_pk in Lesson.files_pk.through.objects.values_list('lesson_id', 'file_id').iterator():
-        lessons[pk]['files_pk'].append(file_pk)
+    for relation in ('files_pk', 'homework_files_pk'):
+        for pk, file_pk in getattr(Lesson, relation).through.objects.values_list('lesson_id', 'file_id').iterator():
+            lessons[pk][relation].append(file_pk)
     return records_by_id(lessons)
 
 

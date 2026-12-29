@@ -270,7 +270,7 @@ class LessonAdmin(JournalAdmin):
     date_hierarchy = 'date'
     ordering = ('-date', '-pk')
     list_select_related = ('subject_pk', 'class_pk')
-    autocomplete_fields = ('graphs_pk', 'files_pk')
+    autocomplete_fields = ('graphs_pk', 'files_pk', 'homework_files_pk')
     exclude = ('themes_repeat', 'tasks', 'puncts')
 
     def formfield_for_dbfield(self, db_field, request, **kwargs):

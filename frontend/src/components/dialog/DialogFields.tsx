@@ -92,6 +92,7 @@ export function InputCheckbox(props: {
 }
 
 export function InputFiles(props: {
+    label: string
     allFiles: Files
     filesPk: Pk[]
     onDelete: (pk: Pk) => void
@@ -114,15 +115,16 @@ export function InputFiles(props: {
                 </div>
             })}
         </div>
-        <InputFilesAdd onChange={props.onChange} />
+        <InputFilesAdd label={props.label} onChange={props.onChange} />
     </div>
 }
 
 function InputFilesAdd(props: {
+    label: string
     onChange: ChangeEventHandler<HTMLInputElement>
 }) {
     return <div className="input-files_add">
-        <input aria-label="Прикрепить файл" type="file" onChange={props.onChange} multiple />
+        <input aria-label={props.label} type="file" onChange={props.onChange} multiple />
         <IconAttachment />
     </div>
 }

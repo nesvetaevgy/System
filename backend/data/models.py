@@ -280,6 +280,8 @@ class Lesson(models.Model):
     files_pk = models.ManyToManyField(to=File, blank=True)
     tasks = models.JSONField(default=list)
     homework = models.TextField(blank=True)
+    homework_files_pk = models.ManyToManyField(File, blank=True, related_name='homework_lessons',
+                                                verbose_name='Файлы домашнего задания')
     pick_notebooks = models.BooleanField(default=False)
     change_notebooks = models.BooleanField(default=False)
     first_lesson = models.BooleanField(default=True)

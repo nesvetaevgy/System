@@ -113,7 +113,19 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.assertEqual(apply(owner, False).status_code, 200)
         lesson.refresh_from_db()
         self.assertEqual(lesson.homework, 'Местный текст')
-        file = lesson.files_pk.get()
+        self.assertFalse(lesson.files_pk.exists())
+        file = lesson.homework_files_pk.get()
+        # Simulate the layout used before homework got its own field.
+        lesson.homework_files_pk.clear()
+        lesson.files_pk.add(file)
+        other = lesson.files_pk.create(file=SimpleUploadedFile('lesson.txt', b'other'))
+        for _ in range(2):
+            task = apply(owner, False).json()['result']['tasks'][str(lesson.pk)]
+            self.assertEqual(task['files'], {str(file.pk): file.file.name})
+            self.assertEqual(lesson.homework_files_pk.get().pk, file.pk)
+        self.assertEqual(set(lesson.files_pk.all()), {file, other})
+        self.post('delete_lesson_file', file_pk=file.pk)
+        self.assertEqual(lesson.homework_files_pk.get(), file)
         response = self.client.get('/mediafiles/' + file.file.name)
         self.addCleanup(response.close)
         self.assertEqual(b''.join(response.streaming_content), b'abc')
@@ -328,6 +340,24 @@ class JournalApiTests(SignedInJournal, TestCase):
                 self.assertTrue(owner.files_pk.filter(pk=pk).exists())
                 self.post(f'delete_{kind}_file', file_pk=pk)
                 self.assertFalse(owner.files_pk.exists())
+
+    def test_homework_attachments_are_scoped_to_lesson(self):
+        with TemporaryDirectory() as directory, self.settings(MEDIA_ROOT=directory):
+            result = self.client.post('/interface/upload_homework_files', {
+                'lesson_pk': self.lesson.pk, 'file_0': SimpleUploadedFile('task.txt', b'abc'),
+            }).json()['result']
+            pk = result[0]['pk']
+            fields = self.client.get('/interface/get_journal').json()['result']['allLessons'][0]['fields']
+            self.assertEqual(fields['homework_files_pk'], [pk])
+            self.assertEqual(fields['files_pk'], [])
+            for endpoint, lesson in [('lesson', self.lesson.pk), ('homework', self.lesson.pk + 1)]:
+                response = self.client.post(f'/interface/delete_{endpoint}_file',
+                    {'file_pk': pk, 'lesson_pk': lesson}, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+            self.assertEqual(self.lesson.homework_files_pk.get().pk, pk)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.post('delete_homework_file', file_pk=pk, lesson_pk=self.lesson.pk)
+            self.assertFalse(self.lesson.homework_files_pk.exists())
 
     def test_empty_snapshot_skips_unlinked_graphs(self):
         from django.db import connection

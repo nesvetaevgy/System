@@ -29,6 +29,7 @@
 - get_catalog возвращает только allClasses, allSubjects и allStudents из того же каталога. Изменение предметов в форме класса требует data.change_subject.
 
 - Основной класс и предметы ученика сохраняют прежние ID. Дополнительные пары класс–предмет храни в Enrollment. Учитывай их в Student.roster, импорте и снимке. Совпадения из journal_report rosters --class-id требуют ручной проверки.
+- Разовая сверка `unify_sixth` касается только математики и информатики 6А и 6В. По умолчанию она ничего не меняет. Не повторяй запись без отдельного подтверждения пар и новой проверенной копии. Не запускай объединение при старте или миграции.
 
 - Сохраняй порядок из `Subject.Meta.ordering` в админке, `allSubjects` и `get_all_subjects`. Номера по возрастанию, затем пустые. При совпадении учитывай название и ID. Поле `sort_order` редактируется только в админке.
 
@@ -50,7 +51,8 @@
 | `delete_lesson_graph` | `lesson_pk, graph_label` | ID удалённой графы |
 | `update_graph_label` | `lesson_pk, graph_pk, value` | `null` |
 | `upload_lesson_files`, `upload_graph_files` | FormData с `lesson_pk` или `graph_pk` соответственно и файлами `file_0` … `file_31` | Массив записей файлов |
-| `delete_lesson_file`, `delete_graph_file` | `file_pk` | `null` |
+| `upload_homework_files` | FormData с `lesson_pk` и файлами как для урока | Массив записей файлов для `homework_files_pk` |
+| `delete_lesson_file`, `delete_graph_file`, `delete_homework_file` | `file_pk` и ID владельца (`lesson_pk` для ДЗ и урока, `graph_pk` для графы) | `null`. Удаляй файл из хранилища только после снятия последней связи и фиксации транзакции. |
 
 Для обновления разрешены `date`, `theme`, `theme_fact`, `transfer_reason`, `description`, `homework`, `tasks` (массив заданий) и `puncts` (массив `{title, checked}`). Пустая причина переноса хранится как null. Не переноси её в копию занятия. Для переключения разрешены `pick_notebooks`, `change_notebooks`, `first_lesson`, `last_lesson`. Задавай соответствия явно на сервере.
 
