@@ -33,6 +33,8 @@ export interface ScoreCellProps {
     cell?: Cell
     hint?: string
     waiting?: boolean
+    paused?: boolean
+    locked?: boolean
     save: (
         lessonPk: Pk,
         graphPk: Pk | null,
@@ -44,8 +46,9 @@ export interface ScoreCellProps {
 }
 
 export const ScoreCell = memo(function ScoreCell({
-    lessonPk, graphPk, label, studentPk, studentName, date, cell, hint, save, waiting,
+    lessonPk, graphPk, label, studentPk, studentName, date, cell, hint, save, waiting, paused, locked,
 }: ScoreCellProps) {
+    if (locked) hint = undefined
     const value = cell?.score ?? ''
     const tone = /^(?:[+-]\d+|0)$/.test(value) && pointLabels.some(item => item === label)
         ? pointTone(Number(value)) : scoreTone(value)
@@ -57,7 +60,7 @@ export const ScoreCell = memo(function ScoreCell({
 
     async function commit(next: string) {
         setDraft(undefined)
-        if (next === baseline) return
+        if (locked || next === baseline) return
 
         const request = { value: next }
         setPending(request)
@@ -72,9 +75,10 @@ export const ScoreCell = memo(function ScoreCell({
 
     const help = hint ? `Дневник.ру: ${hint}` : undefined
 
-    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} data-wait={waiting || undefined}
+    return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} data-student={studentPk} data-frozen={paused || undefined} data-wait={waiting || undefined}
         title={hint && value ? `Было ${value} → ${hint}` : help}>
         <input
+            readOnly={locked}
             className={`table-score ${tone}`.trim()}
             value={draft ?? baseline}
             onChange={event => setDraft(event.currentTarget.value)}
@@ -85,7 +89,7 @@ export const ScoreCell = memo(function ScoreCell({
                 event.currentTarget.inputMode = event.pointerType === 'touch' ? 'none' : 'text'
             }}
             onClick={event => {
-                if (event.currentTarget.inputMode === 'none') setPicking(true)
+                if (!locked && event.currentTarget.inputMode === 'none') setPicking(true)
             }}
             aria-label={help ?? `${studentName}, ${label}`}
             onKeyDown={event => {
@@ -98,7 +102,7 @@ export const ScoreCell = memo(function ScoreCell({
             }}
         />
         {hint && <span className="score-hint" data-tone={scoreTone(hint)} data-mark={hint.toUpperCase()} aria-hidden="true">{hint}</span>}
-        {picking && <ScorePicker name={studentName} label={label} date={date} score={baseline}
+        {!locked && picking && <ScorePicker name={studentName} label={label} date={date} score={baseline}
             close={next => {
                 setPicking(false)
                 if (next !== undefined) commit(next)

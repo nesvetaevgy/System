@@ -1,3 +1,4 @@
+import { Add } from '../catalog/Catalog'
 import { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react'
 import { controlWarnings } from '../../controlWork'
 import { selectYearLessons, selectStudents } from '../../journalSelectors'
@@ -68,6 +69,7 @@ export default function Desktop(props: DesktopProps) {
             quarter={selectedQuarter}
             setDialog={setDialog}
         /> : <div className="empty" role="status">
+            {!!selectedClassPk && <Add kind="student" />}
             <span>Нет учеников для выбранного предмета и класса.</span>
         </div>}
         {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <DialogBig

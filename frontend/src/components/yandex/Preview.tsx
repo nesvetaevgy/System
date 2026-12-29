@@ -1,3 +1,4 @@
+import { frozen } from '../../freeze'
 import { useState } from 'react'
 import { Cell, Lesson, Student } from '../../types'
 import { useJournal } from '../../useJournal'
@@ -24,7 +25,8 @@ export function Preview({ work, students, lesson, graph, label, setBusy, setDone
         const before = pk ? column.scores[pk]?.score ?? '' : ''
         const absent = pk && lesson.fields.graphs_pk.some(id => /^[НПБДО-]$/i.test(allGraphs[id]?.scores[pk]?.score ?? ''))
         const grade = suggest(row, label)
-        const reason = row.conflict || (absent ? 'Отметка о пропуске' : !grade ? 'Нет сданного результата' : '')
+        const locked = row.student && frozen(row.student.fields, lesson.fields.class_pk, lesson.fields.date)
+        const reason = locked ? 'Заморожен' : row.conflict || (absent ? 'Отметка о пропуске' : !grade ? 'Нет сданного результата' : '')
         const edit = edits[index] ?? { value: grade, selected: !before && !reason }
         const same = before === edit.value
         return { ...row, index, before, reason, same, ...edit }

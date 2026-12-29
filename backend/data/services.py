@@ -8,7 +8,7 @@ from django.db.models import Count, F
 
 from .snapshot import cell_fields, journal as journal
 from .models import class_order
-from .models import Class, File, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
+from .models import Class, File, Freeze, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
 
 
 INHERITED_MARKS = {'Н', 'П', 'Д', '-'}
@@ -132,7 +132,7 @@ def save_imported_scores(updates, inserts, check):
 
 @transaction.atomic
 def update_score_score(lesson_pk, graph_pk, student_pk, value):
-    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk').get(pk=lesson_pk)
+    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk', 'date').get(pk=lesson_pk)
     mark = value.upper()
     targets = lesson.graphs_pk.all()
     if mark not in LESSON_MARKS:
@@ -140,13 +140,19 @@ def update_score_score(lesson_pk, graph_pk, student_pk, value):
     columns = dict(targets.values_list('pk', 'label'))
     if int(graph_pk) not in columns:
         raise Graph.DoesNotExist
-    if not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=student_pk).exists():
+    if not Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=student_pk).exists():
         raise ValidationError('Ученик не входит в группу занятия.')
     student_pk = int(student_pk)
     ids = [pk for pk, label in columns.items() if applies_to_graph(mark, label)]
+    if Graph.objects.filter(pk__in=ids).annotate(owners=Count('lesson')).exclude(owners=1).exists():
+        raise ValidationError('Графа связана с несколькими занятиями.')
     existing = Score.objects.filter(graph__in=ids, student_pk_id=student_pk).annotate(graph_id=F('graph__pk'))
     by_graph = {score.graph_id: score for score in existing}
     if by_graph:
+        if Score.objects.filter(pk__in=[s.pk for s in by_graph.values()]).annotate(
+            owners=Count('graph')
+        ).exclude(owners=1).exists():
+            raise ValidationError('Оценка связана с несколькими графами.')
         Score.objects.filter(pk__in=[score.pk for score in by_graph.values()]).update(score=value)
         for score in by_graph.values():
             score.score = value
@@ -160,8 +166,8 @@ def update_score_score(lesson_pk, graph_pk, student_pk, value):
 @transaction.atomic
 def update_score_note(graph_pk, student_pk, value):
     graph = Graph.objects.only('pk').get(pk=graph_pk)
-    lesson = graph.lesson_set.only('class_pk', 'subject_pk').get()
-    if not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=student_pk).exists():
+    lesson = graph.lesson_set.only('class_pk', 'subject_pk', 'date').get()
+    if not Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=student_pk).exists():
         raise ValidationError('Ученик не входит в группу занятия.')
     student = Student(pk=student_pk)
     score, created = graph.scores_pk.get_or_create(student_pk=student, defaults={'note': value})
@@ -174,10 +180,10 @@ def update_score_note(graph_pk, student_pk, value):
 def add_penalties(lesson_pk, rows):
     if not isinstance(rows, list) or not 1 <= len(rows) <= 500:
         raise ValidationError('Проверьте количество начислений.')
-    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk').filter(pk=lesson_pk).first()
+    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk', 'date').filter(pk=lesson_pk).first()
     if not lesson:
         raise ValidationError('Занятие не найдено.')
-    roster = set(Student.roster(lesson.class_pk_id, lesson.subject_pk_id)
+    roster = set(Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date)
                  .values_list('pk', flat=True))
     entries = []
     for row in rows:
@@ -192,8 +198,8 @@ def add_penalties(lesson_pk, rows):
 
 @transaction.atomic
 def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
-    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk').filter(pk=lesson_pk).first()
-    if not lesson or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=student_pk).exists():
+    lesson = Lesson.objects.select_for_update().only('class_pk', 'subject_pk', 'date').filter(pk=lesson_pk).first()
+    if not lesson or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=student_pk).exists():
         raise ValidationError('Ученик не входит в группу занятия.')
     entries = LessonPenalty.objects.filter(lesson=lesson, student_id=student_pk)
     if action == 'select' and entry_pk is None:
@@ -209,7 +215,7 @@ def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
             entry.note = value
             entry.save(update_fields=['note'])
         elif action == 'replace' and type(value) is int and 0 < value < 2**63:
-            if (entry.cancelled or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id).filter(pk=value).exists()
+            if (entry.cancelled or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=value).exists()
                     or LessonPenalty.objects.filter(lesson=lesson, student_id=value, cancelled=False).exists()):
                 raise ValidationError('Проверьте выбранного ученика.')
             entry.student_id = student_pk = value
@@ -228,6 +234,10 @@ def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
         fields = Lesson.objects.values(
             'date', 'theme', 'description', 'tasks', 'homework', 'change_notebooks'
         ).get(pk=copy_lesson_pk)
+        for task in fields['tasks']:
+            task.pop('recipient_ids', None)
+            if 'student_fullname' in task:
+                task['student_fullname'] = ''
     lesson = Lesson.objects.create(
         subject_pk=Subject.objects.get(pk=subject_pk),
         class_pk=Class.objects.get(pk=class_pk),
@@ -239,7 +249,7 @@ def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
 
 @transaction.atomic
 def create_lesson_graph(lesson_pk, graph_label):
-    lesson = Lesson.objects.select_for_update().only('pk').get(pk=lesson_pk)
+    lesson = Lesson.objects.select_for_update().only('pk', 'class_pk', 'date').get(pk=lesson_pk)
     marks = {}
     # Prefer the newest non-homework column when older data disagrees.
     rows = lesson.graphs_pk.filter(scores_pk__isnull=False).order_by('pk').values_list(
@@ -250,7 +260,9 @@ def create_lesson_graph(lesson_pk, graph_label):
             if label != 'Д/Р' or student_pk not in marks:
                 marks[student_pk] = value
     graph = lesson.graphs_pk.create(label=graph_label)
-    entries = [(graph.pk, pk, value) for pk, value in marks.items() if applies_to_graph(value, graph_label)]
+    blocked = set(Freeze.blocked(lesson.class_pk_id, lesson.date)) if marks else set()
+    entries = [(graph.pk, pk, value) for pk, value in marks.items()
+               if pk not in blocked and applies_to_graph(value, graph_label)]
     scores = create_scores(entries) if entries else []
     result = created_record(graph, scores_pk=[score.pk for score in scores], files_pk=[])
     result['fields']['weight'] = float(WorkWeight.for_label(graph.label))

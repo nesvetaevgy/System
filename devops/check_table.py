@@ -22,6 +22,7 @@ from run import build
 
 ORIGIN = 'http://127.0.0.1:18084'
 PASSWORD = secrets.token_urlsafe(24)
+STAFF_PASSWORD = secrets.token_urlsafe(24)
 
 
 def probe(port, path, status, scheme='https'):
@@ -46,11 +47,21 @@ def setUpModule():
     (base / '.journal-password').write_text(make_password(PASSWORD))
     (base / 'db.sqlite3').touch()
     image = build('dev')
+    # This directory is temporary and never points at the working journal.
+    subprocess.run(['docker', 'run', '--rm', '-i', '--network', 'none',
+                    '--mount', f'type=bind,source={base},target=/state', image,
+                    'python', 'manage.py', 'shell', '-c', """
+import sys
+from django.core.management import call_command
+from django.contrib.auth import get_user_model
+call_command('migrate', interactive=False, verbosity=0)
+get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.read())
+"""], input=STAFF_PASSWORD, text=True, check=True)
     for mode, port, target in [('dev', 18084, 80), ('main', 18086, 8088)]:
         # Simulate both proxy modes without opening a tunnel or publishing admin.
         ident = subprocess.check_output([
             'docker', 'run', '--rm', '-d', '--init', '-p', f'127.0.0.1:{port}:{target}',
-            '--mount', f'type=bind,source={base},target=/state,readonly',
+            '--mount', f'type=bind,source={base},target=/state' + (',readonly' if mode == 'main' else ''),
             '-e', 'JOURNAL_MODE=' + mode, image,
         ], text=True).strip()
         addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)
@@ -67,7 +78,7 @@ def setUpModule():
                              ('/admin/', 404), ('/mediafiles/demo', 401)]:
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
-    for path in ('/interface/dnevnik', '/interface/yandex_export'):
+    for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access'):
         probe(18086, path, 404)
 
 
@@ -94,6 +105,70 @@ def snapshot():
 
 
 class TableTest(TestCase):
+    def test_catalog(self):
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(channel='chrome')
+            page = browser.new_page(viewport={'width': 1440, 'height': 720}, service_workers='block')
+            page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(ORIGIN + '/')
+                       else route.abort())
+            page.goto(ORIGIN)
+            page.locator('#password').fill(PASSWORD)
+            page.locator('button[type=submit]').click()
+
+            def click(label):
+                page.get_by_role('button', name=label, exact=True).click()
+
+            def title(value):
+                page.get_by_label('Название', exact=True).fill(value)
+                click('Сохранить')
+
+            click('Добавить предмет')
+            title('Тест')
+            page.get_by_label('Имя пользователя').fill('catalog_test')
+            page.get_by_label('Пароль', exact=True).fill(STAFF_PASSWORD)
+            click('Войти и сохранить')
+            page.get_by_role('button', name='Тест', exact=True).click(button='right')
+            click('Переименовать')
+            title('Тест 2')
+            expect(page.get_by_role('button', name='Тест 2')).to_be_visible()
+            click('Добавить класс')
+            title('6А')
+            page.get_by_role('button', name='6А').click(button='right')
+            click('Переименовать')
+            title('6В')
+            expect(page.get_by_role('button', name='6В')).to_be_visible()
+            click('Добавить ученика')
+            page.get_by_label('Фамилия', exact=True).fill('Пример')
+            page.get_by_label('Имя', exact=True).fill('Тест')
+            click('Сохранить')
+            row = page.locator('.table-student')
+            expect(row).to_contain_text('Пример Тест')
+            row.click(button='right')
+            click('Редактировать')
+            page.get_by_label('Имя', exact=True).fill('Новый')
+            click('Сохранить')
+            expect(row).to_contain_text('Пример Новый')
+            click('Добавить класс')
+            title('11 ДО')
+            expect(row).to_have_count(0)
+            click('Добавить ученика')
+            page.locator('.catalog-form select').select_option(index=1)
+            click('Сохранить')
+            expect(row).to_contain_text('Пример Новый')
+            row.click(button='right')
+            click('Заморозить')
+            expect(row).to_have_attribute('data-frozen', 'true')
+            page.reload()
+            expect(row).to_have_attribute('data-frozen', 'true')
+            click('6В')
+            expect(row).not_to_have_attribute('data-frozen', 'true')
+            click('11 ДО')
+            page.set_viewport_size({'width': 320, 'height': 640})
+            row.click()
+            click('Разморозить')
+            expect(row).not_to_have_attribute('data-frozen', 'true')
+            browser.close()
+
     def test_table(self):
         data = snapshot()
         data['allGraphs'][39]['label'] = 'К/Р'

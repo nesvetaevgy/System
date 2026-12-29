@@ -32,7 +32,7 @@ def apply_grades(params):
     check(Graph.objects.filter(pk=graph).annotate(owners=Count('lesson')).filter(owners=1).exists())
     changes = params.get('cells')
     check(isinstance(changes, list) and 0 < len(changes) <= 2000)
-    roster = set(Student.roster(params['group'], params['subject'])
+    roster = set(Student.roster(params['group'], params['subject'], lesson.date)
                  .values_list('pk', flat=True))
     cells = {}
     for cell in Score.objects.select_for_update().defer('weight').filter(graph=graph):

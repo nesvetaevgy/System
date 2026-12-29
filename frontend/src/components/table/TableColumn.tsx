@@ -1,3 +1,4 @@
+import { frozen } from '../../freeze'
 import { memo } from 'react'
 import { Change } from '../dnevnik/preview'
 import { DialogBigConf, Graph, Pk, Student } from '../../types'
@@ -9,10 +10,12 @@ export interface ColumnActions {
 }
 
 export const TableColumn = memo(function TableColumn({
-    lessonPk, date, graphPk, graph, suggestion, students, setDialog, save, highlight,
+    lessonPk, date, group, day, graphPk, graph, suggestion, students, setDialog, save, highlight,
 }: ColumnActions & {
     lessonPk: Pk
     date: string
+    group: Pk
+    day: Date
     graphPk: Pk | null
     graph: Graph['fields']
     students: Student[]
@@ -34,6 +37,8 @@ export const TableColumn = memo(function TableColumn({
                     date={date}
                     graphPk={graphPk}
                     studentPk={pk}
+                    paused={frozen(fields, group)}
+                    locked={frozen(fields, group, day)}
                     waiting={highlight.has(pk)}
                     studentName={`${fields.lastname} ${fields.firstname}`}
                     label={graph.label}

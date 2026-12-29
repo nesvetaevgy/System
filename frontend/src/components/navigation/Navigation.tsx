@@ -5,6 +5,7 @@ import Dnevnik from '../dnevnik/Dnevnik'
 import { YandexImport } from '../yandex/Import'
 import { csrfToken, isLocal } from '../../session'
 import { finishEdits } from '../../utils'
+import { Add, useCatalogMenu } from '../catalog/Catalog'
 import './Navigation.css'
 
 const compact = window.matchMedia?.('(max-width: 960px)')
@@ -46,17 +47,20 @@ interface NavigationProps {
     setSelectedQuarter: Dispatch<SetStateAction<number>>
 }
 
-function Options({ items, selected, select }: {
+function Options({ items, selected, select, kind }: {
+    kind: 'subject' | 'class'
     items: (Class | Subject)[]
     selected: Pk
     select: (id: Pk) => void
 }) {
+    const menu = useCatalogMenu()
     return <GroupButton element={items.map(({ pk, fields }) =>
-        <Button key={pk} text={fields.title} selected={pk === selected} onClick={() => select(pk)} />,
+        <Button key={pk} text={fields.title} onContextMenu={event => menu(event, kind, pk)} selected={pk === selected} onClick={() => select(pk)} />,
     )} />
 }
 
 export default function Navigation(props: NavigationProps) {
+    const menu = useCatalogMenu()
     const help = useRef<HTMLDialogElement>(null)
     const mobile = useSyncExternalStore(subscribe, () => compact?.matches ?? false)
     const senior = props.period.startsWith('s')
@@ -81,20 +85,17 @@ export default function Navigation(props: NavigationProps) {
         </dialog>
         <div className="topbar">
 
-            {!mobile && <Options items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
+            {!mobile && <Options kind="subject" items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
+            {!mobile && <Add kind="subject" />}
             <div className="top-actions">
                 {isLocal() && <>
                     <YandexImport group={props.selectedClassPk} subject={props.selectedSubjectPk} year={props.year} />
                     <Dnevnik />
                     <a className="admin-link" href="http://127.0.0.1:8000/admin/" target="_blank"
                         rel="noopener noreferrer" aria-label="Администрирование" title="Администрирование">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
-                            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
-                            strokeLinejoin="round" aria-hidden="true">
-                            <circle cx="10" cy="7.5" r="3.2" />
-                            <path d="M4.5 20c.8-3.2 2.9-4.8 5.5-4.8 1.5 0 2.8.5 3.8 1.6" />
-                            <circle cx="17.5" cy="17.5" r="2.3" fill="var(--surface)" />
-                            <path d="M17.5 13.9v1.7M17.5 19.4v1.7M13.9 17.5h1.7M19.4 17.5h1.7M15 15l1.2 1.2M18.8 18.8l1.2 1.2M20 15l-1.2 1.2M16.2 18.8L15 20" />
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect width="24" height="24" fill="#092e20" />
+                            <path fill="white" fillRule="evenodd" d="M11 3h3v15q-2 .5-4 .5-6 0-6-5.5t6-5.5h1zm0 7h-1q-3 0-3 3t3 3h1zm5-7h3v3h-3zm0 5h3v7q0 5-4 7l-2-2q3-1 3-5z" />
                         </svg>
                     </a>
                 </>}
@@ -102,14 +103,16 @@ export default function Navigation(props: NavigationProps) {
             </div>
         </div>
         {mobile ? <div className="mobile-filters">
-            <select aria-label="Предмет" value={props.selectedSubjectPk}
+            <div className="catalog-select"><select onContextMenu={event => menu(event, 'subject', props.selectedSubjectPk)}
+                aria-label="Предмет" value={props.selectedSubjectPk}
                 onChange={event => props.setSelectedSubjectPk(Number(event.target.value))}>
                 {props.allSubjects.map(item => <option key={item.pk} value={item.pk}>{item.fields.title}</option>)}
-            </select>
-            <select aria-label="Класс" value={props.selectedClassPk}
+            </select><Add kind="subject" /></div>
+            <div className="catalog-select"><select onContextMenu={event => menu(event, 'class', props.selectedClassPk)}
+                aria-label="Класс" value={props.selectedClassPk}
                 onChange={event => props.setSelectedClassPk(Number(event.target.value))}>
                 {props.allClasses.map(item => <option key={item.pk} value={item.pk}>{item.fields.title}</option>)}
-            </select>
+            </select>{!!props.selectedSubjectPk && <Add kind="class" />}</div>
             <select aria-label="Учебный период" value={senior ? first : props.selectedQuarter}
                 onChange={event => props.setSelectedQuarter(Number(event.target.value))}>
                 {senior
@@ -118,7 +121,8 @@ export default function Navigation(props: NavigationProps) {
             </select>
             {year}
         </div> : <div className="filters">
-            <Options items={props.allClasses} selected={props.selectedClassPk} select={props.setSelectedClassPk} />
+            <Options kind="class" items={props.allClasses} selected={props.selectedClassPk} select={props.setSelectedClassPk} />
+            {!!props.selectedSubjectPk && <Add kind="class" />}
             <div className="quarters" role="group" aria-label="Учебный период">
                 {year}
                 {senior ?

@@ -1,3 +1,4 @@
+import { frozen } from '../../freeze'
 import { schoolYear, selectStudents } from '../../journalSelectors'
 import { Class, Graphs, Lesson, Pk, Student, Subject } from '../../types'
 
@@ -336,7 +337,8 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             const extra = complete && canMarkMissing && sourceLabels.size > 0 &&
                 !sourceLabels.has(graphLabel(label) ?? label)
             if (extra) {
-                if (owners.get(pk) === 1 && !note && !files_pk.length && !has_criteria &&
+                if (!roster.students.some(row => scores[row.pk] && frozen(row.fields, class_pk, date)) &&
+                    owners.get(pk) === 1 && !note && !files_pk.length && !has_criteria &&
                     Object.values(scores).every(cell => !cell.note && /^[НПБДО-]?$/i.test(cell.score))) {
                     removals.push({ lesson: lesson.pk, group: class_pk, subject: subject_pk, date: isoDate(date),
                         label, graph: pk, before: Object.fromEntries(Object.entries(scores).map(([id, cell]) =>
@@ -366,6 +368,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             const cells: Change['cells'] = []
 
             for (const student of roster.students) {
+                if (frozen(student.fields, class_pk, date)) continue
                 const pk = student.pk
                 const before = graph ? allGraphs[graph].scores[pk]?.score ?? '' : ''
                 const proposed = new Set(values.get(pk))

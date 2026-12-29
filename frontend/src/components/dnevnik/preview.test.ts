@@ -28,6 +28,15 @@ test('предлагает новую графу и изменение суще�
     expect(lesson.fields.graphs_pk).toEqual([8, 9])
 })
 
+test('заморозка исключает отметки при импорте и после разморозки за пропущенный период', () => {
+    for (const end of [null, '2026-09-11']) {
+        const result = preview([source], { ...local, allStudents: [{
+            ...student, fields: { ...student.fields, freezes: [[2, '2026-09-10', end]] },
+        }] }, {})
+        expect(result.changes.flatMap(item => item.cells)).toEqual([])
+    }
+})
+
 test('задание и вложение связаны с конкретным занятием', () => {
     const assignment = { text: 'Читать', names: ['task.pdf'], token: 'test' }
     const table = { ...source, lessons: [{ ...source.lessons[0], assignment }] }

@@ -31,8 +31,14 @@ export function computeLessonYokes(graphs: Graphs, students: Student[], lesson: 
     for (const task of lesson.fields.tasks) {
         const recipients = new Set<Pk>()
         for (const name of (task.student_fullname || '').split(',').map(s => s.trim()).filter(Boolean)) {
+            const id = task.recipient_ids?.[name]
+            if (id) {
+                if (students.some(row => row.pk === id)) recipients.add(id)
+                continue
+            }
             const matches = students.filter(student => fullName(student).includes(name))
-            const student = matches.find(item => fullName(item) === name) ?? (matches.length === 1 ? matches[0] : null)
+            const exact = matches.filter(item => fullName(item) === name)
+            const student = exact.length === 1 ? exact[0] : matches.length === 1 ? matches[0] : null
             if (student) recipients.add(student.pk)
         }
         recipients.forEach(pk => {

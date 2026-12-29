@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 
 from data import services
 from data.snapshot import catalog
+from data.task_points import update_tasks
 from data.yandex_import import apply_grades
 from data.models import Graph, Lesson
 
@@ -94,7 +95,7 @@ update_lesson_theme = field_view(Lesson, 'lesson_pk', 'theme')
 update_lesson_transfer_reason = field_view(Lesson, 'lesson_pk', 'transfer_reason', transfer_reason)
 update_lesson_theme_fact = field_view(Lesson, 'lesson_pk', 'theme_fact')
 update_lesson_description = field_view(Lesson, 'lesson_pk', 'description')
-update_lesson_tasks = field_view(Lesson, 'lesson_pk', 'tasks')
+update_lesson_tasks = json_view(lambda p: update_tasks(p['lesson_pk'], p['value']))
 update_lesson_homework = field_view(Lesson, 'lesson_pk', 'homework')
 update_lesson_puncts = field_view(Lesson, 'lesson_pk', 'puncts')
 toggle_lesson_pick_notebooks = toggle_view('pick_notebooks')

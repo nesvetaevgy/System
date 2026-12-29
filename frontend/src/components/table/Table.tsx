@@ -1,3 +1,5 @@
+import { Add, useCatalogMenu } from '../catalog/Catalog'
+import { frozen } from '../../freeze'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { averages } from '../../averages'
 import { hasControlWork } from '../../controlWork'
@@ -38,10 +40,13 @@ export default function Table({
     const [creating, setCreating] = useState(false)
     const semester = period.startsWith('s')
     const periodTitle = semester ? 'семестр' : 'четверть'
+    const menu = useCatalogMenu()
+    const paused = useMemo(() => new Set(students.filter(row => frozen(row.fields, classPk))
+        .map(row => row.pk)), [students, classPk])
     const means = useMemo(() => averages(lessons, allGraphs, students), [lessons, allGraphs, students])
     const highlight = useMemo(
-        () => participation(lessons, allGraphs, students, subject),
-        [lessons, allGraphs, students, subject],
+        () => participation(lessons, allGraphs, students.filter(row => !paused.has(row.pk)), subject),
+        [lessons, allGraphs, students, subject, paused],
     )
 
     useEffect(() => {
@@ -104,15 +109,19 @@ export default function Table({
         return applied
     }, [setAllGraphs, createColumn, handled])
 
-    const stripeRows = students.map(({ pk }) => <div key={pk} aria-hidden="true" className="tail-row"
+    const stripeRows = students.map(({ pk }) => <div key={pk} aria-hidden="true" className="tail-row" data-student={pk} data-frozen={paused.has(pk) || undefined}
         data-wait={highlight.has(pk) || undefined} />)
 
     return <section className="sheet" inert={applying}>
-        <div id="table" ref={ref}>
+        <div id="table" ref={ref} onContextMenu={event => {
+            const row = (event.target as HTMLElement).closest<HTMLElement>('[data-student]')
+            if (row) menu(event, 'student', Number(row.dataset.student))
+        }}>
             <div id="table_students">
-                <div className="students-heading"><span>№</span>Фамилия и имя</div>
+                <div className="students-heading"><span>№</span>Фамилия и имя<Add kind="student" /></div>
                 {students.map(({ pk, fields }, index) =>
-                    <div key={pk} className="table-student" data-wait={highlight.has(pk) || undefined}>
+                    <div key={pk} className="table-student" data-student={pk} data-frozen={paused.has(pk) || undefined}
+                        onClick={event => menu(event, 'student', pk)} data-wait={highlight.has(pk) || undefined}>
                         <div className="table-student_number">{index + 1}</div>
                         <div className="table-student_fullname"
                             title={`${fields.lastname} ${fields.firstname}${highlight.has(pk) ? ' · Пора спросить на уроке' : ''}`}>
@@ -141,7 +150,7 @@ export default function Table({
                             {fields.graphs_pk.map(graphPk =>
                                 <TableColumn key={graphPk}
                                     lessonPk={pk}
-                                    date={formatDate(fields.date)}
+                                    date={formatDate(fields.date)} group={classPk} day={fields.date}
                                     graphPk={graphPk}
                                     graph={allGraphs[graphPk]}
                                     highlight={highlight}
@@ -154,7 +163,7 @@ export default function Table({
                             {hints.get(pk)?.filter(column => !column.graph).map(change =>
                                 <TableColumn key={`new:${change.label}`}
                                     lessonPk={pk}
-                                    date={formatDate(fields.date)}
+                                    date={formatDate(fields.date)} group={classPk} day={fields.date}
                                     graphPk={null}
                                     highlight={highlight}
                                     graph={{ label: change.label, scores: {}, files_pk: [], note: '' }}
@@ -184,7 +193,8 @@ export default function Table({
                 <div className="mean-heading" title={`Средневзвешенный балл за ${periodTitle}`}>Средний</div>
                 {students.map(student => {
                     const mean = means.get(student.pk)
-                    return <div key={student.pk} className="mean" data-wait={highlight.has(student.pk) || undefined}>
+                    return <div key={student.pk} className="mean" data-student={student.pk}
+                        data-frozen={paused.has(student.pk) || undefined} data-wait={highlight.has(student.pk) || undefined}>
                         <span className={mean?.tone}>{mean?.text}</span>
                     </div>
                 })}

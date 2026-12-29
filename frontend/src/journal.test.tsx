@@ -20,6 +20,29 @@ const journal = {
     allFiles: {}
 }
 
+test('freeze keeps history visible, blocks input and changes only the selected class', async () => {
+    const data = { ...journal, allGraphs: { 8: { ...column, scores: { 1: { score: '4', note: '' } } } } }
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: data } })
+    const frozen = { ...journal.allStudents[0].fields, freezes: [[2, '2026-09-10', null]] }
+    jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: { pk: 1, catalog: {
+        ...journal, allStudents: [{ pk: 1, fields: frozen }],
+    } } } }).mockResolvedValueOnce({ data: { result: { pk: 1, catalog: journal } } })
+    render(<JournalProvider><App /></JournalProvider>)
+    const field = await screen.findByDisplayValue('4') as HTMLInputElement
+    fireEvent.contextMenu(field)
+    fireEvent.click(await screen.findByText('Заморозить'))
+    await waitFor(() => expect(field.readOnly).toBe(true))
+    expect(field.value).toBe('4')
+    expect(screen.getByText('4,00')).toBeTruthy()
+    expect(axios.post).toHaveBeenCalledWith('/interface/change_catalog', {
+        action: 'freeze', pk: 1, group: 2, subject: 3,
+    })
+    fireEvent.contextMenu(field)
+    fireEvent.click(await screen.findByText('Разморозить'))
+    await waitFor(() => expect(field.readOnly).toBe(false))
+    expect(field.value).toBe('4')
+})
+
 test('returning from admin refreshes subject-specific classes', async () => {
     jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: journal } })
     render(<JournalProvider><App /></JournalProvider>)
@@ -568,6 +591,7 @@ test('задание сохраняет ответ и баллы, в режим�
     expect(screen.getByText('-1')).toBeTruthy()
     await waitFor(() => expect(axios.post).toHaveBeenLastCalledWith('/interface/update_lesson_tasks', {
         lesson_pk: 10, value: [{ uuid: 'task1', text: '2 + 2', answer: '4', student_fullname: 'Ученик Тест',
+            recipient_ids: { 'Ученик Тест': 1 },
             yokes: { 'Р/У': '+2', 'ОТВ': '-1' } }],
     }))
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')

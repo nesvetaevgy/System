@@ -340,7 +340,7 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.assertEqual(snapshot['allLessons'], [])
         self.assertEqual(snapshot['allGraphs'], {})
         self.assertEqual(snapshot['finalGrades'], {})
-        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries), 7)
+        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries), 8)
 
     def test_snapshot_shared_graph_and_orphans(self):
         from data.snapshot import journal
@@ -382,7 +382,7 @@ class JournalApiTests(SignedInJournal, TestCase):
                                                 student_pk_id=student, score='4').exists())
         writes = sum(q['sql'].startswith('INSERT') for q in queries)
         reads = sum(q['sql'].startswith('SELECT') for q in queries)
-        self.assertEqual((writes, reads), (4, 4))
+        self.assertEqual((writes, reads), (4, 5))
 
     def test_import_reads_in_batches_and_rejects_shared_records(self):
         from django.db import connection
@@ -399,7 +399,7 @@ class JournalApiTests(SignedInJournal, TestCase):
                                 cells=[dict(student=self.student.pk, before='3', value='4')]))
         with CaptureQueriesContext(connection) as queries:
             apply_changes(changes)
-        self.assertLessEqual(sum(q['sql'].startswith('SELECT') for q in queries), 6)
+        self.assertLessEqual(sum(q['sql'].startswith('SELECT') for q in queries), 7)
         changes[0]['cells'][0].update(before='4', value='5')
         shared = columns[0].scores_pk.get()
         self.graph.scores_pk.add(shared)

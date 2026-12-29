@@ -7,12 +7,14 @@ export function Button(props: {
     text: string
     selected?: boolean
     onClick?: MouseEventHandler<HTMLButtonElement>
+    onContextMenu?: MouseEventHandler<HTMLButtonElement>
 }) {
     return <button type="button"
         className={`button${props.selected ? ' selected' : ''}`}
         data-pk={props.pk}
         aria-pressed={props.selected}
         onClick={props.onClick}
+        onContextMenu={props.onContextMenu}
     >
         {props.text}
     </button>

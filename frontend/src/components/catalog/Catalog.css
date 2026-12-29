@@ -1,0 +1,36 @@
+.catalog-form { display: grid; gap: 8px; padding: 10px; }
+.catalog-form label { display: grid; min-width: 0; gap: 3px; }
+.catalog-form input, .catalog-form select {
+    min-width: 0;
+    width: 100%;
+    padding: 5px 6px;
+    background: white;
+    color: black;
+    border: 0;
+    box-shadow: var(--pressed);
+    font: 16px var(--font-ui);
+}
+.catalog-form [role=alert] { color: maroon; }
+.catalog-form footer { padding: 2px 0 0; }
+.catalog-select { display: flex; min-width: 0; gap: 3px; align-items: center; }
+#navigation .catalog-select select { flex: 1; min-width: 0; width: 0; }
+#navigation .catalog-select:nth-child(2) select { font-weight: normal; }
+#app #navigation .catalog-add, #app .sheet .catalog-add, #app .empty .catalog-add {
+    padding: 0;
+    width: 26px;
+    height: 26px;
+    min-width: 0;
+    flex: none;
+    color: black;
+    background: var(--face);
+    box-shadow: var(--raised);
+    font: bold 18px Arial, sans-serif;
+    border: 0;
+    border-radius: 0;
+}
+#app .catalog-add:active { box-shadow: var(--pressed) !important; }
+#app .students-heading .catalog-add { margin: 0 4px 0 auto; }
+#table [data-frozen], #table [data-frozen] .table-student_number,
+#table .table-score-wrapper[data-frozen]:hover { background-color: #bcbcbc; }
+#table .table-score[readonly] { cursor: default; }
+#app .empty .catalog-add { margin: 6px; }

@@ -6,6 +6,7 @@ import { useStoredSelection } from './hooks/useStoredSelection'
 import { periodFor, schoolYear } from './journalSelectors'
 import { useJournal } from './useJournal'
 import './App.css'
+import { CatalogProvider } from './components/catalog/Catalog'
 
 export default function App() {
     const { allSubjects, allClasses, allLessons } = useJournal()
@@ -31,6 +32,8 @@ export default function App() {
     const [year, setYear] = useStoredSelection('schoolYear', years)
 
     return <DiaryProvider subjectPk={selectedSubjectPk} classPk={selectedClassPk} year={year} period={period}>
+        <CatalogProvider group={selectedClassPk} subject={selectedSubjectPk}
+            selectGroup={setSelectedClassPk} selectSubject={setSelectedSubjectPk}>
         <div id="app">
             <Navigation
                 year={year}
@@ -60,5 +63,6 @@ export default function App() {
                 />
             </main>
         </div>
+        </CatalogProvider>
     </DiaryProvider>
 }

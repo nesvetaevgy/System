@@ -7,7 +7,7 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Count, F
 
-from .models import Enrollment, File, Graph, Lesson, Score, Student, Subject, WorkWeight
+from .models import Enrollment, File, Freeze, Graph, Lesson, Score, Student, Subject, WorkWeight
 from .snapshot import cell_fields
 from .services import LESSON_MARKS, applies_to_graph, created_record, save_imported_scores
 
@@ -104,6 +104,8 @@ def remove_columns(rows, group, subject, saved):
         check(lesson and lesson.pk in remaining and owners[graph.pk] == [lesson.pk])
         check(lesson.date.isoformat() == row['date'] and Graph.display_label(graph.label) == row['label'])
         check(not graph.note and not graph.critics and marks[graph.pk] == row['before'])
+        if marks[graph.pk]:
+            check(not Freeze.blocked(group, lesson.date).filter(student_id__in=marks[graph.pk]).exists())
     Graph.objects.filter(pk__in=ids).delete()
     Score.objects.filter(pk__in=score_ids, graph__isnull=True).delete()
     return sorted(ids)
@@ -226,6 +228,11 @@ def apply_changes(changes):
     columns, cells = existing_columns(lessons, changes)
     result, seen, inserts, updates = [], set(), [], []
     rosters = lesson_rosters(lessons.values())
+    periods = defaultdict(list)
+    for group, pk, start, end in Freeze.objects.filter(
+        group_id__in={item.class_pk_id for item in lessons.values()}
+    ).values_list('group_id', 'student_id', 'start', 'end'):
+        periods[group, pk].append((start, end))
     new_columns = []
     defaults = WorkWeight.defaults() if any(item['graph'] is None for item in changes) else {}
     for item in changes:
@@ -251,6 +258,8 @@ def apply_changes(changes):
         for change in item['cells']:
             student, value = change['student'], change['value']
             check(student in rosters[roster_key] and student not in changed)
+            check(not any(end is None or start <= lesson.date < end
+                          for start, end in periods[lesson.class_pk_id, student]))
             check(value in IMPORT_VALUES and applies_to_graph(value, label))
             cell = by_student.get(student)
             check((cell.score if cell else '') == change['before'])

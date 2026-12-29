@@ -1,4 +1,5 @@
 import { Lesson, Student, Task } from '../../types'
+import { frozen } from '../../freeze'
 import { useJournal } from '../../useJournal'
 import { fetchPost } from '../../utils'
 import { fullName, pointLabels } from './lessonYokes'
@@ -11,6 +12,9 @@ export function TaskEditor({ lesson, students, learn }: {
 }) {
     const { setAllLessons } = useJournal()
     const { tasks } = lesson.fields
+    const active = students.filter(row => !frozen(row.fields, lesson.fields.class_pk, lesson.fields.date))
+    const labelFor = (row: Student) => students.some(other => other.pk !== row.pk && fullName(other) === fullName(row))
+        ? fullName(row) + ' №' + row.pk : fullName(row)
     const { ask, confirmation } = useConfirmation()
 
     function save(next: Task[]) {
@@ -43,6 +47,12 @@ export function TaskEditor({ lesson, students, learn }: {
         {confirmation}
         {tasks.map((task, index) => {
             const names = (task.student_fullname || '').split(',').map(name => name.trim()).filter(Boolean)
+            const recipient = (name: string) => students.find(row => task.recipient_ids?.[name]
+                ? row.pk === task.recipient_ids[name] : fullName(row) === name)
+            const locked = (name: string) => {
+                const row = recipient(name)
+                return row && !active.includes(row)
+            }
             function change(patch: Partial<Task>) {
                 save(tasks.map(item => item === task ? { ...task, ...patch } : item))
             }
@@ -53,7 +63,7 @@ export function TaskEditor({ lesson, students, learn }: {
                         onClick={() => move(index, -1)}>↑</button>
                     <button type="button" aria-label="Переместить вниз" disabled={index === tasks.length - 1}
                         onClick={() => move(index, 1)}>↓</button>
-                    <button type="button" aria-label="Удалить задание" onClick={async () => {
+                    <button type="button" disabled={names.some(locked)} aria-label="Удалить задание" onClick={async () => {
                         if (await ask('Удалить задание?')) save(tasks.filter(item => item !== task))
                     }}>×</button>
                 </div>
@@ -67,7 +77,7 @@ export function TaskEditor({ lesson, students, learn }: {
                 <div className="task-points">
                     {pointLabels.map(label =>
                         <label key={label}>{label}
-                            <input type="text" placeholder="+1" aria-label={`Баллы за ${label}`}
+                            <input type="text" disabled={names.some(locked)} placeholder="+1" aria-label={`Баллы за ${label}`}
                                 defaultValue={task.yokes?.[label] || ''}
                                 onBlur={event => {
                                     const input = event.currentTarget
@@ -85,18 +95,22 @@ export function TaskEditor({ lesson, students, learn }: {
                         </label>)}
                     {learn && <select aria-label="Начислить баллы ученику" value="" onChange={event => {
                         const name = event.target.value
-                        if (name) change({ student_fullname: [...names, name].join(', ') })
+                        const row = active.find(item => labelFor(item) === name)
+                        if (row) change({ student_fullname: [...names, name].join(', '),
+                            recipient_ids: { ...task.recipient_ids, [name]: row.pk } })
                     }}>
                         <option value="">Выбрать ученика</option>
-                        {students.map(student => <option key={student.pk} disabled={names.includes(fullName(student))}>
-                            {fullName(student)}
+                        {active.map(student => <option key={student.pk} disabled={names.includes(labelFor(student)) ||
+                            names.some(name => recipient(name)?.pk === student.pk)}>
+                            {labelFor(student)}
                         </option>)}
                     </select>}
                 </div>
                 {learn && names.length > 0 && <div className="task-recipients">
-                    {names.map(name => <button key={name} type="button" onClick={() =>
-                        change({ student_fullname: names.filter(item => item !== name).join(', ') })}>
-                        {name} ×
+                    {names.map(name => <button key={name} type="button" disabled={locked(name)} onClick={() =>
+                        change({ student_fullname: names.filter(item => item !== name).join(', '),
+                            recipient_ids: Object.fromEntries(Object.entries(task.recipient_ids ?? {}).filter(([key]) => key !== name)) })}>
+                        {recipient(name) ? labelFor(recipient(name)!) : name} ×
                     </button>)}
                 </div>}
             </div>

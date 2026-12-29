@@ -99,10 +99,29 @@ class Student(models.Model):
 
 
     @classmethod
-    def roster(cls, group, subject):
+    def roster(cls, group, subject, day=None):
         primary = models.Q(class_pk_id=group, subjects_pk=subject)
         extra = models.Q(enrollments__group_id=group, enrollments__subject_id=subject)
-        return cls.objects.filter(primary | extra).distinct()
+        rows = cls.objects.filter(primary | extra).distinct()
+        if day is not None:
+            rows = rows.exclude(pk__in=Freeze.blocked(group, day))
+        return rows
+
+
+class Freeze(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE)
+    group = models.ForeignKey(Class, on_delete=models.CASCADE)
+    start = models.DateField()
+    end = models.DateField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('group', 'student'), condition=models.Q(end=None),
+                                                name='one_active_freeze')]
+
+    @classmethod
+    def blocked(cls, group, day):
+        periods = models.Q(end=None) | models.Q(start__lte=day, end__gt=day)
+        return cls.objects.filter(periods, group_id=group).values_list('student_id', flat=True)
 
 
 class Enrollment(models.Model):

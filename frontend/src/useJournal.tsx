@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { ApiLesson, parseLesson } from './lessons'
 import { Class, Files, Graphs, Lesson, Student, Subject } from './types'
 import { fetchGet } from './utils'
@@ -18,6 +18,7 @@ export async function loadJournal() {
 }
 
 function useJournalState() {
+    const version = useRef(0)
     const [catalog, setCatalog] = useState<
         Pick<JournalSnapshot, 'allSubjects' | 'allClasses' | 'allStudents'>
     >()
@@ -46,12 +47,11 @@ function useJournalState() {
                 })
         }
 
-        let version = 0
         async function refreshCatalog() {
-            const current = ++version
+            const current = ++version.current
             try {
                 const next = await fetchGet<NonNullable<typeof catalog>>('get_catalog')
-                if (active && current === version && next?.allSubjects && next.allClasses && next.allStudents) {
+                if (active && current === version.current && next?.allSubjects && next.allClasses && next.allStudents) {
                     setCatalog(previous => previous && JSON.stringify(previous) !== JSON.stringify(next) ? next : previous)
                 }
             } catch {
@@ -70,6 +70,10 @@ function useJournalState() {
 
     const journal = catalog && {
         ...catalog,
+        replaceCatalog(next: NonNullable<typeof catalog>) {
+            version.current++
+            setCatalog(next)
+        },
         allLessons,
         setAllLessons,
         allGraphs,

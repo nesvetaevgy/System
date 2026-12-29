@@ -22,6 +22,7 @@ export interface Student {
     fields: {
         subjects_pk: Pk[]
         enrollments?: [Pk, Pk][]
+        freezes?: [Pk, string, string | null][]
         class_pk: Pk
         lastname: string
         firstname: string
@@ -95,6 +96,7 @@ export interface Task {
     answer: string
     yokes: Record<string, string>
     student_fullname: string
+    recipient_ids?: Record<string, Pk>
 }
 
 export interface DialogBigConf {
