@@ -33,6 +33,14 @@ export function IconCopyAll() {
     </svg>
 }
 
+export function IconCheckedPage() {
+    return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"
+        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 2h8l4 4v12H4Z M12 2v4h4" />
+        <path d="m7 11 2.2 2.2L13 9" />
+    </svg>
+}
+
 export function IconWarning() {
     return <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

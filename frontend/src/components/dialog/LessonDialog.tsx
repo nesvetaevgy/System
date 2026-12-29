@@ -16,7 +16,7 @@ import {
 import { useJournal } from '../../useJournal'
 import { Button, GroupButton } from '../button/Button'
 import { labels } from '../dnevnik/preview'
-import { IconWarning } from '../icon/Icon'
+import { IconCheckedPage, IconWarning } from '../icon/Icon'
 import { TaskEditor } from './TaskEditor'
 import { LessonWork } from './LessonWork'
 import { computeLessonYokes } from './lessonYokes'
@@ -156,16 +156,14 @@ export function DialogBigLesson(props: {
                 defaultValue={lesson.fields.date.toISOString().split('T')[0]}
                 onChange={lessonDateOnChange}
             />
-            {(nextControlWork || afterControl) && <div className="lesson-warning" role="status">
+            {nextControlWork && <div className="lesson-warning" role="status">
                 <IconWarning />
-                <div>
-                    {nextControlWork && <>
-                        <div>На следующем занятии контрольная работа</div>
-                        <div>Провести практическую работу</div>
-                    </>}
-                    {afterControl && <div>Провести работу над ошибками</div>}
-                </div>
-                {nextControlWork && <time>{formatDate(nextControlWork)}</time>}
+                <div>На следующем занятии будет контрольная работа. Рекомендуется провести практическую работу</div>
+                <time>{formatDate(nextControlWork)}</time>
+            </div>}
+            {afterControl && <div className="lesson-warning lesson-review" role="status">
+                <IconCheckedPage />
+                <div>Рекомендуется провести работу над ошибками</div>
             </div>}
             <div className="lesson-block">
                 <InputText

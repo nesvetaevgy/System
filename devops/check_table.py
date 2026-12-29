@@ -22,6 +22,8 @@ from django.contrib.auth.hashers import make_password
 from run import build
 
 ORIGIN = 'http://127.0.0.1:18084'
+BEFORE_CONTROL = 'На следующем занятии будет контрольная работа. Рекомендуется провести практическую работу'
+AFTER_CONTROL = 'Рекомендуется провести работу над ошибками'
 PASSWORD = secrets.token_urlsafe(24)
 STAFF_PASSWORD = secrets.token_urlsafe(24)
 
@@ -316,10 +318,8 @@ class TableTest(TestCase):
             expect(editor).to_have_css('background-image', 'none' if label == 'ОТВ' else gradient)
         editor.get_by_label('Закрыть').click()
         control.locator('.table-lesson_date').click()
-        expect(editor.get_by_text('Провести работу над ошибками')).to_be_visible()
-        expect(editor.get_by_text('Провести работу над ошибками')).to_have_css('font-weight', '400')
-        expect(editor.get_by_text('Провести работу над ошибками')).to_have_css('font-size', '13px')
-        expect(editor.get_by_text('Провести практическую работу')).to_have_count(0)
+        expect(editor.get_by_text(AFTER_CONTROL)).to_be_visible()
+        expect(editor.get_by_text(BEFORE_CONTROL)).to_have_count(0)
         expect(editor).to_have_attribute('data-control', 'true')
         expect(editor).to_have_css('background-image', gradient)
         expect(editor.locator('.input-date')).to_have_css('font-weight', '700')
@@ -379,6 +379,47 @@ class TableTest(TestCase):
         memo.get_by_text('Закрыть').click()
         expect(editor.get_by_role('link', name='Докладная.docx')).to_be_visible()
         editor.get_by_label('Закрыть').click()
+
+    def check_control_hints(self, page, data):
+        sample = snapshot()
+        lessons = sample['allLessons'][:8]
+        sample['allGraphs'][2]['label'] = 'КР'
+        sample['allGraphs'][4]['label'] = 'ИК/Р'
+        lessons[4]['fields']['theme_fact'] = 'Урок отменён'
+        for day, lesson in enumerate(lessons[5:], 1):
+            lesson['fields'].update(quarter=2, date=f'2026-11-{day:02}')
+        lessons[5]['fields']['description'] = 'Карантин'
+        data.update(allLessons=lessons, allGraphs=sample['allGraphs'])
+        page.reload()
+        editor = page.locator('#dialog-big')
+
+        def check(day, *messages):
+            page.get_by_role('button', name=day, exact=True).click()
+            expect(editor).to_be_visible()
+            expect(editor.locator('.lesson-warning')).to_have_count(len(messages))
+            for message in messages:
+                hint = editor.locator('.lesson-warning').filter(has_text=message)
+                expect(hint.get_by_text(message, exact=True)).to_be_visible()
+                expect(hint).to_have_css('font-weight', '400')
+                expect(hint).to_have_css('font-size', '13px')
+                expect(hint).to_have_css('background-color', 'rgb(229, 244, 255)' if message == AFTER_CONTROL
+                                         else 'rgb(255, 242, 217)')
+                expect(hint.locator('svg')).to_be_visible()
+            if len(messages) == 2:
+                self.assertEqual(len(set(editor.locator('.lesson-warning svg').evaluate_all(
+                    'icons => icons.map(icon => icon.innerHTML)'))), 2)
+            editor.get_by_label('Закрыть').click()
+
+        check('01.09', BEFORE_CONTROL)
+        check('03.09', BEFORE_CONTROL, AFTER_CONTROL)
+        check('05.09')
+        for _ in range(2):
+            page.get_by_role('button', name='2 четверть', exact=True).click()
+            check('01.11')
+            check('02.11', AFTER_CONTROL)
+            check('03.11')
+            page.get_by_role('button', name='1 четверть', exact=True).click()
+            check('05.09')
 
     def test_table(self):
         data = snapshot()
@@ -716,6 +757,7 @@ class TableTest(TestCase):
             page.reload()
             expect(table.locator('.table-student')).to_have_count(50)
             expect(table.locator('[data-wait]')).to_have_count(0)
+            self.check_control_hints(page, data)
             data.update(allLessons=[], allGraphs={})
             page.reload()
             expect(page.locator('.no-lessons')).to_be_visible()
