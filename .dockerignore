@@ -6,6 +6,7 @@
 !backend/data/**/*.py
 !backend/interface/**/*.py
 !backend/interface/read_journal.js
+!backend/interface/ods/*.xml
 !backend/interface/templates/**/*.html
 !frontend/package*.json
 !frontend/tsconfig.json

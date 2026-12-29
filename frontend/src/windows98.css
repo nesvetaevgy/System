@@ -219,6 +219,10 @@
     #navigation .window-title button { width: 44px; height: 44px; }
     #navigation .topbar:not(:has(.admin-link)) { display: none; }
     #navigation .top-actions { width: 100%; flex-wrap: wrap; }
+    #app:has(.diary-review) #navigation .top-actions {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
     #navigation .top-actions .backup-trigger { flex: 1 0 auto; justify-content: center; min-height: 44px; }
     #navigation .top-actions :is(.csv-trigger, .diary-sync) {
         flex: 1 0 auto;
@@ -237,6 +241,15 @@
     #table { --head: 28px; }
 }
 @media (max-height: 520px) and (max-width: 960px) {
+    #navigation .top-actions:has([aria-haspopup="dialog"]) {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+    #navigation .top-actions :is(.csv-trigger, .diary-sync, .backup-trigger) {
+        padding-inline: 4px;
+        font-size: 12px;
+    }
+    #navigation .top-actions .admin-link { flex-shrink: 0; }
     #app:has(.diary-review) #navigation .topbar { display: none; }
     #navigation .mobile-filters { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
     #navigation .mobile-filters select:nth-child(3):last-child { grid-column: auto; }

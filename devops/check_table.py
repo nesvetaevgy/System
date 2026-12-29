@@ -82,7 +82,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
-                 '/interface/backup', '/interface/materials'):
+                 '/interface/backup', '/interface/materials', '/interface/performance'):
         probe(18086, path, 404)
 
 
@@ -186,6 +186,31 @@ class TableTest(TestCase):
             expect(row).to_have_attribute('data-frozen', 'true')
             click('6В')
             expect(row).not_to_have_attribute('data-frozen', 'true')
+            click('Отчёты')
+            expect(page.get_by_role('button', name='КТП')).to_be_disabled()
+            click('Успеваемость')
+            report = page.locator('.performance')
+            expect(report.locator('select').nth(2)).to_have_value('0')
+            click('Предпросмотр')
+            expect(report.locator('tbody tr')).to_have_count(1)
+            expect(report.locator('tbody')).to_contain_text('6В')
+            expect(report.locator('.missing')).to_have_text('1')
+            report.locator('select').nth(1).select_option('s1')
+            expect(report.get_by_text('Скачать ODS')).to_be_disabled()
+            click('Предпросмотр')
+            expect(report.locator('tbody')).to_contain_text('11 ДО')
+            expect(report.get_by_role('status')).to_contain_text('заморожены')
+            page.set_viewport_size({'width': 320, 'height': 640})
+            self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
+            with page.expect_download() as downloaded:
+                click('Скачать ODS')
+            with ZipFile(downloaded.value.path()) as ods:
+                xml = ods.read('content.xml').decode()
+                self.assertIn('11 ДО', xml)
+                self.assertNotIn('6В', xml)
+                self.assertNotIn('Пример Новый', xml)
+            page.get_by_role('dialog').get_by_label('Закрыть').click()
+            page.set_viewport_size({'width': 1440, 'height': 720})
             click('11 ДО')
             page.set_viewport_size({'width': 320, 'height': 640})
             row.click()
@@ -618,7 +643,8 @@ class TableTest(TestCase):
                     'buttons => buttons.every(b => b.scrollWidth <= b.clientWidth)'))
                 self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
                 self.assertTrue(page.evaluate('document.documentElement.scrollHeight <= innerHeight'))
-                self.assertTrue(table.evaluate('el => el.clientHeight > 100 && el.getBoundingClientRect().bottom <= innerHeight'))
+                self.assertTrue(table.evaluate('el => el.clientHeight > 100 && el.getBoundingClientRect().bottom <= innerHeight'),
+                                (width, height, table.evaluate('el => el.clientHeight')))
                 self.assertEqual(table.evaluate("el => getComputedStyle(el, '::-webkit-scrollbar').width"),
                                  '12px' if width <= 960 else '16px')
                 self.assertEqual(table.evaluate("el => getComputedStyle(el).scrollbarColor"), 'auto')

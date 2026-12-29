@@ -9,6 +9,7 @@ import { Add, useCatalogMenu } from '../catalog/Catalog'
 import './Navigation.css'
 import Backups from './Backups'
 import Materials from './Materials'
+import Reports from './Reports'
 
 const compact = window.matchMedia?.('(max-width: 960px)')
 
@@ -102,6 +103,7 @@ export default function Navigation(props: NavigationProps) {
                             <path fill="white" fillRule="evenodd" d="M11 3h3v15q-2 .5-4 .5-6 0-6-5.5t6-5.5h1zm0 7h-1q-3 0-3 3t3 3h1zm5-7h3v3h-3zm0 5h3v7q0 5-4 7l-2-2q3-1 3-5z" />
                         </svg>
                     </a>
+                    <Reports {...props} />
                 </>}
 
             </div>

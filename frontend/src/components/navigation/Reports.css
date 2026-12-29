@@ -1,0 +1,17 @@
+.win98:has(.report-menu) { width: min(250px, calc(100vw - 16px)); }
+.report-menu button { text-align: left; }
+.win98:has(.performance) { width: min(1080px, calc(100vw - 16px)); }
+.performance { grid-template-columns: minmax(0, 1fr); }
+.report-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 8px; }
+.report-grid { max-height: 45vh; overflow: auto; background: white; box-shadow: var(--pressed); padding: 2px; }
+.report-grid table { width: 100%; border-spacing: 0; color: black; font: 13px var(--font-ui); }
+.report-grid :is(th, td) { text-align: center; padding: 5px; border: 1px solid var(--face); }
+.report-grid td { white-space: nowrap; background: white; }
+.report-grid tr > :first-child { position: sticky; left: 0; }
+.report-grid th { position: sticky; top: 0; background: var(--face); box-shadow: var(--raised); z-index: 1; }
+.report-grid th:first-child { z-index: 2; }
+.report-grid .missing { background: #fff1ad; }
+.performance footer { flex-wrap: wrap; }
+@media (max-width: 600px) {
+    .performance :is(button, select), .report-menu button { min-height: 44px; }
+}

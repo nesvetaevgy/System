@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<office:document-content xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+<office:font-face-decls>
+<style:font-face style:name="Aptos Narrow" svg:font-family="&quot;Aptos Narrow&quot;"/>
+<style:font-face style:name="Liberation Sans" svg:font-family="&quot;Liberation Sans&quot;"/>
+<style:font-face style:name="Liberation Serif" svg:font-family="&quot;Liberation Serif&quot;"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0"/>
+<style:style style:name="ce2" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0">
+<style:text-properties style:font-name="Liberation Serif" style:font-name-asian="Liberation Serif" style:font-name-complex="Liberation Serif" fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold" style:font-family-generic="roman"/>
+</style:style>
+<style:style style:name="ce3" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0">
+<style:table-cell-properties style:vertical-align="automatic" fo:background-color="transparent"/>
+<style:text-properties fo:color="#000000" style:font-name="Liberation Sans" style:font-name-asian="Liberation Sans" style:font-name-complex="Liberation Sans" fo:font-size="10pt" style:font-size-asian="10pt" style:font-size-complex="10pt"/>
+</style:style>
+<style:style style:name="ce4" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0">
+<style:text-properties style:font-name="Liberation Serif" style:font-name-asian="Liberation Serif" style:font-name-complex="Liberation Serif" style:font-family-generic="roman"/>
+</style:style>
+<style:style style:name="ce5" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0">
+<style:table-cell-properties fo:background-color="transparent"/>
+<style:text-properties style:font-name="Liberation Serif" style:font-name-asian="Liberation Serif" style:font-name-complex="Liberation Serif" style:font-family-generic="roman"/>
+</style:style>
+<style:style style:name="ce6" style:family="table-cell" style:parent-style-name="Default" style:data-style-name="N0">
+<style:text-properties style:font-name="Liberation Serif" style:font-name-asian="Liberation Serif" style:font-name-complex="Liberation Serif" style:font-family-generic="roman"/>
+</style:style>
+<style:style style:name="co1" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="3.15736111111111cm"/>
+</style:style>
+<style:style style:name="co2" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="2.25777777777778cm"/>
+</style:style>
+<style:style style:name="co3" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.62277777777778cm"/>
+</style:style>
+<style:style style:name="co4" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.79375cm"/>
+</style:style>
+<style:style style:name="co5" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.881944444444444cm"/>
+</style:style>
+<style:style style:name="co6" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.705555555555556cm"/>
+</style:style>
+<style:style style:name="co7" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.00541666666667cm"/>
+</style:style>
+<style:style style:name="co8" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.934861111111111cm"/>
+</style:style>
+<style:style style:name="co9" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.04069444444444cm"/>
+</style:style>
+<style:style style:name="co10" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.687916666666667cm"/>
+</style:style>
+<style:style style:name="co11" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="0.635cm"/>
+</style:style>
+<style:style style:name="co12" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.55222222222222cm"/>
+</style:style>
+<style:style style:name="co13" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.72861111111111cm"/>
+</style:style>
+<style:style style:name="co14" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="2.92805555555556cm"/>
+</style:style>
+<style:style style:name="co15" style:family="table-column">
+<style:table-column-properties fo:break-before="auto" style:column-width="1.69333333333333cm"/>
+</style:style>
+<style:style style:name="ro1" style:family="table-row">
+<style:table-row-properties style:row-height="14.5pt" style:use-optimal-row-height="true" fo:break-before="auto"/>
+</style:style>
+<style:style style:name="ro2" style:family="table-row">
+<style:table-row-properties style:row-height="12.5pt" style:use-optimal-row-height="true" fo:break-before="auto"/>
+</style:style>
+<style:style style:name="ta1" style:family="table" style:master-page-name="mp1">
+<style:table-properties table:display="true" style:writing-mode="lr-tb"/>
+</style:style>
+</office:automatic-styles>
+<office:body>
+<office:spreadsheet>
+<table:calculation-settings table:case-sensitive="true" table:search-criteria-must-apply-to-whole-cell="true" table:use-wildcards="true" table:use-regular-expressions="false" table:automatic-find-labels="false"/>
+<table:table table:name="Лист1" table:style-name="ta1">
+<table:table-column table:style-name="co1" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co2" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co3" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co4" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co5" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co6" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co7" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co8" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co9" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co10" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co11" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co2" table:number-columns-repeated="2" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co12" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co13" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co14" table:default-cell-style-name="ce1"/>
+<table:table-column table:style-name="co15" table:number-columns-repeated="16368" table:default-cell-style-name="ce1"/>
+<table:table-row table:style-name="ro1">
+<table:table-cell office:value-type="string" table:style-name="ce2">
+<text:p>Отчет: Учителю по предмету</text:p>
+</table:table-cell>
+<table:table-cell table:number-columns-repeated="15" table:style-name="ce3"/>
+<table:table-cell table:number-columns-repeated="16368"/>
+</table:table-row>
+<table:table-row table:style-name="ro1">
+<table:table-cell office:value-type="string" table:style-name="ce2">
+<text:p>{title}</text:p>
+</table:table-cell>
+<table:table-cell table:number-columns-repeated="15" table:style-name="ce3"/>
+<table:table-cell table:number-columns-repeated="16368"/>
+</table:table-row>
+<table:table-row table:style-name="ro1">
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>Класс</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>Период</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>Учеников</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="9" table:number-rows-spanned="1" table:style-name="ce5">
+<text:p>Успеваемость</text:p>
+</table:table-cell>
+<table:covered-table-cell table:number-columns-repeated="8"/>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>Средний балл</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>% успев.</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>% кач. зн.</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:number-columns-spanned="1" table:number-rows-spanned="2" table:style-name="ce5">
+<text:p>Общий СОУ (%)</text:p>
+</table:table-cell>
+<table:table-cell table:number-columns-repeated="16368"/>
+</table:table-row>
+<table:table-row table:style-name="ro1">
+<table:covered-table-cell/>
+<table:covered-table-cell/>
+<table:covered-table-cell/>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Отл</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Хор</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Уд</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Неуд</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Н/А</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>ОСВ</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>ЗЧ</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>НЗ</text:p>
+</table:table-cell>
+<table:table-cell office:value-type="string" table:style-name="ce4">
+<text:p>Нет оценки</text:p>
+</table:table-cell>
+<table:covered-table-cell/>
+<table:covered-table-cell/>
+<table:covered-table-cell/>
+<table:covered-table-cell/>
+<table:table-cell table:number-columns-repeated="16368"/>
+</table:table-row>{rows}</table:table>
+</office:spreadsheet>
+</office:body>
+</office:document-content>
