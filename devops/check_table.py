@@ -205,7 +205,7 @@ class TableTest(TestCase):
                 self.assertEqual({value for value, *_ in grades}, set('12345'))
                 for value, color, bg, shadow in grades:
                     self.assertEqual(bg, palette['2' if value == '1' else value])
-                    self.assertEqual(color, 'rgb(0, 0, 0)' if value in ('1', '3') else 'rgb(255, 255, 255)')
+                    self.assertEqual(color, 'rgb(0, 0, 0)' if value == '1' else 'rgb(255, 255, 255)')
                     self.assertEqual(shadow, 'none')
 
             def check_marks(items):
@@ -218,6 +218,7 @@ class TableTest(TestCase):
             check_grades(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'))
             means = table.locator('.mean > span:is(.red,.yellow,.green,.blue)')
             expect(means).to_have_count(5)
+            expect(table.locator('.mean > span.yellow')).to_have_css('background-color', 'rgb(255, 202, 8)')
             for mean in means.all():
                 expect(mean).to_have_css('color', 'rgb(255, 255, 255)')
                 expect(mean).to_have_css('text-shadow', 'none')
