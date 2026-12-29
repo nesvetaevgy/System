@@ -231,14 +231,23 @@ class TableTest(TestCase):
         page.set_viewport_size({'width': 1440, 'height': 720})
         editor = page.locator('#dialog-big')
         control = table.locator('.table-lesson.today')
-        control.locator('.table-graph_label').click()
+        header = control.locator('.table-graph_label')
+        header.click()
         expect(editor.locator('.label')).to_have_css('font-weight', '700')
         expect(editor.locator('.label')).to_have_css('font-size', '12px')
+        name = editor.get_by_label('Название графы')
+        original = name.input_value()
+        gradient = control.locator('.table-score-wrapper:not([data-wait])').first.evaluate(
+            'el => getComputedStyle(el).backgroundImage')
+        expect(editor).to_have_css('background-image', gradient)
+        for label in ('ОТВ', 'ВКР', 'КР', 'К/Р', 'ИК/Р', original):
+            name.fill(label)
+            name.blur()
+            expect(header).to_have_text(label)
+            expect(editor).to_have_css('background-image', 'none' if label == 'ОТВ' else gradient)
         editor.get_by_label('Закрыть').click()
         control.locator('.table-lesson_date').click()
         expect(editor).to_have_attribute('data-control', 'true')
-        gradient = control.locator('.table-score-wrapper:not([data-wait])').first.evaluate(
-            'el => getComputedStyle(el).backgroundImage')
         expect(editor).to_have_css('background-image', gradient)
         expect(editor.locator('.input-date')).to_have_css('font-weight', '700')
         expect(editor.locator('.input-date')).to_have_css('font-size', '12px')
@@ -314,7 +323,7 @@ class TableTest(TestCase):
                 pk = params['student_pk']
                 return route.fulfill(json={'ok': True, 'result': dict(pk=pk, student_id=pk, cancelled=False,
                                                                       note=params.get('value', ''))})
-            if request.url == ORIGIN + '/interface/update_lesson_description':
+            if request.url in (ORIGIN + '/interface/update_lesson_description', ORIGIN + '/interface/update_graph_label'):
                 return route.fulfill(json={'ok': True, 'result': None})
             if request.url in (ORIGIN + '/login/', ORIGIN + '/logout/', ORIGIN + '/interface/memo_docx'):
                 return route.continue_()

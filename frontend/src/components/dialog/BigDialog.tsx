@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { hasControlWork } from '../../controlWork'
+import { hasControlWork, isControlLabel } from '../../controlWork'
 import { createLesson } from '../../lessons'
 import { DialogBigConf, Lesson, Pk, Student } from '../../types'
 import { useJournal } from '../../useJournal'
@@ -61,8 +61,9 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
         </>}
         <button type="button" aria-label="Закрыть" onClick={close}><IconClose /></button>
     </div>
+    const control = graphPk ? isControlLabel(allGraphs[graphPk]?.label) : hasControlWork(allGraphs, lesson)
     // Browsers also match :focus-visible on pointer-focused text fields.
-    return <div id="dialog-big" data-control={(!graphPk && hasControlWork(allGraphs, lesson)) || undefined}
+    return <div id="dialog-big" data-control={control || undefined}
         onPointerDownCapture={({ target }) => {
             if (target instanceof HTMLElement && target.matches('textarea, input[type=text], .input-date')) {
                 target.dataset.pointerFocus = ''
