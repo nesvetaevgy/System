@@ -2,11 +2,12 @@ import { Graphs, Lesson, Pk } from './types'
 
 const CONTROL_WORK_LABELS = new Set(['КР', 'КОНТРОЛЬ', 'К/Р', 'ВК/Р', 'ВКР', 'ИК/Р', 'ИКР'])
 
+export function isControlLabel(label?: string) {
+    return !!label && CONTROL_WORK_LABELS.has(label.trim().toUpperCase())
+}
+
 export function hasControlWork(graphs: Graphs, lesson: { fields: Pick<Lesson['fields'], 'graphs_pk'> }) {
-    return lesson.fields.graphs_pk.some(pk => {
-        const label = graphs[pk]?.label.trim().toUpperCase()
-        return !!label && CONTROL_WORK_LABELS.has(label)
-    })
+    return lesson.fields.graphs_pk.some(pk => isControlLabel(graphs[pk]?.label))
 }
 
 // Input is sorted by date for one class, subject and school year, across periods.

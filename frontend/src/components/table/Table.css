@@ -153,16 +153,21 @@
     pointer-events: none;
 }
 #table .table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
-.table-lesson[data-control] {
-    --control-fill: linear-gradient(90deg, #ffffffbf, #ffffffcf), var(--title-bar);
-    background: var(--control-fill);
+.table-graph[data-control-column] {
+    --control-fill: linear-gradient(90deg, #ffffff9e, #ffffffcf), var(--title-bar);
+}
+#table .table-graph[data-control-column] .table-score-wrapper {
+    background-image: var(--control-fill);
+}
+#table [data-control-column] .table-score-wrapper:is([data-wait], [data-frozen]) {
+    background-image: linear-gradient(90deg, #00008024, #1084d006);
 }
 #table .table-lesson[data-control]:not(.today) .table-lesson_date {
     background: var(--title-bar);
     color: white;
     text-shadow: 1px 1px navy;
 }
-#table .table-lesson[data-control] .table-graph:not(.suggested-column) .table-graph_label:not(:hover) {
+#table .table-graph[data-control-column]:not(.suggested-column) .table-graph_label:not(:hover) {
     background: var(--control-fill);
 }
 .table-lesson_date, .table-graph_label { cursor: pointer; padding: 0 2px; }
@@ -235,9 +240,9 @@
 #app .score-picker .score-keys button:is(.reason, .no-reason, .late) {
     color: var(--score-blue-bg);
 }
-.mean > span:is(.red, .yellow, .green, .blue),
-.table-score.red[value="2"], .table-score.yellow[value="3"], .table-score.green[value="4"],
-#app .score-picker .score-keys button:is([value="2"], [value="3"], [value="4"]) {
+.mean > span.red,
+.table-score.red[value="2"],
+#app .score-picker .score-keys button[value="2"] {
     color: white;
 }
 .table-score.no-reason:is([value="Н"], [value="н"]),

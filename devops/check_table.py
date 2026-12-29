@@ -253,11 +253,17 @@ class TableTest(TestCase):
                 const controls = [...table.querySelectorAll('.table-lesson[data-control]')]
                 return controls.every(col => {
                     const edge = getComputedStyle(col, '::after')
-                    return edge.borderImageSource === 'none' && getComputedStyle(col).backgroundImage.includes('linear-gradient') &&
+                    const cells = [...col.querySelectorAll('[data-control-column] .table-score-wrapper')]
+                    return edge.borderImageSource === 'none' && cells.length === 50 &&
+                        cells.every(cell => getComputedStyle(cell).backgroundImage.includes('linear-gradient')) &&
                         (col.matches('.today') ? edge.borderWidth === '2px' : edge.content === 'none')
                 }) && getComputedStyle(controls[0].firstElementChild).backgroundColor !==
                     getComputedStyle(controls[1].firstElementChild).backgroundColor
             }"""))
+            expect(table.locator('.table-graph:not([data-control-column]) .table-score-wrapper').first).to_have_css(
+                'background-image', 'none')
+            expect(table.locator('[data-control-column] .table-score[value=""]').first).to_have_css(
+                'background-color', 'rgba(0, 0, 0, 0)')
             def check_contrast(items, count):
                 colors = items.evaluate_all(r"""items => items.map(el => {
                     const luminance = color => color.match(/\d+/g).slice(0, 3).map(n => n / 255)
@@ -280,7 +286,7 @@ class TableTest(TestCase):
                 self.assertEqual({value for value, *_ in grades}, set('12345'))
                 for value, color, bg, shadow in grades:
                     self.assertEqual(bg, palette['2' if value == '1' else value])
-                    self.assertEqual(color, 'rgb(0, 0, 0)' if value == '1' else 'rgb(255, 255, 255)')
+                    self.assertEqual(color, 'rgb(255, 255, 255)' if value in ('2', '5') else 'rgb(0, 0, 0)')
                     self.assertEqual(shadow, 'none')
 
             def check_marks(items):
@@ -295,7 +301,8 @@ class TableTest(TestCase):
             expect(means).to_have_count(5)
             expect(table.locator('.mean > span.yellow')).to_have_css('background-color', 'rgb(255, 202, 8)')
             for mean in means.all():
-                expect(mean).to_have_css('color', 'rgb(255, 255, 255)')
+                dark = mean.get_attribute('class') in ('yellow', 'green')
+                expect(mean).to_have_css('color', 'rgb(0, 0, 0)' if dark else 'rgb(255, 255, 255)')
                 expect(mean).to_have_css('text-shadow', 'none')
             check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.blue,.yellow)'), 2)
             blue = table.locator('.table-score.blue').first.evaluate('el => getComputedStyle(el).backgroundColor')

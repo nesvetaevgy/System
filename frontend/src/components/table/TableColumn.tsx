@@ -1,4 +1,5 @@
 import { frozen } from '../../freeze'
+import { isControlLabel } from '../../controlWork'
 import { memo } from 'react'
 import { Change } from '../dnevnik/preview'
 import { DialogBigConf, Graph, Pk, Student } from '../../types'
@@ -24,7 +25,8 @@ export const TableColumn = memo(function TableColumn({
 }) {
     const suggested = new Map(suggestion?.cells.map(cell => [cell.student, cell.value]))
 
-    return <div className={`table-graph${graphPk ? '' : ' suggested-column'}`}>
+    return <div className={`table-graph${graphPk ? '' : ' suggested-column'}`}
+        data-control-column={isControlLabel(graph.label) || undefined}>
         <button type="button" className="table-graph_label"
             title={graphPk ? 'Открыть графу' : 'Предложенная графа. Введите оценку или создайте графу в занятии.'}
             onClick={() => setDialog(graphPk ? { type: 'updateGraph', lessonPk, graphPk } : { type: 'updateLesson', lessonPk })}>
