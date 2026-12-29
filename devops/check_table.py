@@ -223,7 +223,9 @@ for grade in '45545':
             expect(report.get_by_text('Скачать ODS')).to_be_disabled()
             click('Предпросмотр')
             expect(report.locator('tbody')).to_contain_text('11 ДО')
-            expect(report.get_by_role('status')).to_contain_text('заморожены')
+            expect(report.get_by_role('status')).to_contain_text('нет активных учеников')
+            expect(report.locator('tbody td').nth(2)).to_have_text('0')
+            expect(report.locator('tbody td').nth(11)).to_have_text('0')
             page.set_viewport_size({'width': 320, 'height': 640})
             self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
             with page.expect_download() as downloaded:
@@ -233,6 +235,8 @@ for grade in '45545':
                 self.assertIn('11 ДО', xml)
                 self.assertNotIn('6В', xml)
                 self.assertNotIn('Пример Новый', xml)
+                cells = ElementTree.fromstring(xml).findall('.//{*}table-row')[4]
+                self.assertEqual([cell[0].text for cell in cells[2:]], ['0'] * 10 + ['—'] * 4)
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             page.set_viewport_size({'width': 1440, 'height': 720})
             click('11 ДО')
@@ -241,6 +245,12 @@ for grade in '45545':
             click('Разморозить')
             expect(row).not_to_have_attribute('data-frozen', 'true')
             expect(page.locator('.sheet-status')).to_contain_text('Всего: 1, активных: 1')
+            click('Отчёты')
+            click('Успеваемость')
+            click('Предпросмотр')
+            expect(report.locator('tbody td').nth(2)).to_have_text('1')
+            expect(report.locator('.missing')).to_have_text('1')
+            page.get_by_role('dialog').get_by_label('Закрыть').click()
             for label in ('Добавить предмет', 'Добавить класс', 'Добавить ученика'):
                 button = page.get_by_role('button', name=label, exact=True)
                 expect(button).to_have_css('font-weight', '400')

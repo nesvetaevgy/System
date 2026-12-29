@@ -44,7 +44,6 @@ class PerformanceTests(SignedInJournal, TestCase):
                                       grade=4, year=2026, period='q1')
         for group in (a, b, senior):
             Enrollment.objects.create(student=pupil, group=group, subject=subject)
-        Freeze.objects.create(student=pupil, group=a, start='2026-09-10')
         for extra in (column(course=other), column(quarter=2), column(year=2025), column(senior)):
             extra.scores_pk.create(student_pk=pupil, score='4')
         column(senior, quarter=2, label='Б').scores_pk.create(student_pk=pupil, score='5')
@@ -56,9 +55,22 @@ class PerformanceTests(SignedInJournal, TestCase):
         self.assertEqual(preview['rows'], [
             ['6А', '1-я четверть', 4, 1, 0, 0, 2, 0, 0, 0, 0, 1, 3, 33.33, 33.33, 44],
             ['6В', '1-я четверть', 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, *(['—']*4)]])
-        self.assertIn('заморожены', preview['notes'][0])
         self.assertIn('других группах', preview['notes'][1])
+        for student in (pupil, Student.objects.order_by('pk').first()):
+            Freeze.objects.create(student=student, group=a, start='2026-11-10')
+        active = post().json()
+        self.assertEqual(active['rows'], [
+            ['6А', '1-я четверть', 2, 1, 0, 0, 1, 0, 0, 0, 0, 0, 3.5, 50, 50, 58],
+            preview['rows'][1]])
+        self.assertEqual(active['notes'], ['6В: без среднего балла — 1'])
+        self.assertEqual(post(version=preview['version']).status_code, 409)
+        with ZipFile(BytesIO(post(version=active['version']).content)) as archive:
+            rows = ElementTree.fromstring(archive.read('content.xml')).findall('.//{*}table-row')
+            self.assertEqual([[cell[0].text for cell in row] for row in rows[4::2]],
+                             [[str(v).replace('.', ',') for v in row] for row in active['rows']])
         self.assertEqual(post(period='s1').json()['rows'][0][-4:], [4, 100, 100, 64])
+        Freeze.objects.filter(group=a).update(end='2026-11-11')
+        self.assertEqual(post().json(), preview)
         WorkWeight.objects.filter(label='А').update(weight='4.0')
         WorkWeight.objects.filter(label='Б').update(weight='6.0')
         self.assertEqual(post(period='s1').json()['rows'][0][-4:], [5, 100, 100, 100])

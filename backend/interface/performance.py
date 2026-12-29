@@ -52,7 +52,12 @@ def projected_grades(subject, year, period, rosters):
 def report(subject, year, period, selected):
     groups = [g for g in subject.classes_pk.filter(archived_at=None).order_by(*class_order())
               if FinalGrade.uses_semesters(g.title) == period.startswith('s')]
-    rosters = {g.pk: set(Student.roster(g.pk, subject.pk).values_list('pk', flat=True)) for g in groups}
+    rosters = {}
+    for group in groups:
+        # Match the journal's active count, including when viewing a past period.
+        frozen = Freeze.objects.filter(group=group, end=None).values('student_id')
+        active = Student.roster(group.pk, subject.pk).exclude(pk__in=frozen)
+        rosters[group.pk] = set(active.values_list('pk', flat=True))
     memberships = Counter(pk for roster in rosters.values() for pk in roster)
     projected = projected_grades(subject.pk, year, period,
                                  {k: v for k, v in rosters.items() if not selected or k == selected})
@@ -67,12 +72,11 @@ def report(subject, year, period, selected):
         missing = len(roster) - len(grades)
         rows.append([group.title, label, len(roster), counts[5], counts[4], counts[3], counts[2] + counts[1],
                      0, 0, 0, 0, missing, *indicators(grades)])
-        frozen = Freeze.objects.filter(group=group, end=None, student_id__in=roster).count()
-        checks = [('без среднего балла', missing), ('заморожены сейчас', frozen),
+        checks = [('без среднего балла', missing),
                   ('также в других группах', sum(memberships[pk] > 1 for pk in roster))]
         messages = [f'{name} — {n}' for name, n in checks if n]
         if not roster:
-            messages.append('список пуст')
+            messages.append('нет активных учеников')
         if messages:
             notes.append(group.title + ': ' + ', '.join(messages))
     if not rows:
