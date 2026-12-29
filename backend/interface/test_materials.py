@@ -43,7 +43,8 @@ class MaterialsTests(SignedInJournal, TestCase):
             pupil = Student.objects.create(class_pk=group, lastname='Пример', firstname=name, contacts=[])
             LessonPenalty.objects.create(student=pupil, lesson=lesson, note=note, cancelled=cancelled)
         memo = 'Докладная_11.10.2026_abC1234.docx'
-        for relation, name in [(lesson.files_pk, memo), (lesson.homework_files_pk, 'задача.pdf')]:
+        for relation, name in [(lesson.files_pk, memo), (lesson.files_pk, 'пример.txt'),
+                               (lesson.homework_files_pk, 'задача.pdf')]:
             (media / name).write_bytes(name.encode())
             relation.add(File.objects.create(file=name))
         self.assertEqual(export(start='2026-10-12').status_code, 400)
@@ -54,18 +55,20 @@ class MaterialsTests(SignedInJournal, TestCase):
             self.assertEqual(len(set(pages)), 3)
             self.assertIn('/Тест_А/6А/11.10.2026', pages[-1])
             empty = archive.read(pages[0]).decode('utf-8')
-            self.assertEqual(empty.count(':\n—'), 8)
+            self.assertEqual(empty.count(':\n—'), 6)
+            for label in ('Файлы занятия', 'Файлы ДЗ'):
+                self.assertIn(f'{label}:\n\n', empty)
             self.assertIn('Докладная: нет файла', empty)
             folder = pages[-1].rsplit('/', 1)[0]
-            doc, task = [next(p.split('/')[-1] for p in archive.namelist()
-                              if p.startswith(folder + '/') and p.endswith(name)) for name in (memo, 'задача.pdf')]
+            doc = next(p.split('/')[-1] for p in archive.namelist() if p.endswith(memo))
             self.assertEqual(archive.read(pages[-1]).decode('utf-8'), (
                 'Фактическая тема:\nДроби\n\nТема по программе:\nДоли & проценты\n\n'
                 'Причина переноса:\nКарантин\n\nОписание занятия:\nСтрока 1\nСтрока 2\n\n'
-                f'Файлы занятия:\n{doc}\n\nДомашнее задание:\n№ 2\n№ 3\n\nФайлы ДЗ:\n{task}\n\n'
+                'Файлы занятия:\n\nДомашнее задание:\n№ 2\n№ 3\n\nФайлы ДЗ:\n\n'
                 'Плохая работа на уроке:\nПример Анна — Причина 1\nПример Иван — Причина 2\n'
                 f'Докладная: сформирована\n{doc}\n'))
-            for name in [memo, 'задача.pdf']:
-                self.assertEqual(archive.read(next(p for p in archive.namelist() if p.endswith(name))), name.encode())
+            for name in [memo, 'пример.txt', 'задача.pdf']:
+                path = next(p for p in archive.namelist() if p.startswith(folder + '/') and p.endswith(name))
+                self.assertEqual(archive.read(path), name.encode())
         (media / 'задача.pdf').unlink()
         self.assertEqual(export().status_code, 400)

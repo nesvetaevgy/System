@@ -246,6 +246,10 @@ class TableTest(TestCase):
                 self.assertIn('Пример Новый — Тестовая причина', text)
                 memo_name = next(p for p in materials.namelist() if p.endswith('.docx')).split('/')[-1]
                 self.assertIn('Докладная: сформирована\n' + memo_name, text)
+                self.assertEqual(text.count(memo_name), 1)
+                self.assertNotIn('demo.txt', text)
+                self.assertIn('Файлы занятия:\n\nДомашнее задание:', text)
+                self.assertIn('Файлы ДЗ:\n\nПлохая работа на уроке:', text)
             click('Резервные копии')
             with page.expect_download() as downloaded:
                 click('Сохранить')

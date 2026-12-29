@@ -33,8 +33,7 @@ def safe(value):
 def lesson_text(lesson, archive, folder):
     memos = []
 
-    def files(label, relation, *, check_memos=False):
-        names = []
+    def copy_files(label, relation, *, check_memos=False):
         for obj in relation.order_by('pk'):
             path = Path(obj.file.path)
             if not path.resolve().is_relative_to(Path(settings.MEDIA_ROOT).resolve()) or not path.is_file():
@@ -42,30 +41,31 @@ def lesson_text(lesson, archive, folder):
             name = f'{label} {obj.pk} — {safe(path.name)}'
             with path.open('rb') as src, archive.open(folder + name, 'w') as dst:
                 copyfileobj(src, dst)
-            names.append(name)
             if check_memos and MEMO.fullmatch(path.name):
                 memos.append(name)
-        return names
 
-    ordinary = files('Файлы занятия', lesson.files_pk, check_memos=True)
+    copy_files('Файлы занятия', lesson.files_pk, check_memos=True)
     for graph in lesson.graphs_pk.order_by('pk'):
-        ordinary.extend(files(f'Графа {graph.pk}', graph.files_pk))
-    homework = files('Файлы ДЗ', lesson.homework_files_pk)
+        copy_files(f'Графа {graph.pk}', graph.files_pk)
+    copy_files('Файлы ДЗ', lesson.homework_files_pk)
     entries = lesson.lessonpenalty_set.filter(cancelled=False).select_related('student').order_by('pk')
     observations = [f'{e.student.lastname} {e.student.firstname} — {e.note or "причина не указана"}'
                     for e in entries]
     memo = 'сформирована\n' + '\n'.join(memos) if memos else 'нет файла'
-    fields = [
-        ('Фактическая тема', lesson.theme_fact),
-        ('Тема по программе', lesson.theme),
-        ('Причина переноса', lesson.transfer_reason),
-        ('Описание занятия', lesson.description),
-        ('Файлы занятия', '\n'.join(ordinary)),
-        ('Домашнее задание', lesson.homework),
-        ('Файлы ДЗ', '\n'.join(homework)),
-        ('Плохая работа на уроке', '\n'.join(observations or ['—']) + '\nДокладная: ' + memo),
-    ]
-    text = '\n\n'.join(f'{label}:\n{value or "—"}' for label, value in fields)
+
+    def field(label, value):
+        return f'{label}:\n{value or "—"}'
+
+    text = '\n\n'.join([
+        field('Фактическая тема', lesson.theme_fact),
+        field('Тема по программе', lesson.theme),
+        field('Причина переноса', lesson.transfer_reason),
+        field('Описание занятия', lesson.description),
+        'Файлы занятия:',
+        field('Домашнее задание', lesson.homework),
+        'Файлы ДЗ:',
+        field('Плохая работа на уроке', '\n'.join(observations or ['—']) + '\nДокладная: ' + memo),
+    ])
     return (text.replace('\r\n', '\n').replace('\r', '\n') + '\n').encode('utf-8')
 
 
