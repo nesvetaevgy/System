@@ -118,8 +118,24 @@ class TableTest(TestCase):
             def click(label):
                 page.get_by_role('button', name=label, exact=True).click()
 
+            def fill_field(label, value):
+                field = page.get_by_label(label, exact=True)
+                expect(field).to_be_visible()
+                for width, text in [(320, 'Ш' * int(field.get_attribute('maxlength'))), (1440, value)]:
+                    page.set_viewport_size({'width': width, 'height': 640})
+                    field.fill(text)
+                    expect(field).to_have_value(text)
+                    self.assertTrue(field.evaluate("""el => {
+                        const style = getComputedStyle(el)
+                        const input = el.getBoundingClientRect(), label = el.closest('label').getBoundingClientRect()
+                        return style.fontSize === '16px' && style.paddingLeft === '12px' &&
+                            style.paddingRight === '12px' && style.paddingTop === '8px' &&
+                            style.paddingBottom === '8px' && input.left >= label.left && input.right <= label.right &&
+                            input.left >= 0 && input.right <= innerWidth
+                    }"""), (label, width))
+
             def title(value):
-                page.get_by_label('Название', exact=True).fill(value)
+                fill_field('Название', value)
                 click('Сохранить')
 
             click('Добавить предмет')
@@ -138,14 +154,17 @@ class TableTest(TestCase):
             title('6В')
             expect(page.get_by_role('button', name='6В')).to_be_visible()
             click('Добавить ученика')
-            page.get_by_label('Фамилия', exact=True).fill('Пример')
-            page.get_by_label('Имя', exact=True).fill('Тест')
+            fill_field('Фамилия', 'Пример')
+            fill_field('Имя', 'Тест')
+            fill_field('Отчество', 'Тестович')
             click('Сохранить')
             row = page.locator('.table-student')
             expect(row).to_contain_text('Пример Тест')
             row.click(button='right')
             click('Редактировать')
-            page.get_by_label('Имя', exact=True).fill('Новый')
+            fill_field('Фамилия', 'Пример')
+            fill_field('Имя', 'Новый')
+            fill_field('Отчество', 'Примерович')
             click('Сохранить')
             expect(row).to_contain_text('Пример Новый')
             click('Добавить класс')

@@ -18,6 +18,10 @@
     box-shadow: var(--pressed);
     font: 16px var(--font-ui);
 }
+.catalog-form input:is([name=title], [name=lastname], [name=firstname], [name=patronymic]) {
+    box-sizing: border-box;
+    padding: 8px 12px;
+}
 .catalog-form [role=alert] { color: maroon; }
 .catalog-form footer { padding: 2px 0 0; }
 .catalog-select { display: flex; min-width: 0; gap: 3px; align-items: center; }

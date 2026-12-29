@@ -108,7 +108,8 @@ function Editor({ kind, pk, anchor, group, subject, close, saved }: Target & Pai
         }
     }
 
-    return <Window98 title={title} anchor={menu && !pending ? anchor : undefined} cancel={() => !busy && close()}>
+    return <Window98 key={menu ? 'menu' : 'editor'} title={title}
+        anchor={menu && !pending ? anchor : undefined} cancel={() => !busy && close()}>
         {confirmation}
         <form key={pending ? 'authorize' : menu ? 'menu' : 'editor'} className="catalog-form" onSubmit={save}>
             {pending ? <>
