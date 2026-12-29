@@ -195,13 +195,36 @@ class TableTest(TestCase):
                 self.assertEqual(len(set(bg for bg, ratio in colors)), count)
                 self.assertGreaterEqual(min(ratio for bg, ratio in colors), 4.5)
 
-            check_contrast(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'), 4)
+            def check_grades(items):
+                palette = {'2': 'rgb(255, 96, 61)', '3': 'rgb(255, 202, 8)',
+                           '4': 'rgb(113, 202, 34)', '5': 'rgb(0, 0, 128)'}
+                grades = items.evaluate_all("""els => els.map(el => {
+                    const {color, backgroundColor, textShadow} = getComputedStyle(el)
+                    return [el.value, color, backgroundColor, textShadow]
+                })""")
+                self.assertEqual({value for value, *_ in grades}, set('12345'))
+                for value, color, bg, shadow in grades:
+                    if value == '1':
+                        self.assertEqual(color, 'rgb(0, 0, 0)')
+                        continue
+                    self.assertEqual(bg, palette[value])
+                    self.assertEqual(color, 'rgb(255, 255, 255)')
+                    self.assertIn('rgb(0, 0, 0)', shadow)
+
+            def check_marks(items):
+                colors = items.evaluate_all('els => els.map(el => [el.value, getComputedStyle(el).color])')
+                self.assertIn(('Н', 'rgb(255, 96, 61)'), [tuple(pair) for pair in colors])
+                for value, color in colors:
+                    if value != 'Н':
+                        self.assertEqual(color, blue)
+
+            check_grades(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'))
             check_contrast(table.locator('.table-scores').first.locator('.table-score:is(.blue,.yellow)'), 2)
             blue = table.locator('.table-score.blue').first.evaluate('el => getComputedStyle(el).backgroundColor')
             self.assertEqual(blue, 'rgb(0, 0, 128)')
             marks = table.locator('.table-score:is(.reason,.no-reason,.late)')
             expect(marks).to_have_count(5)
-            self.assertEqual(set(marks.evaluate_all('els => els.map(el => getComputedStyle(el).color)')), {blue})
+            check_marks(marks)
             expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
             for button in ('.csv-trigger', '.diary-sync'):
                 self.assertTrue(page.locator(button).evaluate("""async el => {
@@ -259,9 +282,8 @@ class TableTest(TestCase):
             cell = table.locator('.table-score').first
             cell.tap()
             expect(page.locator('.score-picker')).to_be_visible()
-            check_contrast(page.locator('.score-keys').first.locator('button'), 4)
-            self.assertEqual(set(page.locator('.score-keys').last.locator('button').evaluate_all(
-                'els => els.map(el => getComputedStyle(el).color)')), {blue})
+            check_grades(page.locator('.score-keys').first.locator('button'))
+            check_marks(page.locator('.score-keys').last.locator('button'))
             page.get_by_text('Отмена', exact=True).tap()
             page.set_viewport_size({'width':1440,'height':720})
             cell.focus()

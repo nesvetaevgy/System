@@ -235,6 +235,16 @@
 #app .score-picker .score-keys button:is(.reason, .no-reason, .late) {
     color: var(--score-blue-bg);
 }
+.table-score:is(.red, .yellow, .green, .blue):is([value="2"], [value="3"], [value="4"], [value="5"]),
+#app .score-picker .score-keys button:is([value="2"], [value="3"], [value="4"], [value="5"]) {
+    color: white;
+    text-shadow: -1px 0 black, 1px 0 black, 0 -1px black, 0 1px black;
+}
+.table-score.no-reason:is([value="Н"], [value="н"]),
+#app .score-picker .score-keys button[value="Н"],
+.score-hint[data-mark="Н"] {
+    color: var(--score-red-bg);
+}
 .no-lessons { padding: 22px; color: var(--text-muted); min-width: 130px; font-size: var(--size-body); }
 @media (max-height: 780px), (max-width: 780px) {
     .sheet { --row: 34px; --head: 29px; }
@@ -293,6 +303,7 @@
 
 .suggestion:not(:focus-within) .table-score {
     color: transparent;
+    text-shadow: none;
     background-color: transparent;
 }
 

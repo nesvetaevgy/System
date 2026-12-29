@@ -15,7 +15,7 @@ export function ScorePicker({ name, label, date, score, close }: {
 
     function keys(values: string[]) {
         return <div className="score-keys">
-            {values.map(mark => <button key={mark} type="button" className={scoreTone(mark)}
+            {values.map(mark => <button key={mark} type="button" value={mark} className={scoreTone(mark)}
                 aria-pressed={mark === score} onClick={() => close(mark)}>{mark}</button>)}
         </div>
     }
