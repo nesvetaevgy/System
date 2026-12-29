@@ -83,6 +83,34 @@ class JournalApiTests(SignedInJournal, TestCase):
         self.post('change_penalty', **params, action='cancel', entry_pk=entry['pk'])
         self.assertFalse(self.lesson.lessonpenalty_set.filter(cancelled=False).exists())
 
+    def test_confirm_cleanup_of_old_homework(self):
+        from interface.homework import stage
+        from uuid import uuid4
+        owner = str(uuid4())
+        self.subject.classes_pk.add(self.group)
+        label = '+ ДЗ к след. \u2068уроку\u2069'
+        day = self.lesson.date.isoformat()
+        for original, incoming, expected in [
+            (label, '', ''), ('Задача ' + label, 'Задача', 'Задача'), ('', 'Задача', ''),
+            ('Моя правка ' + label, 'Задача', 'Моя правка ' + label),
+        ]:
+            self.lesson.homework = original
+            self.lesson.save(update_fields=['homework'])
+            report = stage(owner, 'sync', {'status': 'ready', 'tables': [{
+                'group': '7А', 'subject': 'Предмет', 'lessons': [{
+                    'date': day, 'task': incoming, 'emptyHomework': not incoming,
+                }],
+            }]})
+            token = report['tables'][0]['lessons'][0]['assignment']['token']
+            row = dict(lesson=self.lesson.pk, group=self.group.pk, subject=self.subject.pk, date=day, token=token)
+            for before in ('устарело', original, original):
+                result = self.client.post('/interface/dnevnik', {
+                    'action': 'apply', 'changes': [], 'tasks': [dict(row, before=before)],
+                }, content_type='application/json', HTTP_X_DIARY_SESSION=owner, HTTP_ORIGIN='http://127.0.0.1')
+                self.assertEqual(result.status_code, 200)
+                self.lesson.refresh_from_db()
+                self.assertEqual(self.lesson.homework, original if before == 'устарело' else expected)
+
     def test_import_homework_new_lesson_and_repeat(self):
         from interface.homework import stage
         from uuid import uuid4

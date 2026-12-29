@@ -223,8 +223,8 @@ export function useReview(selection: Selection) {
                 session.current, 'apply', selected, lessons.length ? lessons : undefined,
                 selectedThemes.length ? selectedThemes : undefined,
                 selectedRemovals.length ? selectedRemovals : undefined,
-                selectedTasks.length ? selectedTasks.map(({ lesson, group, subject, date, token }) =>
-                    ({ lesson, group, subject, date, token })) : undefined,
+                selectedTasks.length ? selectedTasks.map(({ lesson, group, subject, date, token, before }) =>
+                    ({ lesson, group, subject, date, token, before })) : undefined,
             )
             if (Array.isArray(saved)) merge(saved)
             else {

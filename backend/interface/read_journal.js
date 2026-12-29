@@ -3,16 +3,37 @@
     const empty = {tables: [], links: []}
     function homework(cell) {
         if (!cell) return {}
+        const plain = value => value.replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
+        const add = /^\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку$/i
         const links = Array.from(cell.querySelectorAll('a[href]'))
-            .filter(a => !/\/homework\/?$/i.test(a.pathname)).slice(0, 10)
+            .filter(a => !/\/homework\/?$/i.test(a.pathname) && !add.test(plain(a.textContent))).slice(0, 10)
         const attachments = links.map(a => ({url: a.href, name:
             [a.download, a.title, text(a)].find(name => /\.\w{2,5}$/.test(name))
                 ?.replace(/\s+(\.\w{2,5})$/, '$1') || ''}))
         const copy = cell.cloneNode(true)
-        copy.querySelectorAll('a,script,style').forEach(node => node.remove())
-        const task = copy.textContent.replace(/[\u2066-\u2069]/g, '')
-            .replace(/\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку\s*$/i, '').trim().slice(0, 4000)
-        return task || attachments.length ? {task, attachments} : {}
+        let control = false
+        copy.querySelectorAll('script,style,template,[hidden]').forEach(node => node.remove())
+        // Inspect whole controls before flattening nested spans, icons and bidi isolates.
+        for (const node of copy.querySelectorAll('*')) {
+            if (!copy.contains(node)) continue
+            if (add.test(plain(node.textContent))) {
+                control = true
+                node.remove()
+            } else if (node.matches('button,[role=button],input,select,textarea,svg')) {
+                node.remove()
+            } else if (node.matches('a') && !/\/homework\/?$/i.test(node.pathname)) {
+                node.remove()
+            } else if (node.matches('br')) node.replaceWith('\n')
+        }
+        const task = plain(copy.textContent).replace(/\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку$/i, () => {
+            control = true
+            return ''
+        }).split(/\r?\n/).filter(line => {
+            if (!add.test(line.trim())) return true
+            control = true
+            return false
+        }).join('\n').trim().slice(0, 4000)
+        return task || attachments.length ? {task, attachments} : control ? {emptyHomework: true} : {}
     }
     if (location.protocol !== 'https:' || !/(^|\.)dnevnik\.ru$/.test(location.hostname)) return empty
     const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden'

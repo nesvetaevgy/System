@@ -45,6 +45,17 @@ test('задание и вложение связаны с конкретным 
     ])
 })
 
+test('предлагает очистку пустого ДЗ только для старой служебной надписи', () => {
+    const before = '+ ДЗ к след. \u2068уроку\u2069'
+    const assignment = { text: '', names: [], token: 'empty' }
+    const table = { ...source, lessons: [{ ...source.lessons[0], assignment }] }
+    const tasks = (homework: string) => preview([table], { ...local,
+        allLessons: [{ ...lesson, fields: { ...lesson.fields, homework } }] }, {}).tasks
+    expect(tasks(before)[0].before).toBe(before)
+    expect(tasks('')).toEqual([])
+    expect(tasks('Мой текст ' + before)).toEqual([])
+})
+
 test.each([
     ['ИК/Р', 'ИК/Р'],
     ['ИКР', 'ИК/Р'],

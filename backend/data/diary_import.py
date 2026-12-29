@@ -2,6 +2,7 @@
 from collections import defaultdict
 from datetime import date
 from hashlib import sha256
+import re
 
 from django.core.files.base import ContentFile
 from django.db import transaction
@@ -122,6 +123,13 @@ def import_lessons(proposals, changes, themes=None, removals=None, tasks=None):
         raise
 
 
+def repairable_homework(current, incoming):
+    plain = re.sub(r'[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]', '', current)
+    cleaned, count = re.subn(r'\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку', '', plain, flags=re.I)
+    # A teacher's own additions must never be replaced by the remote text.
+    return count > 0 and cleaned.strip() in ('', incoming)
+
+
 def save_tasks(tasks, pending, group, subject, written):
     updates = {}
     failed = 0
@@ -132,7 +140,8 @@ def save_tasks(tasks, pending, group, subject, written):
         lesson = pending.get(pk) or Lesson.objects.select_for_update().filter(
             pk=pk, class_pk_id=group, subject_pk_id=subject).first()
         check(lesson and lesson.date.isoformat() == row['date'])
-        if row['text'] and not lesson.homework.strip():
+        if (('before' not in row and row['text'] and not lesson.homework.strip()) or
+                (row.get('before') == lesson.homework and repairable_homework(lesson.homework, row['text']))):
             lesson.homework = row['text']
             lesson.save(update_fields=['homework'])
         existing = {}

@@ -36,7 +36,7 @@ export async function diaryRequest<T>(
     lessons?: NewLesson[],
     themes?: ThemeProposal[],
     removals?: Removal[],
-    tasks?: { lesson: Pk, group: Pk, subject: Pk, date: string, token: string }[],
+    tasks?: { lesson: Pk, group: Pk, subject: Pk, date: string, token: string, before?: string }[],
 ): Promise<T> {
     const response = await fetch('/interface/dnevnik', {
         method: 'POST',

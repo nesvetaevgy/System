@@ -85,6 +85,24 @@ class JournalBrowserTests(IsolatedAsyncioTestCase):
         self.assertEqual([item['name'] for item in lesson['files']], ['task.pdf'])
         self.assertTrue(result['warnings'])
 
+    async def test_homework_controls_are_not_assignments(self):
+        label = '+ ДЗ к след. \u2068уроку\u2069'
+        await self.show('marks.aspx?group=4', f'''
+            <h1>7А · Алгебра</h1>
+            <table><tr><th>Дата</th><th>Тема</th><th>Домашнее задание</th></tr>
+            <tr><td>01.09.2026</td><td>Счёт</td><td><button>{label}</button>
+            <a href="/v2/r/test/homework?work=1">Решить 2 + 3</a><button>Изменить</button></td></tr>
+            <tr><td>02.09.2026</td><td>Тема</td><td><div><span>+</span> ДЗ к след.&nbsp;
+            <bdi>\u200eуроку\u200f</bdi></div><button>Добавить</button></td></tr>
+            <tr><td>03.09.2026</td><td>Тема</td><td>Объяснить «{label}»<br>Пример C++</td></tr></table>''')
+        report = await scan(self.context, lambda _: None)
+        first, empty, quoted = report['tables'][0]['lessons']
+        self.assertEqual(first['task'], 'Решить 2 + 3')
+        self.assertNotIn('task', empty)
+        self.assertTrue(empty['emptyHomework'])
+        self.assertEqual(quoted['task'], 'Объяснить «+ ДЗ к след. уроку»\nПример C++')
+        self.assertFalse(report['warnings'])
+
     async def test_plan_cdn_without_cors_and_homework_card(self):
         url = 'https://b4.csdnevnik.ru/' + 'a' * 32 + '.pdf?lesson_id=11&homework_id=12'
         requests = []

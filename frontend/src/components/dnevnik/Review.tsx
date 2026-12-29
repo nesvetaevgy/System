@@ -50,8 +50,8 @@ export function Review() {
                     }} />
                 {formatDate(fields.date)}{fields.theme && ` · ${fields.theme}`}
             </label>)}
-            {tasks.length > 0 && <strong>Домашние задания · заполняются только пустые поля</strong>}
-            {tasks.map(({ token, date, text, names }) => <label key={token}>
+            {tasks.length > 0 && <strong>Домашние задания · ручные правки сохраняются</strong>}
+            {tasks.map(({ token, date, text, names, before }) => <label key={token}>
                 <input type="checkbox" checked={!excludedTasks.has(token)} disabled={applying}
                     onChange={event => {
                         const next = new Set(excludedTasks)
@@ -59,7 +59,7 @@ export function Review() {
                         else next.add(token)
                         setExcludedTasks(next)
                     }} />
-                <span>{formatDate(new Date(date))} · {[text, ...names].filter(Boolean).join(' · ')}</span>
+                <span>{formatDate(new Date(date))} · {[before && 'Убрать служебную надпись', text, ...names].filter(Boolean).join(' · ')}</span>
             </label>)}
             {themes.length > 0 && <strong>Темы по программе</strong>}
             {themes.map(({ lesson, date, before, theme }) => <label key={lesson}>

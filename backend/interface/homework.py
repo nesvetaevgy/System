@@ -99,7 +99,7 @@ def stage(owner, action, report):
         for lesson in table['lessons']:
             files = lesson.pop('files', [])
             task = lesson.pop('task', '')
-            if task or files:
+            if task or files or lesson.pop('emptyHomework', False):
                 token = token_hex(16)
                 tasks[token] = (table['group'], table['subject'], lesson['date'], task, files)
                 lesson['assignment'] = {'token': token, 'text': task, 'names': [f['name'] for f in files]}

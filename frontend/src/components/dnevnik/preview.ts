@@ -16,7 +16,13 @@ export interface Source {
 }
 
 interface Assignment { token: string, text: string, names: string[] }
-export interface TaskProposal extends Assignment { lesson: Pk, group: Pk, subject: Pk, date: string }
+export interface TaskProposal extends Assignment { lesson: Pk, group: Pk, subject: Pk, date: string, before?: string }
+
+function repairHomework(current: string, incoming: string) {
+    const plain = current.replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    const cleaned = plain.replace(/\+\s*ДЗ\s+к\s+след(?:\.|ующему)\s*уроку/gi, '')
+    return cleaned !== plain && (!cleaned.trim() || cleaned.trim() === incoming)
+}
 
 export interface Local {
     allClasses: Class[]
@@ -251,8 +257,14 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
             }
             const topic = column.theme?.trim()
             if (lesson && column.assignment) {
-                tasks.push({ ...column.assignment, lesson: lesson.pk, group: lesson.fields.class_pk,
-                    subject: lesson.fields.subject_pk, date: column.date })
+                const { text, names } = column.assignment
+                const { pk } = lesson
+                const current = options.find(item => item.pk === pk)?.fields.homework || ''
+                const repair = repairHomework(current, text)
+                if (text || names.length || repair) {
+                    tasks.push({ ...column.assignment, lesson: lesson.pk, group: lesson.fields.class_pk,
+                        subject: lesson.fields.subject_pk, date: column.date, ...(repair ? { before: current } : {}) })
+                }
             }
             if (lesson && topic) propose(topics, lesson.pk, topic)
             const dateOnly = !column.label.replace(/\d+|[\s./·,:–—-]|январ[ья]|феврал[ья]|марта?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|августа?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья]/gi, '')
