@@ -10,9 +10,10 @@ import { DialogBigLesson } from './LessonDialog'
 import './Dialog.css'
 import { useConfirmation } from './Window98'
 
-export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialog, setSelectedClassPk }: {
+export function DialogBig({ lesson, nextControlWork, afterControl, students, graphPk, setDialog, setSelectedClassPk }: {
     lesson: Lesson
     nextControlWork?: Date
+    afterControl?: boolean
     students: Student[]
     graphPk?: Pk
     setDialog: (dialog: DialogBigConf) => void
@@ -74,6 +75,6 @@ export function DialogBig({ lesson, nextControlWork, students, graphPk, setDialo
         {graphPk
             ? <>{actions}<DialogBigGraph key={graphPk} lesson={lesson} graphPk={graphPk} /></>
             : <DialogBigLesson key={lesson.pk} lesson={lesson} students={students}
-                nextControlWork={nextControlWork} learn={learn} actions={actions} />}
+                nextControlWork={nextControlWork} afterControl={afterControl} learn={learn} actions={actions} />}
     </div>
 }

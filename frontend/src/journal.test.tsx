@@ -518,18 +518,21 @@ test('занятие предупреждает о контрольной раб
         ...journal,
         allLessons: [
             { pk: 10, fields: { ...fields, date: '2026-09-10', graphs_pk: [8] } },
-            { pk: 11, fields: { ...fields, date: '2026-09-12', graphs_pk: [] } },
-            { pk: 12, fields: { ...fields, date: '2026-09-12', graphs_pk: [9] } },
+            { pk: 11, fields: { ...fields, date: '2026-09-11', description: 'Карантин', graphs_pk: [] } },
+            { pk: 12, fields: { ...fields, date: '2026-11-12', quarter: 2, graphs_pk: [9] } },
+            { pk: 13, fields: { ...fields, date: '2026-09-09', graphs_pk: [9] } },
         ],
         allGraphs: { 8: column, 9: { ...column, label: 'К/Р' } },
     } } })
     render(<JournalProvider><App /></JournalProvider>)
     const date = await screen.findByRole('button', { name: '10.09' })
     expect(screen.queryByRole('img', { name: 'На следующем занятии контрольная работа' })).toBeNull()
-    expect(date.title).toBe('Контрольная работа · 12.09')
+    expect(date.title).toBe('Контрольная работа · 12.11')
     fireEvent.click(date)
-    expect(screen.getByText('На следующем занятии контрольная работа.')).toBeTruthy()
-    expect(screen.getByText('12.09', { selector: 'time' })).toBeTruthy()
+    expect(screen.getByText('На следующем занятии контрольная работа')).toBeTruthy()
+    expect(screen.getByText('Провести практическую работу')).toBeTruthy()
+    expect(screen.getByText('Провести работу над ошибками')).toBeTruthy()
+    expect(screen.getByText('12.11', { selector: 'time' })).toBeTruthy()
     expect(axios.post).not.toHaveBeenCalled()
 })
 

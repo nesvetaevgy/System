@@ -1,6 +1,6 @@
 import { Add } from '../catalog/Catalog'
 import { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react'
-import { controlWarnings } from '../../controlWork'
+import { controlNeighbours, controlWarnings } from '../../controlWork'
 import { selectYearLessons, selectStudents } from '../../journalSelectors'
 import { DialogBigConf, Pk } from '../../types'
 import { useJournal } from '../../useJournal'
@@ -74,7 +74,7 @@ export default function Desktop(props: DesktopProps) {
         </div>}
         {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <DialogBig
             lesson={lesson}
-            nextControlWork={warnings.get(lesson.pk)}
+            {...controlNeighbours(yearLessons, allGraphs, lesson.pk)}
             students={students}
             graphPk={dialog.graphPk}
             setSelectedClassPk={props.setSelectedClassPk}

@@ -267,6 +267,8 @@ class TableTest(TestCase):
             expect(editor).to_have_css('background-image', 'none' if label == 'ОТВ' else gradient)
         editor.get_by_label('Закрыть').click()
         control.locator('.table-lesson_date').click()
+        expect(editor.get_by_text('Провести работу над ошибками')).to_be_visible()
+        expect(editor.get_by_text('Провести практическую работу')).to_have_count(0)
         expect(editor).to_have_attribute('data-control', 'true')
         expect(editor).to_have_css('background-image', gradient)
         expect(editor.locator('.input-date')).to_have_css('font-weight', '700')

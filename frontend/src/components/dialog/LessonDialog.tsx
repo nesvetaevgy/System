@@ -39,11 +39,12 @@ export function DialogBigLesson(props: {
     students: Student[]
     lesson: Lesson
     nextControlWork?: Date
+    afterControl?: boolean
     learn: boolean
     actions: ReactElement
 }) {
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
-    const { lesson, nextControlWork } = props
+    const { lesson, nextControlWork, afterControl } = props
     const { ask, confirmation } = useConfirmation()
     const { graphs_pk } = lesson.fields
     const pendingColumns = useRef(new Set<string>())
@@ -155,10 +156,16 @@ export function DialogBigLesson(props: {
                 defaultValue={lesson.fields.date.toISOString().split('T')[0]}
                 onChange={lessonDateOnChange}
             />
-            {nextControlWork && <div className="lesson-warning" role="status">
+            {(nextControlWork || afterControl) && <div className="lesson-warning" role="status">
                 <IconWarning />
-                <span>На следующем занятии контрольная работа.</span>
-                <time>{formatDate(nextControlWork)}</time>
+                <div>
+                    {nextControlWork && <>
+                        <strong>На следующем занятии контрольная работа</strong>
+                        <div>Провести практическую работу</div>
+                    </>}
+                    {afterControl && <div>Провести работу над ошибками</div>}
+                </div>
+                {nextControlWork && <time>{formatDate(nextControlWork)}</time>}
             </div>}
             <div className="lesson-block">
                 <InputText

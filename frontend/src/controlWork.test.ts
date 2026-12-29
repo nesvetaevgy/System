@@ -1,4 +1,4 @@
-import { controlWarnings } from './controlWork'
+import { controlNeighbours, controlWarnings } from './controlWork'
 import { selectYearLessons } from './journalSelectors'
 import { Graphs, Lesson } from './types'
 
@@ -25,8 +25,26 @@ test('обе даты сдвоенных занятий учитываются �
     expect(year.map(({ pk }) => pk)).toEqual([3, 2, 4, 1, 5])
     const date = new Date('2026-11-02')
     expect(controlWarnings(year, graphs)).toEqual(new Map([[2, date], [4, date]]))
+    expect(controlNeighbours(year, graphs, 4).nextControlWork).toBeUndefined()
+    expect(controlNeighbours(year, graphs, 1).nextControlWork).toEqual(date)
     expect(controlWarnings(year, {})).toEqual(new Map())
     expect(controlWarnings([], graphs)).toEqual(new Map())
+})
+
+test.each(['КР', 'ВКР', 'ИК/Р'])('соседство с %s меняется при переносе и смене графы', label => {
+    const data = { 1: { ...graphs[1], label } }
+    const all = [
+        lesson(1, '2026-10-25', { graphs_pk: [1] }),
+        lesson(2, '2026-10-26', { theme_fact: 'Урок отменён' }),
+        lesson(3, '2026-11-02', { quarter: 2 }),
+    ]
+    const hints = (pk: number) => controlNeighbours(selectYearLessons(all, 3, 2, 2026), data, pk)
+    expect(hints(2)).toEqual({})
+    expect(hints(3).afterControl).toBe(true)
+    all[0].fields.date = new Date('2026-11-03')
+    expect(hints(3)).toEqual({ afterControl: false, nextControlWork: all[0].fields.date })
+    data[1].label = 'ОТВ'
+    expect(hints(3).nextControlWork).toBeUndefined()
 })
 
 test('несколько контрольных подряд предупреждают только на предыдущей дате', () => {
