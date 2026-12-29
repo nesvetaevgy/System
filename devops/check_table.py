@@ -10,6 +10,7 @@ import time
 from zipfile import ZipFile
 from datetime import date, timedelta
 from unittest import TestCase, addModuleCleanup
+from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -68,6 +69,8 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             '-e', 'JOURNAL_MODE=' + mode, image,
         ], text=True).strip()
         addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)
+        if mode == 'dev':
+            TableTest.synthetic_container = ident
         deadline = time.monotonic() + 60
         while True:
             try:
@@ -186,6 +189,19 @@ class TableTest(TestCase):
             expect(row).to_have_attribute('data-frozen', 'true')
             click('6В')
             expect(row).not_to_have_attribute('data-frozen', 'true')
+            subprocess.run(['docker', 'exec', self.synthetic_container, 'python', 'manage.py', 'shell', '-c', """
+from datetime import date
+from data.models import Class, Student, Subject, FinalGrade, Lesson
+year = date.today().year - (date.today().month < 9)
+group, pupil, subject = Class.objects.get(title='6В'), Student.objects.get(), Subject.objects.get()
+FinalGrade.objects.create(class_pk=group, subject_pk=subject, student_pk=pupil, year=year, period='q1', grade=2)
+lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 2), quarter=1)
+for grade in '45545':
+    lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=pupil, score=grade)
+"""], check=True)
+            page.reload()
+            click('1 четверть')
+            expect(page.locator('.mean').first).to_have_text('4,60')
             click('Отчёты')
             expect(page.get_by_role('button', name='КТП')).to_be_disabled()
             click('Успеваемость')
@@ -194,6 +210,14 @@ class TableTest(TestCase):
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(1)
             expect(report.locator('tbody')).to_contain_text('6В')
+            expect(report.locator('tbody td').nth(12)).to_have_text('5')
+            with page.expect_download() as graded:
+                click('Скачать ODS')
+            with ZipFile(graded.value.path()) as ods:
+                cells = ElementTree.fromstring(ods.read('content.xml')).findall('.//{*}table-row')[4]
+                self.assertEqual([cell[0].text for cell in cells[12:]], ['5', '100', '100', '100'])
+            report.locator('select').nth(1).select_option('q2')
+            click('Предпросмотр')
             expect(report.locator('.missing')).to_have_text('1')
             report.locator('select').nth(1).select_option('s1')
             expect(report.get_by_text('Скачать ODS')).to_be_disabled()

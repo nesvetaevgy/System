@@ -1,5 +1,6 @@
-"""Aggregate saved period grades. No lesson or attendance rows enter the denominator."""
+"""Aggregate the journal's projected grades without reading or writing manual finals."""
 from collections import Counter
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 from io import BytesIO
@@ -15,7 +16,8 @@ from django.http import HttpResponse, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from data.models import FinalGrade, Freeze, Student, Subject, class_order
+from data.models import FinalGrade, Freeze, Lesson, Student, Subject, class_order
+from data.snapshot import grades_for_columns, graph_records
 
 
 TEMPLATE = Path(__file__).with_name('ods')
@@ -35,29 +37,39 @@ def indicators(grades):
             ratio(100 * sum(g >= 4 for g in grades)), ratio(sum(WEIGHTS[g] for g in grades))]
 
 
+def projected_grades(subject, year, period, rosters):
+    number = int(period[1])
+    semester = period.startswith('s')
+    quarters = (2 * number - 1, 2 * number) if semester else (number,)
+    links = Lesson.objects.filter(
+        class_pk_id__in=rosters, subject_pk_id=subject, quarter__in=quarters,
+        date__gte=date(year, 9, 1), date__lt=date(year + 1, 9, 1), graphs_pk__isnull=False,
+    ).values_list('class_pk_id', 'graphs_pk')
+    columns = [(group, rosters[group], graph) for group, graph in links]
+    return grades_for_columns(columns, graph_records({graph for _, _, graph in columns}))
+
+
 def report(subject, year, period, selected):
     groups = [g for g in subject.classes_pk.filter(archived_at=None).order_by(*class_order())
               if FinalGrade.uses_semesters(g.title) == period.startswith('s')]
     rosters = {g.pk: set(Student.roster(g.pk, subject.pk).values_list('pk', flat=True)) for g in groups}
     memberships = Counter(pk for roster in rosters.values() for pk in roster)
+    projected = projected_grades(subject.pk, year, period,
+                                 {k: v for k, v in rosters.items() if not selected or k == selected})
     rows, notes = [], []
     label = period[1] + ('-й семестр' if period.startswith('s') else '-я четверть')
     for group in groups:
         if selected and selected != group.pk:
             continue
         roster = rosters[group.pk]
-        finals = dict(FinalGrade.objects.filter(class_pk=group, subject_pk=subject, year=year,
-                                                period=period).values_list('student_pk_id', 'grade'))
-        grades = [grade for pk, grade in finals.items() if pk in roster and grade in WEIGHTS]
+        grades = list(projected.get(group.pk, {}).values())
         counts = Counter(grades)
         missing = len(roster) - len(grades)
         rows.append([group.title, label, len(roster), counts[5], counts[4], counts[3], counts[2] + counts[1],
                      0, 0, 0, 0, missing, *indicators(grades)])
         frozen = Freeze.objects.filter(group=group, end=None, student_id__in=roster).count()
-        checks = [('без итоговой оценки', missing), ('заморожены сейчас', frozen),
-                  ('также в других группах', sum(memberships[pk] > 1 for pk in roster)),
-                  ('итоги вне текущего состава', len(finals.keys() - roster)),
-                  ('некорректные итоги', len(roster & finals.keys()) - len(grades))]
+        checks = [('без среднего балла', missing), ('заморожены сейчас', frozen),
+                  ('также в других группах', sum(memberships[pk] > 1 for pk in roster))]
         messages = [f'{name} — {n}' for name, n in checks if n]
         if not roster:
             messages.append('список пуст')

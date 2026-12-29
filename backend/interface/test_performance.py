@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 from django.test import TestCase
 
-from data.models import Class, Enrollment, FinalGrade, Freeze, Lesson, Student, Subject
+from data.models import Class, Enrollment, FinalGrade, Freeze, Lesson, Student, Subject, WorkWeight
 from .performance import MIME, indicators
 from .test_support import SignedInJournal
 
@@ -31,19 +31,27 @@ class PerformanceTests(SignedInJournal, TestCase):
         def post(**changes):
             return self.client.post('/interface/performance', {**params, **changes})
 
+        def column(group=a, course=subject, quarter=1, year=2026, label='А'):
+            lesson = Lesson.objects.create(subject_pk=course, class_pk=group, date=f'{year}-10-01', quarter=quarter)
+            return lesson.graphs_pk.create(label=label)
+
+        graph = column()
         for grade in (2, 2, 5, None):
             pupil = Student.objects.create(firstname='Тест', lastname='Пример', class_pk=a, contacts=[])
             pupil.subjects_pk.add(subject, other)
-            if grade:
-                FinalGrade.objects.create(class_pk=a, subject_pk=subject, student_pk=pupil,
-                                          grade=grade, year=2026, period='q1')
+            graph.scores_pk.create(student_pk=pupil, score=str(grade) if grade else 'Н')
+            FinalGrade.objects.create(class_pk=a, subject_pk=subject, student_pk=pupil,
+                                      grade=4, year=2026, period='q1')
         for group in (a, b, senior):
             Enrollment.objects.create(student=pupil, group=group, subject=subject)
         Freeze.objects.create(student=pupil, group=a, start='2026-09-10')
-        for course, group, period, year in [(other, a, 'q1', 2026), (subject, a, 'q2', 2026),
-                                            (subject, senior, 's1', 2026), (subject, a, 'q1', 2025)]:
-            FinalGrade.objects.create(class_pk=group, subject_pk=course, student_pk=pupil,
-                                      grade=4, year=year, period=period)
+        for extra in (column(course=other), column(quarter=2), column(year=2025), column(senior)):
+            extra.scores_pk.create(student_pk=pupil, score='4')
+        column(senior, quarter=2, label='Б').scores_pk.create(student_pk=pupil, score='5')
+        WorkWeight.objects.create(label='А', weight='4.1')
+        WorkWeight.objects.create(label='Б', weight='6.1')
+        WorkWeight.objects.create(label='В', weight=0)
+        column(label='В').scores_pk.create(student_pk=pupil, score='5')
         preview = post().json()
         self.assertEqual(preview['rows'], [
             ['6А', '1-я четверть', 4, 1, 0, 0, 2, 0, 0, 0, 0, 1, 3, 33.33, 33.33, 44],
@@ -51,6 +59,10 @@ class PerformanceTests(SignedInJournal, TestCase):
         self.assertIn('заморожены', preview['notes'][0])
         self.assertIn('других группах', preview['notes'][1])
         self.assertEqual(post(period='s1').json()['rows'][0][-4:], [4, 100, 100, 64])
+        WorkWeight.objects.filter(label='А').update(weight='4.0')
+        WorkWeight.objects.filter(label='Б').update(weight='6.0')
+        self.assertEqual(post(period='s1').json()['rows'][0][-4:], [5, 100, 100, 100])
+        self.assertEqual(post(period='q2').json()['rows'][0][-4:], [4, 100, 100, 64])
         self.assertEqual(post(group=a.pk).json()['rows'], preview['rows'][:1])
         for bad in [dict(period='q5'), dict(group=senior.pk), dict(subject=other.pk, group=b.pk)]:
             self.assertEqual(post(**bad).status_code, 400)
@@ -66,6 +78,6 @@ class PerformanceTests(SignedInJournal, TestCase):
             self.assertEqual(len(rows), 8)
             for actual, expected in zip(rows[4::2], preview['rows']):
                 self.assertEqual([cell[0].text for cell in actual], [str(v).replace('.', ',') for v in expected])
-        FinalGrade.objects.create(student_pk=pupil, class_pk=a, subject_pk=subject,
-                                  year=2026, period='q1', grade=5)
+        self.assertEqual(list(FinalGrade.objects.values_list('grade', flat=True)), [4]*4)
+        column().scores_pk.create(student_pk=pupil, score='5')
         self.assertEqual(post(version=preview['version']).status_code, 409)

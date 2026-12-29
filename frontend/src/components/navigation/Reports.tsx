@@ -108,7 +108,7 @@ function Performance(props: Selection & { close: () => void }) {
                 </select></label>
             </div>
             <div>{period[0] === 's' ? 'Семестры для 10–11 классов.' : 'Для 10–11 классов выберите семестр.'}
-                {' '}В расчёте только выставленные итоговые оценки.</div>
+                {' '}Берём средневзвешенный балл без округления. Например, 4,59 даёт 4, а 4,60 даёт 5.</div>
             {!available.length && <div role="alert">Нет классов для выбранного периода.</div>}
             {error && <div role="alert">{error}</div>}
             {preview && <>

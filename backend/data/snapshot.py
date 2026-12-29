@@ -84,28 +84,37 @@ def final_grades(catalog_data, lessons, graphs):
         for pair in fields.get('enrollments', []):
             rosters.setdefault(tuple(pair), set()).add(student['pk'])
 
-    totals = {}
-    for lesson in lessons:
-        fields = lesson['fields']
-        group, subject = fields['class_pk'], fields['subject_pk']
-        roster = rosters.get((group, subject))
-        if not roster:
-            continue
-        day, quarter = fields['date'], fields['quarter']
-        year = day.year - (day.month < 9)
-        period = f's{(quarter + 1) // 2}' if group in seniors else f'q{quarter}'
-        key = f'{year}:{group}:{subject}:{period}'
-        for pk in fields['graphs_pk']:
-            graph = graphs[pk]
-            weight = round(graph['weight'] * 10)
-            if weight <= 0:
+    def columns():
+        for lesson in lessons:
+            fields = lesson['fields']
+            group, subject = fields['class_pk'], fields['subject_pk']
+            roster = rosters.get((group, subject))
+            if not roster:
                 continue
-            for student, cell in graph['scores'].items():
-                score = cell['score'].strip()
-                if student not in roster or score not in {'1', '2', '3', '4', '5'}:
-                    continue
-                points, total = totals.get((key, student), (0, 0))
-                totals[key, student] = points + int(score) * weight, total + weight
+            day, quarter = fields['date'], fields['quarter']
+            year = day.year - (day.month < 9)
+            period = f's{(quarter + 1) // 2}' if group in seniors else f'q{quarter}'
+            key = f'{year}:{group}:{subject}:{period}'
+            for pk in fields['graphs_pk']:
+                yield key, roster, pk
+
+    return grades_for_columns(columns(), graphs)
+
+
+def grades_for_columns(columns, graphs):
+    """Apply the table's exact weighted threshold to each period and student."""
+    totals = {}
+    for key, roster, pk in columns:
+        graph = graphs[pk]
+        weight = round(graph['weight'] * 10)
+        if weight <= 0:
+            continue
+        for student, cell in graph['scores'].items():
+            score = cell['score'].strip()
+            if student not in roster or score not in {'1', '2', '3', '4', '5'}:
+                continue
+            points, total = totals.get((key, student), (0, 0))
+            totals[key, student] = points + int(score) * weight, total + weight
 
     grades = {}
     for (key, student), (points, total) in totals.items():
@@ -114,9 +123,10 @@ def final_grades(catalog_data, lessons, graphs):
     return grades
 
 
-def graph_records():
+def graph_records(linked=None):
     # A shared graph has one dictionary entry, regardless of lesson count.
-    linked = Lesson.graphs_pk.through.objects.values('graph_id')
+    if linked is None:
+        linked = Lesson.graphs_pk.through.objects.values('graph_id')
     weights = WorkWeight.defaults()
     graphs = {
         pk: {
