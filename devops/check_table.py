@@ -205,6 +205,12 @@ for grade in '45545':
             click('1 четверть')
             expect(page.locator('.mean').first).to_have_text('4,60')
             expect(page.locator('.top-actions > .admin-link:last-child')).to_be_visible()
+            click('Выгрузить материалы')
+            expect(page.get_by_role('combobox', name='Четверть', exact=True)).to_have_value('q1')
+            with page.expect_download() as quarter:
+                click('Скачать ZIP')
+            with ZipFile(quarter.value.path()) as materials:
+                self.assertEqual(len(materials.namelist()), 1)
             click('Отчеты')
             expect(page.locator('.report-menu button')).to_have_text(
                 ['Успеваемость', 'Выполнение программ', 'Анализ контрольных работ', 'КТП'])
@@ -221,6 +227,12 @@ for grade in '45545':
             expect(report.get_by_text('Скачать XLSX')).to_be_disabled()
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(1)
+            def check_pdf():
+                with page.expect_download() as pdf:
+                    click('Скачать PDF')
+                self.assertTrue(pdf.value.path().read_bytes().startswith(b'%PDF-'))
+
+            check_pdf()
             with page.expect_download() as downloaded:
                 click('Скачать XLSX')
             with ZipFile(downloaded.value.path()) as book:
@@ -240,15 +252,21 @@ for grade in '45545':
             expect(report.locator('tbody')).to_contain_text('6В')
             expect(report.locator('tbody td').nth(12)).to_have_text('5')
             with page.expect_download() as graded:
-                click('Скачать ODS')
-            with ZipFile(graded.value.path()) as ods:
-                cells = ElementTree.fromstring(ods.read('content.xml')).findall('.//{*}table-row')[4]
-                self.assertEqual([cell[0].text for cell in cells[12:]], ['5', '100', '100', '100'])
+                click('Скачать DOCX')
+            def docx_row(download):
+                with ZipFile(download.path()) as document:
+                    xml = document.read('word/document.xml')
+                    self.assertNotIn('Пример Новый'.encode(), xml)
+                    row = ElementTree.fromstring(xml).findall('.//{*}tr')[1]
+                    return [''.join(c.itertext()) for c in row.findall('{*}tc')]
+
+            self.assertEqual(docx_row(graded.value)[12:], ['5', '100', '100', '100'])
+            check_pdf()
             report.locator('select').nth(1).select_option('q2')
             click('Предпросмотр')
             expect(report.locator('.missing')).to_have_text('1')
             report.locator('select').nth(1).select_option('s1')
-            expect(report.get_by_text('Скачать ODS')).to_be_disabled()
+            expect(report.get_by_text('Скачать DOCX')).to_be_disabled()
             click('Предпросмотр')
             expect(report.locator('tbody')).to_contain_text('11 ДО')
             expect(report.get_by_role('status')).to_contain_text('нет активных учеников')
@@ -257,14 +275,10 @@ for grade in '45545':
             page.set_viewport_size({'width': 320, 'height': 640})
             self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
             with page.expect_download() as downloaded:
-                click('Скачать ODS')
-            with ZipFile(downloaded.value.path()) as ods:
-                xml = ods.read('content.xml').decode()
-                self.assertIn('11 ДО', xml)
-                self.assertNotIn('6В', xml)
-                self.assertNotIn('Пример Новый', xml)
-                cells = ElementTree.fromstring(xml).findall('.//{*}table-row')[4]
-                self.assertEqual([cell[0].text for cell in cells[2:]], ['0'] * 10 + ['—'] * 4)
+                click('Скачать DOCX')
+            values = docx_row(downloaded.value)
+            self.assertEqual(values[0], '11 ДО')
+            self.assertEqual(values[2:], ['0'] * 10 + ['—'] * 4)
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             page.set_viewport_size({'width': 1440, 'height': 720})
             click('11 ДО')
@@ -312,6 +326,12 @@ for grade in '45545':
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
             editor.get_by_label('Закрыть').click()
             click('Выгрузить материалы')
+            semester = page.get_by_role('combobox', name='Семестр', exact=True)
+            expect(semester.locator('option')).to_have_count(2)
+            selected = semester.input_value()
+            semester.select_option('s2' if selected == 's1' else 's1')
+            expect(page.get_by_text('В этом периоде пока нет занятий.')).to_be_visible()
+            semester.select_option(selected)
             for width in (320, 1440):
                 page.set_viewport_size({'width': width, 'height': 720})
                 for label in ('С', 'По'):
@@ -340,6 +360,13 @@ for grade in '45545':
                 self.assertIn('Файлы занятия:\n\nДомашнее задание:', text)
                 self.assertIn('Файлы ДЗ:\n\nПлохая работа на уроке:', text)
             click('Резервная копия')
+            for width in (320, 1440):
+                page.set_viewport_size({'width': width, 'height': 720})
+                self.assertTrue(page.locator('.backup-form').evaluate("""form => {
+                    const box = form.getBoundingClientRect()
+                    return form.scrollWidth <= form.clientWidth && [...form.querySelectorAll('button')].every(b =>
+                        b.getBoundingClientRect().right <= box.right - 9)
+                }"""))
             with page.expect_download() as downloaded:
                 click('Сохранить')
             archive = downloaded.value

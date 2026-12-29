@@ -38,7 +38,7 @@ class ProgramTests(SignedInJournal, TestCase):
                                          quarter=1, **values)
 
         lesson(1, theme='Карантин')
-        lesson(2, theme='Переносимая тема', description='Урок отменён из-за ремонта').graphs_pk.create(label='КР')
+        lesson(2, theme='Переносимая тема (оТмЕнА)').graphs_pk.create(label='КР')
         moved = lesson(3, theme='Переносимая тема', theme_fact='Иная тема', transfer_reason='Ремонт')
         self.assertEqual(post(group=a.pk).json()['rows'][0][2:], [3, 1, '33%', ''])
         graph = moved.graphs_pk.create(label='ИКР')
@@ -55,15 +55,17 @@ class ProgramTests(SignedInJournal, TestCase):
         Lesson.objects.create(subject_pk=subject, class_pk=b, date=date(2026, 10, 2), quarter=1,
                               theme='Будущее')
         data = post().json()
-        self.assertEqual(data['rows'], [[1, '6А', 8, 2, '25%', 'ИК/Р - 1'], [2, '11 ДО', 2, 1, '50%', 'П/Р - 1']])
-        for message in ['дубль', 'повторная ссылка', 'переноса', 'только в плане']:
+        self.assertEqual(data['rows'], [[1, '6А', 8, 6, '75%', 'ИК/Р - 1;ОТВ - 3;КР - 1'], [2, '11 ДО', 2, 1, '50%', 'П/Р - 1']])
+        for message in ['дубль', 'повторная ссылка', 'переноса', 'учтено по расписанию']:
             self.assertIn(message, str(data['notes']))
         self.assertEqual(post(group=b.pk).json()['rows'][0][1:], data['rows'][1][1:])
         self.assertEqual(post(period='q2').json()['rows'][0][2:], [0, 0, '—', ''])
         self.assertEqual(post(group=outsider.pk).status_code, 400)
         self.assertEqual(post(period='s1').status_code, 400)
-        # A changed actual topic, even cancellation wording, cannot change the report.
-        Lesson.objects.filter(pk=moved.pk).update(theme_fact='Отмена')
+        # Only explicit cancellation markers matter in the actual topic.
+        Lesson.objects.filter(pk=moved.pk).update(theme_fact='Раздел (ОТМЕНА)')
+        self.assertEqual(post().json()['rows'][0][3], 5)
+        Lesson.objects.filter(pk=moved.pk).update(theme_fact='Новая тема')
         graph.scores_pk.clear()
         for grade in '255':
             practice.scores_pk.create(student_pk=pupil, score=grade)
@@ -75,7 +77,8 @@ class ProgramTests(SignedInJournal, TestCase):
             self.assertNotIn('Пример', ''.join(sheet.itertext()))
             self.assertIn('А & Б', ''.join(sheet.itertext()))
             self.assertEqual([f.text for f in sheet.findall('.//{*}f')], ['D7/C7', 'D8/C8'])
-            self.assertEqual(sheet.findtext('.//{*}c[@r="E7"]/{*}v'), '0.25')
+            self.assertEqual(sheet.findtext('.//{*}c[@r="E7"]/{*}v'), '0.75')
         self.assertEqual(sheet.findtext('.//{*}c[@r="F8"]/{*}is/{*}t'), 'П/Р - 1')
+        self.assertTrue(post(version=data['version'], format='pdf').content.startswith(b'%PDF'))
         lesson(8, theme='Без оценок')
         self.assertEqual(post(version=data['version']).status_code, 409)

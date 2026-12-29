@@ -1,4 +1,8 @@
 .catalog-form { display: grid; gap: 8px; padding: 10px; }
+.backup-form { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.backup-form :is(input, button, footer) { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.backup-form input[hidden] { display: none; }
+.backup-form footer { flex-wrap: wrap; }
 .win98:has(.catalog-form) > header {
     gap: 8px;
     padding: 4px 5px 4px 9px;

@@ -51,7 +51,7 @@ export default function Reports(props: Selection) {
 function Report(props: Selection & { programs: boolean, close: () => void }) {
     const { programs } = props
     const name = programs ? 'Выполнение программ' : 'Успеваемость'
-    const format = programs ? 'XLSX' : 'ODS'
+    const format = programs ? 'XLSX' : 'DOCX'
     const { allClasses, allSubjects } = useJournal()
     const [subject, setSubject] = useState(props.selectedSubjectPk)
     const [period, setPeriod] = useState(programs ? `q${props.selectedQuarter}` : props.period)
@@ -70,13 +70,16 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
         setGroup(0)
     }
 
-    async function request(version?: string) {
+    async function request(version?: string, output = format) {
         setBusy(true)
         setError('')
         try {
             await finishEdits()
             const body = new URLSearchParams({ year: String(year), subject: String(subject), period, group: String(group) })
-            if (version) body.set('version', version)
+            if (version) {
+                body.set('version', version)
+                body.set('format', output.toLowerCase())
+            }
             const response = await fetch(programs ? '/interface/programs' : '/interface/performance', {
                 method: 'POST', headers: { 'X-CSRFToken': csrfToken() }, body,
             })
@@ -91,7 +94,7 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
             }
             const link = document.createElement('a')
             link.href = URL.createObjectURL(await response.blob())
-            link.download = `${name} — ${course?.fields.title} — ${year} — ${period}.${format.toLowerCase()}`
+            link.download = `${name} — ${course?.fields.title} — ${year} — ${period}.${output.toLowerCase()}`
             link.click()
             setTimeout(() => URL.revokeObjectURL(link.href), 60000)
         } catch (reason) {
@@ -118,8 +121,7 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
                     {available.map(g => <option key={g.pk} value={g.pk}>{g.fields.title}</option>)}
                 </select></label>
             </div>
-            {programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день
-                с заполненной темой по программе. Графы этих занятий учитываются независимо от оценок.</div>
+            {programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день включительно. Графы этих занятий учитываются независимо от оценок.</div>
                 : <div>{period[0] === 's' ? 'Семестры для 10–11 классов.' : 'Для 10–11 классов выберите семестр.'}
                 {' '}Берём средневзвешенный балл без округления. Например, 4,59 даёт 4, а 4,60 даёт 5.</div>}
             {!available.length && <div role="alert">Нет классов для выбранного периода.</div>}
@@ -142,6 +144,7 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
             <footer>
                 <button disabled={!available.length || busy} onClick={() => request()}>Предпросмотр</button>
                 <button disabled={!preview || busy} onClick={() => request(preview?.version)}>Скачать {format}</button>
+                <button disabled={!preview || busy} onClick={() => request(preview?.version, 'PDF')}>Скачать PDF</button>
             </footer>
         </div>
     </Window98>

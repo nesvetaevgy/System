@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { selectYearLessons } from '../../journalSelectors'
+import { periodFor, selectYearLessons } from '../../journalSelectors'
 import { checkSession, csrfToken } from '../../session'
 import { useJournal } from '../../useJournal'
 import { finishEdits } from '../../utils'
@@ -8,7 +8,6 @@ import { Window98 } from '../dialog/Window98'
 interface Selection {
     selectedSubjectPk: number
     selectedClassPk: number
-    selectedQuarter: number
     year: number
     period: string
 }
@@ -27,17 +26,18 @@ export default function Materials(props: Selection) {
     </>
 }
 
-function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, selectedQuarter, year, period, close }:
+function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, year, period: current, close }:
     Selection & { close: () => void }) {
     const { allLessons, allSubjects, allClasses } = useJournal()
-    const [quarter, setQuarter] = useState(selectedQuarter)
+    const [period, setPeriod] = useState(current)
+    const senior = current.startsWith('s')
+    const title = allClasses.find(c => c.pk === group)?.fields.title ?? ''
     const [login, setLogin] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState('')
     const dates = selectYearLessons(allLessons, subject, group, year)
-        .filter(l => l.fields.quarter === quarter).map(l => l.fields.date.toISOString().slice(0, 10))
+        .filter(l => periodFor(title, l.fields.quarter) === period).map(l => l.fields.date.toISOString().slice(0, 10))
     const min = dates[0], max = dates[dates.length - 1]
-    const first = selectedQuarter <= 2 ? 1 : 3
 
     async function download(form: FormData) {
         setBusy(true)
@@ -63,12 +63,12 @@ function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, s
                 setLogin(false)
             }
             const body = new FormData()
-            for (const [key, value] of Object.entries({ subject, group, quarter, year,
+            for (const [key, value] of Object.entries({ subject, group, period, year,
                 start: form.get('start'), end: form.get('end') })) body.set(key, String(value))
             const response = await post('materials', body)
             const link = document.createElement('a')
             link.href = URL.createObjectURL(await response.blob())
-            link.download = 'Материалы занятий ' + min.slice(0, 4) + ' — ' + quarter + ' четверть.zip'
+            link.download = 'Материалы занятий ' + year + ' — ' + period[1] + (senior ? ' семестр.zip' : ' четверть.zip')
             link.click()
             setTimeout(() => URL.revokeObjectURL(link.href), 60000)
             close()
@@ -82,22 +82,23 @@ function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, s
             event.preventDefault()
             download(new FormData(event.currentTarget))
         }}>
-            <div>{allSubjects.find(s => s.pk === subject)?.fields.title} · {allClasses.find(c => c.pk === group)?.fields.title}
+            <div>{allSubjects.find(s => s.pk === subject)?.fields.title} · {title}
                 {' · '}{year}/{year + 1}</div>
-            {period.startsWith('s') ? <label>Четверть<select value={quarter} disabled={busy}
-                onChange={event => { setQuarter(Number(event.target.value)); setError('') }}>
-                {[first, first + 1].map(n => <option key={n}>{n}</option>)}
-            </select></label> : <div>{quarter} четверть</div>}
+            <label>{senior ? 'Семестр' : 'Четверть'}<select value={period} disabled={busy}
+                onChange={event => { setPeriod(event.target.value); setError('') }}>
+                {(senior ? ['s1', 's2'] : ['q1', 'q2', 'q3', 'q4']).map(p =>
+                    <option key={p} value={p}>{p[1]}</option>)}
+            </select></label>
             {dates.length ? <>
-                <label>С<input key={'s' + quarter} type="date" name="start" min={min} max={max} defaultValue={min} required /></label>
-                <label>По<input key={'e' + quarter} type="date" name="end" min={min} max={max} defaultValue={max} required /></label>
+                <label>С<input key={'s' + period} type="date" name="start" min={min} max={max} defaultValue={min} required /></label>
+                <label>По<input key={'e' + period} type="date" name="end" min={min} max={max} defaultValue={max} required /></label>
                 <div>ZIP для проверки содержит личные данные. Храните его в защищённом месте.</div>
                 {login && <>
                     <label>Имя пользователя<input required name="username" autoComplete="username" /></label>
                     <label>Пароль<input required type="password" name="password" autoComplete="current-password" /></label>
                 </>}
                 <button disabled={busy}>{busy ? 'Подождите…' : login ? 'Войти и скачать ZIP' : 'Скачать ZIP'}</button>
-            </> : <div>В этой четверти пока нет занятий.</div>}
+            </> : <div>В этом периоде пока нет занятий.</div>}
             {error && <div role="alert">{error}</div>}
         </form>
     </Window98>

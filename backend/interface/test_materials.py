@@ -72,3 +72,16 @@ class MaterialsTests(SignedInJournal, TestCase):
                 self.assertEqual(archive.read(path), name.encode())
         (media / 'задача.pdf').unlink()
         self.assertEqual(export().status_code, 400)
+        senior = Class.objects.create(title='10А')
+        for q in (1, 2, 3, 4):
+            Lesson.objects.create(subject_pk=subject, class_pk=senior, date='2026-10-10', quarter=q,
+                                  theme=f'Часть {q}')
+        for period, expected in [('s1', [1, 2]), ('s2', [3, 4])]:
+            result = export(group=senior.pk, period=period)
+            with ZipFile(BytesIO(b''.join(result.streaming_content))) as archive:
+                texts = [archive.read(p).decode() for p in archive.namelist()]
+                self.assertEqual(len(texts), 2)
+                for q in expected:
+                    self.assertIn(f'Часть {q}', ''.join(texts))
+        self.assertEqual(export(group=senior.pk, period='q1').status_code, 400)
+        self.assertEqual(export(period='s1').status_code, 400)

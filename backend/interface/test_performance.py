@@ -7,7 +7,8 @@ from zipfile import ZipFile
 from django.test import TestCase
 
 from data.models import Class, Enrollment, FinalGrade, Freeze, Lesson, Student, Subject, WorkWeight
-from .performance import MIME, indicators
+from .performance import indicators
+from .report_documents import DOCX
 from .test_support import SignedInJournal
 
 
@@ -65,8 +66,8 @@ class PerformanceTests(SignedInJournal, TestCase):
         self.assertEqual(active['notes'], ['6В: без среднего балла — 1'])
         self.assertEqual(post(version=preview['version']).status_code, 409)
         with ZipFile(BytesIO(post(version=active['version']).content)) as archive:
-            rows = ElementTree.fromstring(archive.read('content.xml')).findall('.//{*}table-row')
-            self.assertEqual([[cell[0].text for cell in row] for row in rows[4::2]],
+            rows = ElementTree.fromstring(archive.read('word/document.xml')).findall('.//{*}tr')
+            self.assertEqual([[''.join(c.itertext()) for c in row.findall('{*}tc')] for row in rows[1:]],
                              [[str(v).replace('.', ',') for v in row] for row in active['rows']])
         self.assertEqual(post(period='s1').json()['rows'][0][-4:], [4, 100, 100, 64])
         Freeze.objects.filter(group=a).update(end='2026-11-11')
@@ -81,15 +82,14 @@ class PerformanceTests(SignedInJournal, TestCase):
         for day, topic in [(1, 'Отмена'), (2, 'Дроби')]:
             Lesson.objects.create(subject_pk=subject, class_pk=a, date=f'2026-09-0{day}', quarter=1,
                                   theme_fact=topic, transfer_reason='Смещено')
-        with ZipFile(BytesIO(post(version=preview['version']).content)) as archive:
-            self.assertEqual(archive.read('mimetype').decode(), MIME)
-            xml = archive.read('content.xml')
+        result = post(version=preview['version'], format='docx')
+        self.assertEqual(result['Content-Type'], DOCX)
+        self.assertEqual(post(version=preview['version'], format='ods').status_code, 400)
+        self.assertTrue(post(version=preview['version'], format='pdf').content.startswith(b'%PDF'))
+        with ZipFile(BytesIO(result.content)) as archive:
+            xml = archive.read('word/document.xml')
             self.assertNotIn('Пример'.encode(), xml)
-            rows = ElementTree.fromstring(xml).findall('.//{*}table-row')
-            self.assertEqual(rows[1][0][0].text, preview['title'])
-            self.assertEqual(len(rows), 8)
-            for actual, expected in zip(rows[4::2], preview['rows']):
-                self.assertEqual([cell[0].text for cell in actual], [str(v).replace('.', ',') for v in expected])
+            self.assertIn(preview['title'], ''.join(ElementTree.fromstring(xml).itertext()))
         self.assertEqual(list(FinalGrade.objects.values_list('grade', flat=True)), [4]*4)
         column().scores_pk.create(student_pk=pupil, score='5')
         self.assertEqual(post(version=preview['version']).status_code, 409)

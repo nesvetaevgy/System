@@ -15,30 +15,38 @@ from .performance import teacher_name
 MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 TEMPLATE = Path(__file__).with_name('xlsx')
 HEADERS = ['№', 'Класс', 'Часов по плану', 'Дано', '% выполнения', 'Практическая часть']
-# Same cancellation wording as participation.ts, without consulting the actual topic.
+# Accept standalone cancellation labels even inside a longer note.
+CANCEL_WORD = re.compile(r'\bотмена\b', re.I)
 CANCELLED = re.compile(
     r'(?:(?:урок|занятие)\s+)?(?:отмена(?:\s+(?:урока|занятия))?|отмен[её]н[оа]?|не состоится|карантин)'
     r'(?:[.!]|\s*[:—–-].*|\s+(?:из-за|по причине|в связи с)\s+.+)?', re.I)
+
+
+def cancellation_fields(lesson):
+    fields = ('theme', 'theme_fact', 'description', 'transfer_reason')
+    return [field for field in fields if (text := (getattr(lesson, field) or '').strip())
+            and (CANCEL_WORD.search(text) or (field != 'transfer_reason' and CANCELLED.fullmatch(text)))]
+
+
+def is_given(lesson, today):
+    return lesson.date <= today and not cancellation_fields(lesson)
 
 
 def delivery(group, subject, year, quarter, today, notes):
     lessons = Lesson.objects.filter(
         class_pk=group, subject_pk=subject, quarter=quarter,
         date__gte=date(year, 9, 1), date__lt=date(year + 1, 9, 1),
-    ).only('date', 'theme', 'description', 'transfer_reason').order_by('date', 'pk').prefetch_related('graphs_pk')
+    ).only('date', 'theme', 'theme_fact', 'description', 'transfer_reason').order_by('date', 'pk').prefetch_related('graphs_pk')
     used, seen = set(), set()
     counts = Counter()
     given = 0
     for lesson in lessons:
         topic = ' '.join(lesson.theme.split())
         label = f'{group.title}, {lesson.date:%d.%m} №{lesson.pk}: '
-        if any(CANCELLED.fullmatch(t.strip()) for t in (topic, lesson.description)):
-            continue
-        if lesson.date > today:
+        if not is_given(lesson, today):
             continue
         if not topic:
-            notes.append(label + 'нет темы по программе, учтено только в плане.')
-            continue
+            notes.append(label + 'нет темы по программе, учтено по расписанию.')
         if (lesson.transfer_reason or '').strip():
             notes.append(label + 'указана причина переноса, проверьте отмену исходного занятия.')
         key = (lesson.date, topic.casefold())
@@ -107,8 +115,9 @@ def xlsx(data):
     cols = ''.join(f'<col min="{i}" max="{i}" width="{width}" customWidth="1"/>'
                    for i, width in enumerate((5, 20, 12, 9, 15, 50), 1))
     xml = ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+           '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
            f'<cols>{cols}</cols><sheetData>{"".join(rows)}</sheetData>'
-           '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1"/></worksheet>')
+           '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>')
     out = BytesIO()
     with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
         for path, part in [('[Content_Types].xml', 'types'), ('_rels/.rels', 'root'),

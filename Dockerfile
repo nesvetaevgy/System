@@ -9,7 +9,7 @@ FROM python:3.14-slim AS server
 WORKDIR /app/backend
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-RUN apt-get update && apt-get install -y --no-install-recommends nginx && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nginx fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ENV PYTHONDONTWRITEBYTECODE=1 JOURNAL_STATE=/state
 COPY backend/ ./
 COPY proxy/conf/nginx.conf /app/nginx.conf

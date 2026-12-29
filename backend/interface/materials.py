@@ -15,7 +15,7 @@ from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from data.models import Lesson
+from data.models import Class, FinalGrade, Lesson
 from .catalog import grant_key
 
 
@@ -81,14 +81,20 @@ def materials(request):
         return JsonResponse({'login': True, 'error': 'Войдите как администратор Django.'}, status=403)
     data = request.POST
     try:
-        year, quarter, subject, group = (int(data[key]) for key in ('year', 'quarter', 'subject', 'group'))
+        year, subject, group = (int(data[key]) for key in ('year', 'subject', 'group'))
+        period = data.get('period', 'q' + data.get('quarter', ''))
         start, end = (date.fromisoformat(data[key]) for key in ('start', 'end'))
-        if not (1 <= quarter <= 4 and date(year, 9, 1) <= start <= end < date(year + 1, 9, 1)
+        if not (period in dict(FinalGrade.PERIODS) and date(year, 9, 1) <= start <= end < date(year + 1, 9, 1)
                 and 0 < subject < 2**63 and 0 < group < 2**63):
             raise ValueError
-    except (ValueError, KeyError, OverflowError):
+        senior = FinalGrade.uses_semesters(Class.objects.get(pk=group, archived_at=None).title)
+        if senior != period.startswith('s'):
+            raise ValueError
+        number = int(period[1])
+        quarters = (2 * number - 1, 2 * number) if senior else (number,)
+    except (Class.DoesNotExist, ValueError, KeyError, OverflowError):
         return JsonResponse({'error': 'Проверьте период и даты.'}, status=400)
-    lessons = Lesson.objects.filter(subject_pk_id=subject, class_pk_id=group, quarter=quarter,
+    lessons = Lesson.objects.filter(subject_pk_id=subject, class_pk_id=group, quarter__in=quarters,
         subject_pk__archived_at=None, class_pk__archived_at=None, date__range=(start, end)
     ).select_related('subject_pk', 'class_pk').order_by('date', 'pk')
     if not lessons:

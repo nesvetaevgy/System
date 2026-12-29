@@ -3,11 +3,7 @@ from collections import Counter
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
-from io import BytesIO
 import json
-from pathlib import Path
-from xml.sax.saxutils import escape
-from zipfile import ZIP_DEFLATED, ZipFile
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied
@@ -19,9 +15,8 @@ from django.views.decorators.http import require_POST
 from data.models import FinalGrade, Freeze, Lesson, Student, Subject, class_order
 from data.snapshot import grades_for_columns, graph_records
 
+from .report_documents import DOCX, docx, pdf
 
-TEMPLATE = Path(__file__).with_name('ods')
-MIME = 'application/vnd.oasis.opendocument.spreadsheet'
 WEIGHTS = {5: 100, 4: 64, 3: 36, 2: 16, 1: 4}
 
 
@@ -96,36 +91,9 @@ def teacher_name(notes):
     return teacher
 
 
-def ods(data):
-    def cell(index, value):
-        style = 'ce5' if index else 'ce6'
-        kind = 'office:value-type="string"'
-        if isinstance(value, (float, int)):
-            kind = f'office:value-type="float" office:value="{value}"'
-            value = str(value).replace('.', ',')
-        return (f'<table:table-cell {kind} table:number-rows-spanned="2" table:style-name="{style}">'
-                f'<text:p>{escape(value)}</text:p></table:table-cell>')
-
-    def row(values):
-        cells = ''.join(cell(i, value) for i, value in enumerate(values))
-        return ('<table:table-row table:style-name="ro1">' + cells + '</table:table-row>'
-                '<table:table-row table:style-name="ro1">' + '<table:covered-table-cell/>' * 16 +
-                '</table:table-row>')
-
-    xml = (TEMPLATE / 'content.xml').read_text(encoding='utf8').format(
-        title=escape(data['title']), rows=''.join(map(row, data['rows'])))
-    out = BytesIO()
-    with ZipFile(out, 'w') as archive:
-        archive.writestr('mimetype', MIME)
-        archive.writestr('content.xml', xml, ZIP_DEFLATED)
-        for name in ['styles.xml', 'META-INF/manifest.xml']:
-            archive.writestr(name, (TEMPLATE / Path(name).name).read_bytes(), ZIP_DEFLATED)
-    return out.getvalue()
-
-
 @never_cache
 @require_POST
-def performance(request, *, build=report, export=ods, mime=MIME, filename="performance.ods"):
+def performance(request, *, build=report, export=docx, mime=DOCX, filename="performance.docx"):
     if request.public_journal or not request.journal_token:
         raise PermissionDenied
     params = request.POST
@@ -144,5 +112,11 @@ def performance(request, *, build=report, export=ods, mime=MIME, filename="perfo
         return JsonResponse({**data, 'version': version})
     if params['version'] != version:
         return JsonResponse({'error': 'Данные изменились. Обновите предпросмотр.'}, status=409)
+    stem, extension = filename.split('.')
+    requested = params.get('format', extension)
+    if requested == 'pdf':
+        export, mime, filename = pdf, 'application/pdf', stem + '.pdf'
+    elif requested != extension:
+        return JsonResponse({'error': 'Недоступный формат отчёта.'}, status=400)
     return HttpResponse(export(data), content_type=mime,
                         headers={'Content-Disposition': f'attachment; filename="{filename}"'})

@@ -13,7 +13,7 @@ class Command(BaseCommand):
     help = 'Сводка журнала в JSON без личных данных учеников. Только чтение.'
 
     def add_arguments(self, parser):
-        parser.add_argument('report', choices=['catalog', 'summary', 'lessons', 'rosters'], nargs='?', default='summary')
+        parser.add_argument('report', choices=['catalog', 'summary', 'lessons', 'rosters', 'programs'], nargs='?', default='summary')
         parser.add_argument('--class-id', type=int)
         parser.add_argument('--subject-id', type=int)
         parser.add_argument('--quarter', type=int, choices=range(1, 5))
@@ -43,6 +43,27 @@ class Command(BaseCommand):
                 'classes': list(Class.objects.order_by('title').values('id', 'title')),
                 'subjects': list(Subject.objects.order_by('title').values('id', 'title')),
             }
+        elif report == 'programs':
+            if not options['class_id']:
+                raise CommandError('Укажите --class-id')
+            from django.utils.timezone import localdate
+            from interface.programs import CANCELLED, cancellation_fields, is_given
+            today = localdate()
+            periods = {}
+            for lesson in lessons.only('date', 'quarter', 'subject_pk', 'class_pk', 'theme',
+                                       'theme_fact', 'description', 'transfer_reason'):
+                year = lesson.date.year - (lesson.date.month < 9)
+                key = (year, lesson.subject_pk_id, lesson.quarter)
+                counts = periods.setdefault(key, Counter())
+                counts['plan'] += 1
+                fields = cancellation_fields(lesson)
+                counts.update(fields)
+                counts['cancelled'] += bool(fields)
+                counts['given'] += is_given(lesson, today)
+                counts['whole_label'] += bool(CANCELLED.fullmatch(lesson.theme.strip()))
+                counts['empty_program'] += not lesson.theme.strip()
+            result = {'periods': [dict(year=y, subject=s, quarter=q, **counts)
+                                  for (y, s, q), counts in sorted(periods.items())]}
         elif report == 'rosters':
             if not options['class_id']:
                 raise CommandError('Укажите --class-id')

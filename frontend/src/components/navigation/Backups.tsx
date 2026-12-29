@@ -72,7 +72,7 @@ function BackupDialog({ close }: { close: () => void }) {
     }
 
     return <Window98 title="Резервные копии" cancel={() => !busy && close()}>
-        <form className="catalog-form" onSubmit={event => {
+        <form className="catalog-form backup-form" onSubmit={event => {
             event.preventDefault()
             if (login) run(login, file, new FormData(event.currentTarget))
         }}>
