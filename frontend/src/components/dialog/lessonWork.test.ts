@@ -1,5 +1,5 @@
 import { computeLessonYokes, pointTone } from './lessonYokes'
-import { defaultTemplate, memoDraft, studentReference } from './memoDraft'
+import { defaultTemplate, memoDraft, memoText } from './memoDraft'
 import { Lesson, Student } from '../../types'
 
 const student: Student = { pk: 1, fields: {
@@ -31,29 +31,14 @@ test('ручные начисления, задания и графы сумми
     expect(calculate()).toBeUndefined()
 })
 
-test('родительный падеж, нейтральная форма и реквизиты черновика', () => {
-    const draft = memoDraft({ ...defaultTemplate, teacher: 'Тестов Георгий Юрьевич', signature: 'Тестов Г. Ю.', school: 'Школа' }, [student],
-        '7А', 'Математика', new Date('2026-09-10'), ['Наблюдение 1.', 'Наблюдение 2.'], new Date(2026, 9, 2))
-    expect(draft.body).toContain('ученика Примерова Ивана')
-    expect(draft.body).toContain('10.09.2026, 7А класс')
-    expect(draft.reason).toBe('Наблюдение 1.\nНаблюдение 2.')
+test('вступление и имена фиксированы, для файла используются итоговые причины', () => {
+    const second = { pk: 2, fields: { ...student.fields, lastname: 'Примерова', firstname: 'Анна' } }
+    const draft = memoDraft({ ...defaultTemplate, teacher: 'Тестов Георгий Юрьевич', signature: 'Тестов Г. Ю.' },
+        [student, second], '7А', 'Математика', new Date('2026-09-10'), ['', 'Исходная'], new Date(2026, 9, 2))
+    expect(draft.intro).toBe('Я, Тестов Георгий Юрьевич, учитель информатики и математики, вынужден сообщить о неподобающем поведении учеников 7А класса.')
+    expect(draft.pupils.map(row => row.reason)).toEqual(['', 'Исходная'])
+    expect(memoText(draft, ['Первая', 'Исправлено'])).toBe(
+        draft.intro + '\n10.09.2026, предмет «Математика».\nПримеров Иван — Первая\nПримерова Анна — Исправлено')
     expect(draft.date).toBe('02.10.2026')
     expect(draft.signature).toBe('Тестов Г. Ю.')
-    expect(studentReference({ pk: 2, fields: { ...student.fields,
-        firstname: 'Анна', lastname: 'Примерова', patronymic: 'Ивановна' } }))
-        .toBe('ученицы Примеровой Анны')
-    expect(studentReference({ pk: 3, fields: { ...student.fields, patronymic: '' } }))
-        .toBe('ученика Примерова Ивана')
-    expect(studentReference({ pk: 4, fields: { ...student.fields, lastname: 'Ким', patronymic: '' } }))
-        .toBe('ФИО: Ким Иван')
-})
-
-test('несколько учеников в одной докладной и пустая причина', () => {
-    const second = { pk: 2, fields: { ...student.fields, lastname: 'Примерова', firstname: 'Анна', patronymic: 'Ивановна' } }
-    const result = memoDraft({ ...defaultTemplate, school: 'Учебная школа' }, [student, second], '6А', 'Информатика', new Date('2026-09-10'), [])
-    expect(result.body).toContain('ученика Примерова Ивана и ученицы Примеровой Анны')
-    expect(result.body).not.toContain('Иванович')
-    expect(result.body).not.toContain('Ивановна')
-    expect(result.reason).toBe('')
-    expect(result.school).toBe('Учебная школа')
 })

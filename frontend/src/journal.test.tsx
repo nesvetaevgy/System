@@ -32,6 +32,7 @@ test('freeze keeps history visible, blocks input and changes only the selected c
     fireEvent.contextMenu(field)
     fireEvent.click(await screen.findByText('Заморозить'))
     await waitFor(() => expect(field.readOnly).toBe(true))
+    expect(screen.getByText('Всего: 1, активных: 0')).toBeTruthy()
     expect(field.value).toBe('4')
     expect(screen.getByText('4,00')).toBeTruthy()
     expect(axios.post).toHaveBeenCalledWith('/interface/change_catalog', {
@@ -40,6 +41,7 @@ test('freeze keeps history visible, blocks input and changes only the selected c
     fireEvent.contextMenu(field)
     fireEvent.click(await screen.findByText('Разморозить'))
     await waitFor(() => expect(field.readOnly).toBe(false))
+    expect(screen.getByText('Всего: 1, активных: 1')).toBeTruthy()
     expect(field.value).toBe('4')
 })
 
@@ -78,14 +80,19 @@ test('draft includes active pupils and reasons only, without confirmation', asyn
         fireEvent.blur(note)
     }
     fireEvent.click(screen.getByText('Написать докладную'))
-    const text = await screen.findByLabelText('Текст докладной') as HTMLTextAreaElement
-    expect(text.value).toContain('Другой Тест — Случай 2')
-    expect(text.value).toContain('Ученик Тест — Случай 1')
+    const memo = within(await screen.findByLabelText('Черновик докладной'))
+    expect(memo.getByText(/неподобающем поведении учеников 7А класса/)).toBeTruthy()
+    expect(memo.getAllByRole('textbox')).toHaveLength(2)
+    expect(memo.getByDisplayValue('Случай 1')).toBe(memo.getByLabelText('Причина — Ученик Тест'))
+    const secondReason = memo.getByLabelText('Причина — Другой Тест')
+    expect(memo.getByDisplayValue('Случай 2')).toBe(secondReason)
+    fireEvent.change(secondReason, { target: { value: 'Уточнение' } })
+    expect(memo.getByDisplayValue('Уточнение')).toBeTruthy()
     fireEvent.click(within(screen.getByLabelText('Черновик докладной')).getByText('Закрыть'))
     fireEvent.click(screen.getByLabelText('Удалить строку №2'))
     await waitFor(() => expect(screen.queryByLabelText('Причина №2')).toBeNull())
     fireEvent.click(screen.getByText('Написать докладную'))
-    expect((await screen.findByLabelText('Текст докладной') as HTMLTextAreaElement).value).not.toContain('Другой')
+    expect(within(await screen.findByLabelText('Черновик докладной')).getAllByRole('textbox')).toHaveLength(1)
 })
 
 const originalFetch = window.fetch
@@ -425,7 +432,7 @@ test('причина переноса сохраняется отдельно и
     jest.mocked(axios.post).mockResolvedValueOnce({ data: { result: null } })
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByText('10.09'))
-    const reason = screen.getByLabelText('Возможная причина переноса')
+    const reason = screen.getByLabelText('Причина переноса')
     fireEvent.blur(reason)
     expect(axios.post).not.toHaveBeenCalled()
     fireEvent.change(reason, { target: { value: 'Изменение расписания' } })

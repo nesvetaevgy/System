@@ -1,4 +1,4 @@
-import { ChangeEventHandler, MouseEventHandler, ReactElement, ReactNode } from 'react'
+import { ChangeEventHandler, MouseEventHandler, ReactElement, ReactNode, useLayoutEffect, useRef } from 'react'
 import { Files, Pk } from '../../types'
 import { IconAttachment } from '../icon/Icon'
 
@@ -25,8 +25,25 @@ export function InputText(props: {
     maxLength?: number
     title?: boolean
     important?: boolean
+    rows?: number
     onBlur: ChangeEventHandler<HTMLTextAreaElement>
 }) {
+    const ref = useRef<HTMLTextAreaElement>(null)
+    useLayoutEffect(() => {
+        const field = ref.current
+        if (!field || !props.rows || window.CSS?.supports?.('field-sizing', 'content')) return
+        const resize = () => {
+            field.style.height = 'auto'
+            field.style.height = field.scrollHeight + 'px'
+        }
+        resize()
+        field.addEventListener('input', resize)
+        window.addEventListener('resize', resize)
+        return () => {
+            field.removeEventListener('input', resize)
+            window.removeEventListener('resize', resize)
+        }
+    }, [props.rows])
     const classes = [
         'input-text',
         props.title && 'title',
@@ -34,8 +51,9 @@ export function InputText(props: {
     ].filter(Boolean).join(' ')
 
     return <textarea
+        ref={ref}
         className={classes}
-        rows={2}
+        rows={props.rows ?? 2}
         aria-label={props.label ?? props.placeholder}
         defaultValue={props.defaultValue}
         placeholder={props.placeholder}

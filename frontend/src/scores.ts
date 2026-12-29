@@ -14,6 +14,8 @@ const SCORE_TONES: Record<string, string> = {
     'О': 'late',
     'Н': 'no-reason',
     '-': 'no-reason',
+    '−': 'no-reason',
+    '+': 'mark',
 }
 
 export function scoreTone(value: string): string {

@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { memoDraft } from './memoDraft'
+import { memoDraft, memoText } from './memoDraft'
 import './Memo.css'
 
 type Draft = ReturnType<typeof memoDraft>
@@ -12,7 +12,8 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
     const [busy, setBusy] = useState(false)
     const [failed, setFailed] = useState(false)
     const { recipient, school, director, title, date, signature } = draft
-    const [text, setText] = useState([draft.intro + ' ' + draft.body, draft.reason].filter(Boolean).join('\n'))
+    const [reasons, setReasons] = useState(() => draft.pupils.map(row => row.reason))
+    const text = memoText(draft, reasons)
     useEffect(() => {
         ref.current?.showModal()
     }, [])
@@ -45,8 +46,17 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
         <dialog className="memo" ref={ref} aria-label="Черновик докладной" onCancel={close}>
             <article className="memo-page">
                 {address}
-                <textarea rows={10} aria-label="Текст докладной" value={text}
-                    onChange={event => setText(event.target.value)} />
+                <p>{draft.intro}</p>
+                <p>{draft.context}</p>
+                {draft.pupils.map(({ pk, name }, index) => <label key={pk} className="memo-pupil">
+                    {name}
+                    <textarea className="memo-reason" rows={2} placeholder="Причина"
+                        aria-label={`Причина — ${name}`} value={reasons[index]} disabled={busy}
+                        onChange={event => {
+                            const value = event.currentTarget.value
+                            setReasons(previous => previous.map((reason, i) => i === index ? value : reason))
+                        }} />
+                </label>)}
                 {footer}
             </article>
             {failed && <p role="alert">Не удалось создать файл. Повторите попытку.</p>}

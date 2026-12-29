@@ -115,6 +115,6 @@ export function TaskEditor({ lesson, students, learn }: {
                 </div>}
             </div>
         })}
-        <button className="task-add" type="button" onClick={add}>+ Добавить задание</button>
+        <button className="button task-add" type="button" onClick={add}>+ Добавить задание</button>
     </section>
 }

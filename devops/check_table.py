@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from zipfile import ZipFile
 from datetime import date, timedelta
 from unittest import TestCase, addModuleCleanup
 
@@ -177,6 +178,7 @@ class TableTest(TestCase):
             row.click(button='right')
             click('Заморозить')
             expect(row).to_have_attribute('data-frozen', 'true')
+            expect(page.locator('.sheet-status')).to_contain_text('Всего: 1, активных: 0')
             page.reload()
             expect(row).to_have_attribute('data-frozen', 'true')
             click('6В')
@@ -186,6 +188,7 @@ class TableTest(TestCase):
             row.click()
             click('Разморозить')
             expect(row).not_to_have_attribute('data-frozen', 'true')
+            expect(page.locator('.sheet-status')).to_contain_text('Всего: 1, активных: 1')
             for label in ('Добавить предмет', 'Добавить класс', 'Добавить ученика'):
                 button = page.get_by_role('button', name=label, exact=True)
                 expect(button).to_have_css('font-weight', '400')
@@ -224,10 +227,70 @@ class TableTest(TestCase):
                 expect(item).to_have_count(0)
             browser.close()
 
+    def check_editor(self, page, table):
+        page.set_viewport_size({'width': 1440, 'height': 720})
+        editor = page.locator('#dialog-big')
+        control = table.locator('.table-lesson.today')
+        control.locator('.table-graph_label').click()
+        expect(editor.locator('.label')).to_have_css('font-weight', '700')
+        expect(editor.locator('.label')).to_have_css('font-size', '12px')
+        editor.get_by_label('Закрыть').click()
+        control.locator('.table-lesson_date').click()
+        expect(editor).to_have_attribute('data-control', 'true')
+        gradient = control.locator('.table-score-wrapper:not([data-wait])').first.evaluate(
+            'el => getComputedStyle(el).backgroundImage')
+        expect(editor).to_have_css('background-image', gradient)
+        expect(editor.locator('.input-date')).to_have_css('font-weight', '700')
+        expect(editor.locator('.input-date')).to_have_css('font-size', '12px')
+        expect(editor.locator('.work-heading')).to_have_css('font-size', '13px')
+        expect(editor.get_by_placeholder('Причина переноса')).to_be_visible()
+        button = editor.locator('.task-add')
+        expect(button).to_have_css('background-image', 'none')
+        button.hover()
+        expect(button).to_have_css('background-image', 'none')
+        description = editor.get_by_placeholder('Описание занятия')
+        height = description.evaluate('el => el.clientHeight')
+        self.assertGreater(height, 90)
+        text = 'Описание занятия. ' * 100
+        description.fill(text)
+        self.assertGreater(description.evaluate('el => el.clientHeight'), height)
+        with page.expect_response(ORIGIN + '/interface/update_lesson_description'):
+            description.press('Tab')
+        editor.get_by_label('Закрыть').click()
+        control.locator('.table-lesson_date').click()
+        expect(description).to_have_value(text)
+        for i in (1, 2):
+            picker = editor.get_by_label(f'Ученик №{i}')
+            picker.focus()
+            picker.press('Enter')
+            page.keyboard.press('Home')
+            page.keyboard.press('Enter')
+            note = editor.get_by_label(f'Причина №{i}')
+            expect(note).to_be_visible()
+            expect(editor.get_by_label(f'Ученик №{i}')).to_be_focused()
+            note.fill(f'Причина {i}')
+            note.blur()
+        editor.get_by_text('Написать докладную').click()
+        memo = page.get_by_role('dialog', name='Черновик докладной')
+        expect(memo.locator('textarea')).to_have_count(2)
+        expect(memo).to_contain_text('неподобающем поведении учеников 7А класса')
+        memo.locator('textarea').last.fill('Изменённая причина')
+        with page.expect_download() as download:
+            memo.get_by_text('Скачать DOCX').click()
+        with ZipFile(download.value.path()) as doc:
+            xml = doc.read('word/document.xml').decode()
+            self.assertIn('Тест 1 — Причина 1', xml)
+            self.assertIn('Тест 2 — Изменённая причина', xml)
+            self.assertNotIn('Причина 2', xml)
+        memo.get_by_text('Закрыть').click()
+        editor.get_by_label('Закрыть').click()
+
     def test_table(self):
         data = snapshot()
         data['allGraphs'][39]['label'] = 'К/Р'
         data['allGraphs'][40]['label'] = 'ИК/Р'
+        data['allLessons'][-1]['fields'].update(description='', theme='', theme_fact='', homework='')
+        data['allGraphs'][37]['scores'] = {4: {'score': '+', 'note': ''}}
         data['allGraphs'][39]['scores'] = {i + 3: {'score': str(i), 'note': ''} for i in range(1, 6)}
         data['allGraphs'][38]['scores'] = {i + 4: {'score': mark, 'note': ''}
                                           for i, mark in enumerate(['Б', 'Н', 'П', 'О', '-'])}
@@ -240,7 +303,17 @@ class TableTest(TestCase):
 
         def intercept(route):
             request = route.request
-            if request.url in (ORIGIN + '/login/', ORIGIN + '/logout/'):
+            if request.url == ORIGIN + '/interface/memo_profile':
+                return route.fulfill(json={'ok': True, 'result': dict(teacher='Тестовый Учитель', school='Школа',
+                                                                      director='Директор', signature='Подпись')})
+            if request.url == ORIGIN + '/interface/change_penalty':
+                params = request.post_data_json
+                pk = params['student_pk']
+                return route.fulfill(json={'ok': True, 'result': dict(pk=pk, student_id=pk, cancelled=False,
+                                                                      note=params.get('value', ''))})
+            if request.url == ORIGIN + '/interface/update_lesson_description':
+                return route.fulfill(json={'ok': True, 'result': None})
+            if request.url in (ORIGIN + '/login/', ORIGIN + '/logout/', ORIGIN + '/interface/memo_docx'):
                 return route.continue_()
             if request.url == ORIGIN + '/interface/dnevnik':
                 action = request.post_data_json['action']
@@ -348,8 +421,7 @@ class TableTest(TestCase):
                 colors = items.evaluate_all('els => els.map(el => [el.value, getComputedStyle(el).color])')
                 self.assertIn(('Н', 'rgb(255, 96, 61)'), [tuple(pair) for pair in colors])
                 for value, color in colors:
-                    if value != 'Н':
-                        self.assertEqual(color, blue)
+                    self.assertEqual(color, 'rgb(255, 96, 61)' if value in ('Н', '-') else blue)
 
             check_grades(table.locator('[data-control] .table-score:is(.red,.yellow,.green,.blue)'))
             means = table.locator('.mean > span:is(.red,.yellow,.green,.blue)')
@@ -365,6 +437,14 @@ class TableTest(TestCase):
             marks = table.locator('.table-score:is(.reason,.no-reason,.late)')
             expect(marks).to_have_count(5)
             check_marks(marks)
+            expect(table.locator('.table-score[value="+"]')).to_have_css('color', blue)
+            self.assertTrue(table.locator('.students-heading').evaluate("""header => {
+                const range = document.createRange()
+                range.selectNodeContents(header.querySelector('span').nextSibling)
+                const gap = header.querySelector('.catalog-add').getBoundingClientRect().left -
+                    range.getBoundingClientRect().right
+                return gap > 0 && gap <= 10
+            }"""))
             expect(page.locator('.csv-trigger')).to_have_text('Яндекс Учебник')
             for button in ('.csv-trigger', '.diary-sync'):
                 self.assertTrue(page.locator(button).evaluate("""async el => {
@@ -462,8 +542,11 @@ class TableTest(TestCase):
             expect(table.locator('.score-hint')).to_have_count(0)
             expect(cell).to_have_value('5')
             self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': '5'}])
+            self.check_editor(page, table)
             table.evaluate('el => el.scrollTo(0, 0)')
             page.locator('.table-lesson_date').first.click()
+            expect(page.locator('#dialog-big')).to_have_css('background-image', 'none')
+            expect(page.locator('.task-add')).to_have_css('background-image', 'none')
             page.locator('.learn-toggle').click()
             progress = page.locator('.lesson-track > span')
             expect(progress).to_be_visible()
@@ -501,6 +584,10 @@ class TableTest(TestCase):
             page.locator('.confirm98').get_by_text('Удалить', exact=True).click()
             expect(page.locator('#dialog-big')).not_to_be_attached()
             self.assertEqual(writes[-1], {'lesson_pk': 1, 'pk': 1})
+            data['allLessons'][-1]['fields']['theme_fact'] = 'Карантин'
+            page.reload()
+            expect(table.locator('.table-student')).to_have_count(50)
+            expect(table.locator('[data-wait]')).to_have_count(0)
             data.update(allLessons=[], allGraphs={})
             page.reload()
             expect(page.locator('.no-lessons')).to_be_visible()

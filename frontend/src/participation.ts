@@ -1,6 +1,8 @@
 import { Graphs, Lesson, Pk, Student } from './types'
 
 const ABSENT = /^[НПБДО-]$/i
+// Only explicit cancellation notices count. A possible transfer does not cancel a lesson.
+const CANCELLED = /^(?:(?:урок|занятие)\s+)?(?:отмена(?:\s+(?:урока|занятия))?|отмен[её]н[оа]?|не состоится|карантин)(?:[.!]|\s*[:—–-].*|\s+(?:из-за|по причине|в связи с)\s+.+)?$/iu
 export const GRADE = /^[1-5]$/
 
 // One decision per date, including double periods and grades in any column.
@@ -10,6 +12,8 @@ export function participation(lessons: Lesson[], graphs: Graphs, students: Stude
     const threshold = name === 'информатика' ? 1 : name === 'математика' ? 3 : 0
     if (!threshold) return waiting
     const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    if (!lessons.some(({ fields }) => fields.date.getTime() >= today &&
+        ![fields.theme_fact, fields.description].some(text => CANCELLED.test(text?.trim() ?? '')))) return waiting
     const days = new Map<number, Pk[]>()
     for (const { fields } of lessons) {
         const date = fields.date.getTime()

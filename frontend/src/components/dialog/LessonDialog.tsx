@@ -168,7 +168,7 @@ export function DialogBigLesson(props: {
                     onBlur={saveText('theme_fact')}
                 />
                 <InputText placeholder="Тема по программе" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
-                <InputText placeholder="Возможная причина переноса" defaultValue={lesson.fields.transfer_reason ?? ''}
+                <InputText placeholder="Причина переноса" defaultValue={lesson.fields.transfer_reason ?? ''}
                     onBlur={saveText('transfer_reason')} />
             </div>
             <GroupButton element={<>
@@ -184,7 +184,7 @@ export function DialogBigLesson(props: {
                 {renderChecks(checklist.start)}
                 {renderChecks(checklist.main)}
             </>} />}
-            <InputText placeholder="Описание занятия" defaultValue={lesson.fields.description} onBlur={saveText('description')} />
+            <InputText rows={5} placeholder="Описание занятия" defaultValue={lesson.fields.description} onBlur={saveText('description')} />
             <LessonWork lesson={lesson} students={props.students} />
             <TaskEditor lesson={lesson} students={props.students} learn={props.learn} />
             <div className="lesson-files">

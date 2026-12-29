@@ -27,6 +27,16 @@ interface TableProps extends Omit<ColumnActions, 'save'> {
     quarter: number
 }
 
+function useCurrentDay() {
+    const [day, setDay] = useState(() => new Date())
+    useEffect(() => {
+        const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
+        const timer = window.setTimeout(() => setDay(new Date()), midnight.getTime() - Date.now())
+        return () => window.clearTimeout(timer)
+    }, [day])
+    return day
+}
+
 export default function Table({
     year, setYear, period, subject, students, lessons, warnings, subjectPk, classPk, quarter, setDialog,
 }: TableProps) {
@@ -44,9 +54,10 @@ export default function Table({
     const paused = useMemo(() => new Set(students.filter(row => frozen(row.fields, classPk))
         .map(row => row.pk)), [students, classPk])
     const means = useMemo(() => averages(lessons, allGraphs, students), [lessons, allGraphs, students])
+    const day = useCurrentDay()
     const highlight = useMemo(
-        () => participation(lessons, allGraphs, students.filter(row => !paused.has(row.pk)), subject),
-        [lessons, allGraphs, students, subject, paused],
+        () => participation(lessons, allGraphs, students.filter(row => !paused.has(row.pk)), subject, day),
+        [lessons, allGraphs, students, subject, paused, day],
     )
 
     useEffect(() => {
@@ -201,7 +212,7 @@ export default function Table({
             </div>
         </div>
         <footer className="sheet-status">
-            <span>Учеников — {students.length}</span>
+            <span>Всего: {students.length}, активных: {students.length - paused.size}</span>
             <span>Уроков — {lessons.length}</span>
         </footer>
     </section>

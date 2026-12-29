@@ -1,5 +1,5 @@
 import { frozen } from '../../freeze'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Lesson, LessonPenalty, Student } from '../../types'
 import { useJournal } from '../../useJournal'
 import { fetchGet, fetchPost, finishEdits } from '../../utils'
@@ -16,6 +16,15 @@ export function LessonWork({ lesson, students }: {
     const [error, setError] = useState('')
     const [draft, setDraft] = useState<ReturnType<typeof memoDraft>>()
     const [loading, setLoading] = useState(false)
+    const section = useRef<HTMLElement>(null)
+    const focusRow = useRef<number | null>(null)
+    useLayoutEffect(() => {
+        if (loading || focusRow.current === null) return
+        if (document.activeElement === document.body) {
+            section.current?.querySelectorAll('select')[focusRow.current]?.focus({ preventScroll: true })
+        }
+        focusRow.current = null
+    }, [loading, lesson.fields.penalties])
     const roster = useMemo(() => new Map(students.map(student => [student.pk, student])), [students])
     const blocked = new Set(students.filter(row => frozen(row.fields, lesson.fields.class_pk, lesson.fields.date))
         .map(row => row.pk))
@@ -51,23 +60,23 @@ export function LessonWork({ lesson, students }: {
             if (!profile.teacher || !profile.school || !profile.director || !profile.signature) throw Error()
             const group = allClasses.find(item => item.pk === lesson.fields.class_pk)?.fields.title ?? ''
             const subject = allSubjects.find(item => item.pk === lesson.fields.subject_pk)?.fields.title ?? ''
-            const reasons = entries.flatMap(e => {
-                const reason = (notes[e.pk] ?? e.note).trim()
-                return reason ? [fullName(roster.get(e.student_id)!) + ' — ' + reason] : []
-            })
-            setDraft(memoDraft({ ...defaultTemplate, ...profile }, Array.from(chosen, id => roster.get(id)!),
+            const pupils = Array.from(chosen, id => roster.get(id)!)
+            const reasons = pupils.map(pupil => entries.filter(e => e.student_id === pupil.pk)
+                .map(e => (notes[e.pk] ?? e.note).trim()).filter(Boolean).join('\n'))
+            setDraft(memoDraft({ ...defaultTemplate, ...profile }, pupils,
                 group, subject, lesson.fields.date, reasons))
         } catch {
             setError('Не удалось загрузить реквизиты докладной.')
         } finally { setLoading(false) }
     }
 
-    return <section className="lesson-work" aria-label="Плохая работа на уроке">
+    return <section className="lesson-work" ref={section} aria-label="Плохая работа на уроке">
         <div className="work-heading">Плохая работа на уроке</div>
         {[...entries, ...(students.some(row => !blocked.has(row.pk) && !chosen.has(row.pk)) ? [undefined] : [])].map((entry, index) =>
             <div key={entry?.pk ?? 'new'} className="work-select">
                 <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && blocked.has(entry.student_id))}
                     onChange={event => {
+                        focusRow.current = index
                         const id = Number(event.target.value)
                         if (entry) change('replace', entry.student_id, entry.pk, id)
                         else change('select', id)

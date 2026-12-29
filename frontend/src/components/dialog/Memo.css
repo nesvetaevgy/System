@@ -26,7 +26,8 @@
     resize: vertical;
     field-sizing: content;
 }
-.memo textarea.memo-reason { margin-top: 10px; min-height: 88px; padding: 8px; background: var(--surface-subtle); }
+.memo-pupil { display: block; margin-top: 14px; }
+.memo textarea.memo-reason { margin-top: 4px; padding: 8px; background: var(--surface-subtle); box-shadow: var(--pressed); }
 .memo textarea::placeholder { color: var(--text-muted); }
 .memo-page footer, .memo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .memo-page footer { margin-top: 36px; justify-content: space-between; break-inside: avoid; }

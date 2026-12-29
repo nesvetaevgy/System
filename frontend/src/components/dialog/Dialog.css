@@ -55,9 +55,9 @@
 
     font-family: var(--font-ui);
     font-size: var(--size-caption);
-    font-weight: 500;
+    font-weight: 700;
     line-height: 1.4;
-    color: var(--text-muted);
+    color: var(--text);
 }
 
 .input-date {
@@ -75,8 +75,8 @@
     border-radius: var(--radius-md);
 
     font-family: var(--font-ui);
-    font-size: var(--size-body);
-    font-weight: 500;
+    font-size: var(--size-caption);
+    font-weight: 700;
     color: var(--text);
 
     background-color: var(--surface-subtle);
@@ -107,6 +107,7 @@
     background-color: var(--surface-subtle);
 }
 .input-text::placeholder { color: var(--text-placeholder); }
+#dialog-big .input-text[rows="5"] { min-height: calc(5lh + 14px); flex-shrink: 0; }
 #dialog-big .input-text.title {
     min-height: calc(2.6em + 20px);
     padding: 10px 12px;
@@ -147,9 +148,9 @@
 .lesson-editor { gap: 16px; }
 .lesson-block { gap: 10px; }
 .work-heading {
-    font-size: var(--size-caption);
-    font-weight: 500;
-    color: var(--text-secondary);
+    font-size: var(--size-body);
+    font-weight: 400;
+    color: var(--text);
 }
 #dialog-big :is(.input-date, .input-text:not(.title), .input-files_add, .task-points input, .lesson-editor select) {
     border-color: transparent;
@@ -394,6 +395,44 @@
 .work-heading, .work-select, .work-entry { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .lesson-work select { min-width: 0; flex: 1; padding: 6px; height: 35px; font: inherit; color: var(--text); border: 1px solid transparent; border-radius: var(--radius-sm); }
 .work-select select:only-child { flex: 0 1 calc(45% - 14px); }
+#app #dialog-big .work-select select {
+    border-radius: 0;
+    background: white;
+    color: black;
+    box-shadow: var(--inset);
+    padding: 4px 5px 4px 8px;
+    text-overflow: ellipsis;
+}
+#app #dialog-big .work-select select:focus-visible { outline: 2px solid navy; }
+@supports (appearance: base-select) {
+    .work-select select, .work-select select::picker(select) { appearance: base-select; }
+    .work-select select::picker-icon {
+        content: '▼';
+        color: black;
+        background: var(--face);
+        box-shadow: var(--raised);
+        font-size: 10px;
+        padding: 4px 6px;
+        margin-left: auto;
+        flex: none;
+    }
+    .work-select select:open::picker-icon { box-shadow: var(--pressed); }
+    .work-select select::picker(select) {
+        font: 14px/1.4 var(--font-ui);
+        background: white;
+        color: black;
+        border: 1px solid black;
+        border-radius: 0;
+        max-height: min(45dvh, 300px);
+        max-width: calc(100vw - 16px);
+        overflow-y: auto;
+    }
+    .work-select option { padding: 5px 8px; overflow-wrap: anywhere; }
+    .work-select option::checkmark { display: none; }
+    .work-select option:disabled { color: #666; }
+    .work-select option:enabled:is(:hover, :focus, :checked) { background: navy; color: white; }
+    .work-select option:focus { outline: 1px dotted white; outline-offset: -3px; }
+}
 .work-select .input-text, .work-entry .input-text { flex: 1.2; min-width: 0; }
 .lesson-work :is(.work-select, .work-entry) .button { padding: 0; width: 26px; font-size: var(--size-heading); }
 .work-entry label { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; min-height: 32px; cursor: pointer; }

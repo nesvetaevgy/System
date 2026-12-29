@@ -153,9 +153,6 @@
     pointer-events: none;
 }
 #table .table-lesson.today .table-lesson_date { border-top: 2px solid var(--accent); }
-.table-graph[data-control-column] {
-    --control-fill: linear-gradient(90deg, #ffffff9e, #ffffffcf), var(--title-bar);
-}
 #table .table-graph[data-control-column] .table-score-wrapper {
     background-image: var(--control-fill);
 }
@@ -245,11 +242,12 @@
 #app .score-picker .score-keys button[value="2"] {
     color: white;
 }
-.table-score.no-reason:is([value="Н"], [value="н"]),
-#app .score-picker .score-keys button[value="Н"],
-.score-hint[data-mark="Н"] {
+.table-score.no-reason:is([value="Н"], [value="н"], [value="-"], [value="−"]),
+#app .score-picker .score-keys button:is([value="Н"], [value="-"]),
+.score-hint:is([data-mark="Н"], [data-mark="-"], [data-mark="−"]) {
     color: var(--score-red-bg);
 }
+.score-hint[data-mark="+"] { color: var(--score-blue-bg); background: white; }
 .no-lessons { padding: 22px; color: var(--text-muted); min-width: 130px; font-size: var(--size-body); }
 @media (max-height: 780px), (max-width: 780px) {
     .sheet { --row: 34px; --head: 29px; }

@@ -2,6 +2,7 @@
 :root {
     --face: #c0c0c0;
     --title-bar: linear-gradient(90deg, #000080, #1084d0);
+    --control-fill: linear-gradient(90deg, #ffffff9e, #ffffffcf), var(--title-bar);
     --raised: inset -1px -1px black, inset 1px 1px white, inset -2px -2px gray, inset 2px 2px #dfdfdf;
     --inset: inset -1px -1px white, inset 1px 1px gray, inset -2px -2px #dfdfdf, inset 2px 2px black;
     --pressed: inset 1px 1px black, inset -1px -1px white, inset 2px 2px gray;
@@ -105,11 +106,6 @@
     border: 0;
     box-shadow: var(--raised);
 }
-#dialog-big .task-add {
-    background: var(--title-bar);
-    color: white;
-    box-shadow: var(--raised);
-}
 #navigation .button[aria-pressed=true], #navigation .filters > .group-button .button.selected,
 #navigation .button[aria-pressed=true]:hover,
 #app #dialog-big .lesson-editor > .group-button .button[aria-pressed=true] {
@@ -169,6 +165,7 @@
     box-shadow: var(--raised);
 }
 #desktop > #dialog-big { border-top: 3px solid navy; }
+#desktop > #dialog-big[data-control] { background-image: var(--control-fill); }
 #app .score-picker { padding: 4px 12px 12px; }
 #app .score-picker header { margin: 0 -8px; }
 #app .score-picker strong { color: white; padding-left: 4px; }

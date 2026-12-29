@@ -41,7 +41,7 @@
     border-radius: 0;
 }
 #app .catalog-add:active { box-shadow: var(--pressed) !important; }
-#app .students-heading .catalog-add { margin: 0 4px 0 auto; }
+#app .students-heading .catalog-add { margin-right: 4px; }
 #table [data-frozen], #table [data-frozen] .table-student_number,
 #table .table-score-wrapper[data-frozen]:hover { background-color: #bcbcbc; }
 #table .table-score[readonly] { cursor: default; }

@@ -15,9 +15,29 @@ function sample(values: string[], dates?: number[]) {
 }
 
 function waiting(values: string[], dates?: number[], subject = 'Информатика') {
-    const { graphs, lessons } = sample(values, dates)
+    const { graphs, lessons } = sample([...values, ''], [...(dates ?? values.map((_, i) => i + 1)), 8])
     return participation(lessons, graphs, students, subject, now).has(1)
 }
+
+test('подсветка зависит от оставшихся занятий в текущем периоде', () => {
+    const { graphs, lessons } = sample(['', '', ''], [1, 4, 5])
+    const check = () => participation(lessons, graphs, students, 'Информатика', now).has(1)
+    expect(check()).toBe(true)
+    lessons[1].fields.theme_fact = 'Карантин'
+    lessons[2].fields.transfer_reason = 'Карантин'
+    expect(check()).toBe(true)
+    lessons[2].fields.description = 'Урок отменён'
+    expect(check()).toBe(false)
+    lessons[2].fields.description = 'Занятие отменено из-за карантина'
+    expect(check()).toBe(false)
+    lessons[2].fields.description = 'Обсуждаем карантин'
+    expect(check()).toBe(true)
+    lessons.pop()
+    lessons[1].fields.theme_fact = ''
+    expect(check()).toBe(true)
+    lessons.pop()
+    expect(check()).toBe(false)
+})
 
 test('один завершённый день без оценки включает подсветку до любой оценки', () => {
     expect(waiting([''])).toBe(true)
