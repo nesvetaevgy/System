@@ -218,7 +218,8 @@
     #app { margin: 3px; height: calc(100dvh - 6px); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
     #navigation .window-title button { width: 44px; height: 44px; }
     #navigation .topbar:not(:has(.admin-link)) { display: none; }
-    #navigation .top-actions { width: 100%; }
+    #navigation .top-actions { width: 100%; flex-wrap: wrap; }
+    #navigation .top-actions .backup-trigger { flex: 1 0 auto; justify-content: center; min-height: 44px; }
     #navigation .top-actions :is(.csv-trigger, .diary-sync) {
         flex: 1 0 auto;
         font-size: clamp(12px, 3.6vw, 14px);

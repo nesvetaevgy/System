@@ -8,6 +8,8 @@
 
 ## Где работать
 
+Резервные копии обслуживает локальный POST /interface/backup для суперпользователя с действующим допуском catalog_access. В data/backups.py сохраняй только таблицы data_* и файлы из data_file. До открытия загруженной SQLite проверяй подпись и хеш. Для замены обязательны preview, одноразовое подтверждение, проверенная копия текущего состояния и исключительный доступ web/maintenance.py. Проверяй откат в interface/test_backup.py только на временной базе.
+
 - `web/urls.py` подключает маршруты, `web/settings.py` задаёт настройки Django. Не переноси локальные секреты в Git.
 - В `interface/urls.py` и `interface/views.py` проверяй маршруты, параметры и права. Отдельные обработчики находятся в `interface/dnevnik.py`, `yandex.py` и `memo.py`.
 - В `data/models.py` описывай схему, в `data/snapshot.py` собирай снимок, в `data/services.py` выполняй операции записи. Импорт проверяй в `data/diary_import.py` и `data/yandex_import.py`.

@@ -46,7 +46,7 @@ def main():
     signal.signal(signal.SIGTERM, shutdown)
     try:
         children.append(subprocess.Popen([sys.executable, '-m', 'waitress', '--listen=127.0.0.1:8000',
-                                          '--max-request-body-size=16777216', 'web.wsgi:application']))
+                                          '--max-request-body-size=537919488', 'web.wsgi:application']))
         children.append(subprocess.Popen(nginx))
         while all(child.poll() is None for child in children):
             time.sleep(.5)

@@ -1,0 +1,82 @@
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+import secrets
+import sqlite3
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test import TransactionTestCase
+
+from data import backups
+from data.models import Class, File, Lesson, Subject
+from .test_support import SignedInJournal
+
+
+class BackupTests(SignedInJournal, TransactionTestCase):
+    def setUp(self):
+        super().setUp()
+        self.state = Path(self.enterContext(TemporaryDirectory()))
+        self.media = self.state / 'mediafiles'
+        self.media.mkdir()
+        (self.media / 'task.txt').write_bytes(b'original')
+        self.base = self.state / '.journal-backups'
+        self.base.mkdir()
+        password = secrets.token_urlsafe(24)
+        self.user = get_user_model().objects.create_superuser('admin', password=password)
+        self.client.post('/interface/catalog_access', {'username': 'admin', 'password': password})
+        lesson = Lesson.objects.create(subject_pk=Subject.objects.create(title='Test'),
+                                       class_pk=Class.objects.create(title='7A'), date='2026-10-10',
+                                       quarter=1, homework='exercise')
+        lesson.homework_files_pk.add(File.objects.create(file='task.txt'))
+        self.archive = BytesIO()
+        backups.create(connection.connection, self.media, self.archive)
+
+    def test_access_and_preview(self):
+        with self.settings(MEDIA_ROOT=self.media, STATE_DIR=self.state):
+            response = self.client.post('/interface/backup', {'action': 'save'})
+            self.assertEqual(response.status_code, 200)
+            blob = b''.join(response.streaming_content)
+            self.assertNotIn(self.user.password.encode(), blob)
+            with ZipFile(BytesIO(blob)) as archive:
+                self.assertEqual(set(archive.namelist()), {'media/task.txt', backups.META, backups.DB})
+            def send(action):
+                return self.client.post('/interface/backup', {'action': action, 'archive': BytesIO(blob)})
+            self.assertIn('date', send('preview').json())
+            self.assertEqual(send('restore').status_code, 409)
+            blob = blob.replace(b'original', b'modified')
+            self.assertEqual(send('preview').status_code, 400)
+            self.user.is_superuser = False
+            self.user.save()
+            self.assertEqual(send('save').status_code, 403)
+
+    def test_swap_and_rollback(self):
+        path = self.state / 'db.sqlite3'
+        Lesson.objects.update(homework='later')
+        (self.media / 'task.txt').write_bytes(b'later')
+        (self.media / 'other.txt').touch()
+        with closing(sqlite3.connect(path)) as db:
+            connection.connection.backup(db)
+        def swap():
+            with closing(sqlite3.connect(path)) as db, TemporaryDirectory(dir=self.base) as tmp:
+                root = Path(tmp)
+                backups.unpack(db, self.archive, root)
+                backups.restore(db, self.state, root, db.close)
+        with patch.object(Path, 'replace', side_effect=OSError), self.assertRaises(OSError):
+            swap()
+        self.assertEqual((self.media / 'task.txt').read_bytes(), b'later')
+        self.assertTrue((self.media / 'other.txt').exists())
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('SELECT homework FROM data_lesson').fetchone(), ('later',))
+        swap()
+        self.assertEqual((self.media / 'task.txt').read_bytes(), b'original')
+        self.assertFalse((self.media / 'other.txt').exists())
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('SELECT homework FROM data_lesson').fetchone(), ('exercise',))
+            self.assertEqual(db.execute('SELECT count(*) FROM data_lesson_homework_files_pk').fetchone(), (1,))
+            self.assertEqual(db.execute('SELECT password FROM auth_user').fetchone(), (self.user.password,))
+        with ZipFile(next(self.base.glob('before-*.zip'))) as archive:
+            self.assertEqual(archive.read('media/task.txt'), b'later')

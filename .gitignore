@@ -112,6 +112,7 @@ ngrok.exe
 *.p12
 *.sqlite3*
 backend/.memo.json
+backend/.journal-backups/
 *.db
 *.zip
 *.bak

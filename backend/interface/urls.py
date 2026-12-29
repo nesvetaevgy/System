@@ -1,12 +1,14 @@
 from django.urls import path
 
 from . import views
+from .backup import backup
 from .catalog import catalog_access, change_catalog
 from .dnevnik import dnevnik
 from .memo import memo_docx, memo_profile
 from .yandex import yandex_export
 
 urlpatterns = [
+    path('backup', backup),
     path('catalog_access', catalog_access),
     path('change_catalog', change_catalog),
     path('dnevnik', dnevnik),

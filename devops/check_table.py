@@ -79,7 +79,8 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
                              ('/admin/', 404), ('/mediafiles/demo', 401)]:
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
-    for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access'):
+    for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
+                 '/interface/backup'):
         probe(18086, path, 404)
 
 
@@ -200,6 +201,11 @@ class TableTest(TestCase):
                 const gap = el.getBoundingClientRect().left - el.previousElementSibling.getBoundingClientRect().right
                 return gap >= 0 && gap <= 20
             }"""))
+            click('Резервные копии')
+            with page.expect_download() as downloaded:
+                click('Сохранить')
+            archive = downloaded.value
+            self.assertTrue(archive.suggested_filename.startswith('journal-'))
             for label, long_name in [('11 ДО', '11ШШШШШШ'), ('Тест 2', 'Ш' * 16)]:
                 page.get_by_role('button', name=label, exact=True).click(button='right')
                 click('Переименовать')
@@ -225,6 +231,20 @@ class TableTest(TestCase):
                 page.reload()
                 expect(page.get_by_role('button', name='Добавить предмет')).to_be_visible()
                 expect(item).to_have_count(0)
+            for action in ('Отмена', 'Заменить данные'):
+                click('Резервные копии')
+                with page.expect_file_chooser() as picker:
+                    click('Восстановить')
+                picker.value.set_files({'name': archive.suggested_filename, 'mimeType': 'application/zip',
+                                        'buffer': archive.path().read_bytes()})
+                expect(page.get_by_role('dialog')).to_contain_text('копией от')
+                click(action)
+                if action == 'Отмена':
+                    expect(page.get_by_role('button', name='Тест 2')).to_have_count(0)
+            page.locator('#password').fill(PASSWORD)
+            page.locator('button[type=submit]').click()
+            expect(page.get_by_role('button', name='Тест 2')).to_be_visible()
+            expect(page.get_by_role('button', name='11 ДО')).to_be_visible()
             browser.close()
 
     def check_editor(self, page, table):

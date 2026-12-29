@@ -7,6 +7,7 @@ import { csrfToken, isLocal } from '../../session'
 import { finishEdits } from '../../utils'
 import { Add, useCatalogMenu } from '../catalog/Catalog'
 import './Navigation.css'
+import Backups from './Backups'
 
 const compact = window.matchMedia?.('(max-width: 960px)')
 
@@ -91,6 +92,7 @@ export default function Navigation(props: NavigationProps) {
                 {isLocal() && <>
                     <YandexImport group={props.selectedClassPk} subject={props.selectedSubjectPk} year={props.year} />
                     <Dnevnik />
+                    <Backups />
                     <a className="admin-link" href="http://127.0.0.1:8000/admin/" target="_blank"
                         rel="noopener noreferrer" aria-label="Администрирование" title="Администрирование">
                         <svg viewBox="0 0 24 24" aria-hidden="true">

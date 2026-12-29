@@ -10,6 +10,7 @@ from .settings import *  # noqa: E402,F403
 
 _sandbox = TemporaryDirectory(prefix="journal-check-")
 _root = Path(_sandbox.name)
+STATE_DIR = _root
 DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}
 MEDIA_ROOT = _root / "media"
 FILE_UPLOAD_TEMP_DIR = _root / "uploads"
