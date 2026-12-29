@@ -9,13 +9,13 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from django.utils.timezone import localdate
 
-from data.models import Graph, Lesson, Student, class_order
+from data.models import Graph, Lesson, class_order
 from .performance import teacher_name
 
 MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 TEMPLATE = Path(__file__).with_name('xlsx')
 HEADERS = ['№', 'Класс', 'Часов по плану', 'Дано', '% выполнения', 'Практическая часть']
-# Keep in sync with isCancelledLesson in participation.ts.
+# Same cancellation wording as participation.ts, without consulting the actual topic.
 CANCELLED = re.compile(
     r'(?:(?:урок|занятие)\s+)?(?:отмена(?:\s+(?:урока|занятия))?|отмен[её]н[оа]?|не состоится|карантин)'
     r'(?:[.!]|\s*[:—–-].*|\s+(?:из-за|по причине|в связи с)\s+.+)?', re.I)
@@ -25,39 +25,28 @@ def delivery(group, subject, year, quarter, today, notes):
     lessons = Lesson.objects.filter(
         class_pk=group, subject_pk=subject, quarter=quarter,
         date__gte=date(year, 9, 1), date__lt=date(year + 1, 9, 1),
-    ).order_by('date', 'pk').prefetch_related('graphs_pk')
-    roster = Student.roster(group.pk, subject.pk)
-    graded = set(Graph.objects.filter(
-        lesson__in=lessons, scores_pk__student_pk__in=roster, scores_pk__score__in=list('12345'),
-    ).values_list('pk', flat=True))
+    ).only('date', 'theme', 'description', 'transfer_reason').order_by('date', 'pk').prefetch_related('graphs_pk')
     used, seen = set(), set()
     counts = Counter()
     given = 0
     for lesson in lessons:
-        topic = lesson.theme_fact.strip()
+        topic = ' '.join(lesson.theme.split())
         label = f'{group.title}, {lesson.date:%d.%m} №{lesson.pk}: '
-        graphs = [g for g in lesson.graphs_pk.all() if g.pk in graded]
         if any(CANCELLED.fullmatch(t.strip()) for t in (topic, lesson.description)):
-            if graphs:
-                notes.append(label + 'на отменённом занятии есть оценки, они не учтены.')
             continue
         if lesson.date > today:
-            if graphs or topic:
-                notes.append(label + 'будущее занятие не учтено в проведённых.')
-            continue
-        if not (topic or graphs):
-            notes.append(label + 'нет фактической темы и оценок, учтено только в плане.')
             continue
         if not topic:
-            notes.append(label + 'нет фактической темы, учтено по оценкам.')
+            notes.append(label + 'нет темы по программе, учтено только в плане.')
+            continue
         if (lesson.transfer_reason or '').strip():
             notes.append(label + 'указана причина переноса, проверьте отмену исходного занятия.')
         key = (lesson.date, topic.casefold())
         if key in seen:
-            notes.append(label + 'совпадают дата и тема, проверьте возможный дубль занятия.')
+            notes.append(label + 'совпадают дата и тема по программе, проверьте возможный дубль занятия.')
         seen.add(key)
         given += 1
-        for graph in sorted(graphs, key=lambda g: g.pk):
+        for graph in sorted(lesson.graphs_pk.all(), key=lambda g: g.pk):
             if graph.pk in used:
                 notes.append(label + 'повторная ссылка на графу, графа учтена один раз.')
                 continue

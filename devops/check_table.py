@@ -195,7 +195,9 @@ from data.models import Class, Student, Subject, FinalGrade, Lesson
 year = date.today().year - (date.today().month < 9)
 group, pupil, subject = Class.objects.get(title='6В'), Student.objects.get(), Subject.objects.get()
 FinalGrade.objects.create(class_pk=group, subject_pk=subject, student_pk=pupil, year=year, period='q1', grade=2)
-lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 2), quarter=1)
+lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 1), quarter=1,
+                               theme='Программная тема', theme_fact='Другая тема')
+lesson.graphs_pk.create(label='П/Р')
 for grade in '45545':
     lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=pupil, score=grade)
 """], check=True)
@@ -212,7 +214,7 @@ for grade in '45545':
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(2)
             expect(report.locator('tbody tr').first.locator('td')).to_have_text(
-                ['1', '6В', '1', '1', '100%', 'ОТВ - 5'])
+                ['1', '6В', '1', '1', '100%', 'П/Р - 1;ОТВ - 5'])
             page.set_viewport_size({'width': 320, 'height': 640})
             self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
             report.locator('select').nth(2).select_option(index=1)
@@ -224,7 +226,7 @@ for grade in '45545':
             with ZipFile(downloaded.value.path()) as book:
                 cells = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml')).findall('.//{*}row')[-1]
                 self.assertEqual([c.findtext('{*}v') or c.findtext('{*}is/{*}t') for c in cells],
-                                 ['1', '6В', '1', '1', '1.0', 'ОТВ - 5'])
+                                 ['1', '6В', '1', '1', '1.0', 'П/Р - 1;ОТВ - 5'])
                 self.assertEqual(cells[4].findtext('{*}f'), 'D7/C7')
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             page.set_viewport_size({'width': 1440, 'height': 720})
