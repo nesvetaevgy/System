@@ -149,7 +149,7 @@
 .lesson-block { gap: 10px; }
 .work-heading {
     font-size: var(--size-body);
-    font-weight: 400;
+    font-weight: 700;
     color: var(--text);
 }
 #dialog-big :is(.input-date, .input-text:not(.title), .input-files_add, .task-points input, .lesson-editor select) {

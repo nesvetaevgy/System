@@ -242,7 +242,10 @@ class TableTest(TestCase):
         expect(editor).to_have_css('background-image', gradient)
         expect(editor.locator('.input-date')).to_have_css('font-weight', '700')
         expect(editor.locator('.input-date')).to_have_css('font-size', '12px')
+        for field in ('Фактическая тема', 'Тема по программе'):
+            expect(editor.get_by_placeholder(field)).to_have_css('font-weight', '400')
         expect(editor.locator('.work-heading')).to_have_css('font-size', '13px')
+        expect(editor.locator('.work-heading')).to_have_css('font-weight', '700')
         expect(editor.get_by_placeholder('Причина переноса')).to_be_visible()
         button = editor.locator('.task-add')
         expect(button).to_have_css('background-image', 'none')
