@@ -107,6 +107,6 @@ export function LessonWork({ lesson, students }: {
             <button type="button" className="button" disabled={loading || !entries.length}
                 onClick={preview}>Написать докладную</button>
         </div>
-        {draft && <Memo initial={draft} close={() => setDraft(undefined)} />}
+        {draft && <Memo lessonPk={lesson.pk} initial={draft} close={() => setDraft(undefined)} />}
     </section>
 }

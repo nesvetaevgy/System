@@ -80,7 +80,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
-                 '/interface/backup'):
+                 '/interface/backup', '/interface/materials'):
         probe(18086, path, 404)
 
 
@@ -201,6 +201,36 @@ class TableTest(TestCase):
                 const gap = el.getBoundingClientRect().left - el.previousElementSibling.getBoundingClientRect().right
                 return gap >= 0 && gap <= 20
             }"""))
+            click('Добавить занятие')
+            editor = page.locator('#dialog-big')
+            editor.get_by_placeholder('Описание занятия').fill('Материалы тестового урока')
+            editor.get_by_placeholder('Описание занятия').blur()
+            editor.get_by_label('Прикрепить файл', exact=True).set_input_files(
+                {'name': 'demo.txt', 'mimeType': 'text/plain', 'buffer': b'example'})
+            expect(editor.get_by_role('link', name='demo.txt')).to_be_visible()
+            page.route('**/interface/memo_profile', lambda route: route.fulfill(json={'ok': True, 'result': {
+                'teacher': 'Тестовый Учитель', 'school': 'Школа', 'director': 'Директор', 'signature': 'Подпись'}}))
+            editor.get_by_label('Ученик №1').select_option(index=1)
+            editor.get_by_label('Причина №1').fill('Тестовая причина')
+            editor.get_by_label('Причина №1').blur()
+            editor.get_by_text('Написать докладную').click()
+            memo = page.get_by_role('dialog', name='Черновик докладной')
+            expect(memo).to_be_visible()
+            expect(editor.locator('a[href$=".docx"]')).to_have_count(0)
+            with page.expect_download() as document:
+                memo.get_by_text('Скачать DOCX').click()
+            memo.get_by_text('Закрыть').click()
+            expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
+            editor.get_by_label('Закрыть').click()
+            click('Выгрузить материалы занятий')
+            with page.expect_download() as downloaded:
+                click('Скачать ZIP')
+            with ZipFile(downloaded.value.path()) as materials:
+                self.assertEqual(materials.read(next(p for p in materials.namelist() if p.endswith('.docx'))),
+                                 document.value.path().read_bytes())
+                self.assertEqual(materials.read(next(p for p in materials.namelist() if p.endswith('demo.txt'))), b'example')
+                self.assertIn('Материалы тестового урока', materials.read(
+                    next(p for p in materials.namelist() if p.endswith('.html'))).decode())
             click('Резервные копии')
             with page.expect_download() as downloaded:
                 click('Сохранить')
@@ -268,6 +298,8 @@ class TableTest(TestCase):
         editor.get_by_label('Закрыть').click()
         control.locator('.table-lesson_date').click()
         expect(editor.get_by_text('Провести работу над ошибками')).to_be_visible()
+        expect(editor.get_by_text('Провести работу над ошибками')).to_have_css('font-weight', '400')
+        expect(editor.get_by_text('Провести работу над ошибками')).to_have_css('font-size', '13px')
         expect(editor.get_by_text('Провести практическую работу')).to_have_count(0)
         expect(editor).to_have_attribute('data-control', 'true')
         expect(editor).to_have_css('background-image', gradient)
@@ -326,6 +358,7 @@ class TableTest(TestCase):
             self.assertIn('Тест 2 — Изменённая причина', xml)
             self.assertNotIn('Причина 2', xml)
         memo.get_by_text('Закрыть').click()
+        expect(editor.get_by_role('link', name='Докладная.docx')).to_be_visible()
         editor.get_by_label('Закрыть').click()
 
     def test_table(self):
@@ -347,6 +380,9 @@ class TableTest(TestCase):
 
         def intercept(route):
             request = route.request
+            if request.url == ORIGIN + '/interface/upload_lesson_files':
+                self.assertIn(b'word/document.xml', request.post_data_buffer)
+                return route.fulfill(json={'ok': True, 'result': [{'pk': 73, 'fields': {'file': 'Докладная.docx'}}]})
             if request.url == ORIGIN + '/interface/upload_homework_files':
                 return route.fulfill(json={'ok': True, 'result': [{'pk': 71, 'fields': {'file': 'task.pdf'}}]})
             if request.url == ORIGIN + '/interface/delete_homework_file':

@@ -160,7 +160,7 @@ export function DialogBigLesson(props: {
                 <IconWarning />
                 <div>
                     {nextControlWork && <>
-                        <strong>На следующем занятии контрольная работа</strong>
+                        <div>На следующем занятии контрольная работа</div>
                         <div>Провести практическую работу</div>
                     </>}
                     {afterControl && <div>Провести работу над ошибками</div>}

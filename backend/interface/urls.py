@@ -5,6 +5,7 @@ from .backup import backup
 from .catalog import catalog_access, change_catalog
 from .dnevnik import dnevnik
 from .memo import memo_docx, memo_profile
+from .materials import materials
 from .yandex import yandex_export
 
 urlpatterns = [
@@ -18,6 +19,7 @@ urlpatterns = [
     path('import_yandex', views.import_yandex),
     path('yandex_export', yandex_export),
     path('memo_docx', memo_docx),
+    path('materials', materials),
     path('memo_profile', memo_profile),
     path('get_all_subjects', views.get_all_subjects),
     path('get_all_classes', views.get_all_classes),

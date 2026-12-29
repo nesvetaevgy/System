@@ -39,6 +39,8 @@ test.each(['КР', 'ВКР', 'ИК/Р'])('соседство с %s меняет�
         lesson(3, '2026-11-02', { quarter: 2 }),
     ]
     const hints = (pk: number) => controlNeighbours(selectYearLessons(all, 3, 2, 2026), data, pk)
+    all.push(lesson(4, '2026-11-01', { quarter: 2, description: 'Карантин' }))
+    expect(hints(4)).toEqual({})
     expect(hints(2)).toEqual({})
     expect(hints(3).afterControl).toBe(true)
     all[0].fields.date = new Date('2026-11-03')

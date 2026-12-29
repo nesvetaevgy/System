@@ -2,11 +2,16 @@ import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { memoDraft, memoText } from './memoDraft'
+import { useJournal } from '../../useJournal'
+import { File, Pk } from '../../types'
+import { fetchPost } from '../../utils'
 import './Memo.css'
 
 type Draft = ReturnType<typeof memoDraft>
 
-export function Memo({ initial, close }: { initial: Draft, close: () => void }) {
+export function Memo({ initial, close, lessonPk }: { initial: Draft, close: () => void, lessonPk: Pk }) {
+    const { setAllFiles, setAllLessons } = useJournal()
+    const saved = useRef<{ text: string, blob: Blob } | null>(null)
     const ref = useRef<HTMLDialogElement>(null)
     const draft = initial
     const [busy, setBusy] = useState(false)
@@ -24,12 +29,24 @@ export function Memo({ initial, close }: { initial: Draft, close: () => void }) 
         try {
             const reviewed = { recipient, school, director, title, date, signature,
                 body: text.trim() }
-            const response = await axios.post('/interface/memo_docx', new URLSearchParams(reviewed), {
-                responseType: 'blob',
-            })
+            const name = 'Докладная ' + date + '.docx'
+            if (saved.current?.text !== text) {
+                const response = await axios.post<Blob>('/interface/memo_docx', new URLSearchParams(reviewed), {
+                    responseType: 'blob',
+                })
+                const data = new FormData()
+                data.append('lesson_pk', String(lessonPk))
+                data.append('file_0', response.data, name)
+                const [file] = await fetchPost<File[]>('upload_lesson_files', data)
+                setAllFiles(current => ({ ...current, [file.pk]: file.fields }))
+                setAllLessons(current => current.map(item => item.pk !== lessonPk ? item : {
+                    ...item, fields: { ...item.fields, files_pk: [...item.fields.files_pk, file.pk] },
+                }))
+                saved.current = { text, blob: response.data }
+            }
             const link = document.createElement('a')
-            link.href = URL.createObjectURL(response.data)
-            link.download = 'Докладная — черновик.docx'
+            link.href = URL.createObjectURL(saved.current.blob)
+            link.download = name
             link.click()
             window.setTimeout(() => URL.revokeObjectURL(link.href), 30000)
         } catch {
