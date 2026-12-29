@@ -89,8 +89,17 @@ class ClassForm(forms.ModelForm):
             self.initial['subjects'] = list(self.instance.subject_set.values_list('pk', flat=True))
 
 
+class CatalogAdmin(JournalAdmin):
+    actions = ['restore']
+    list_filter = (('archived_at', admin.EmptyFieldListFilter),)
+
+    @admin.action(permissions=['change'], description='Вернуть из архива в журнал')
+    def restore(self, request, queryset):
+        queryset.filter(archived_at__isnull=False).update(archived_at=None)
+
+
 @admin.register(Class)
-class ClassAdmin(JournalAdmin):
+class ClassAdmin(CatalogAdmin):
     form = ClassForm
     list_display = ('name', 'pupils', 'subjects')
     search_fields = ('title',)
@@ -134,7 +143,7 @@ class ClassAdmin(JournalAdmin):
 
 
 @admin.register(Subject)
-class SubjectAdmin(JournalAdmin):
+class SubjectAdmin(CatalogAdmin):
     search_fields = ('title',)
     list_display = ('name', 'sort_order', 'groups')
     list_editable = ('sort_order',)

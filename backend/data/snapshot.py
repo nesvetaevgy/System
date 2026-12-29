@@ -19,10 +19,13 @@ def records_by_id(index):
 def catalog():
     subjects = {
         pk: {'title': title, 'classes_pk': []}
-        for pk, title in Subject.objects.values_list('pk', 'title')
+        for pk, title in Subject.objects.filter(archived_at=None).values_list('pk', 'title')
     }
+    classes = {pk: {'title': title} for pk, title in
+               Class.objects.filter(archived_at=None).order_by(*class_order()).values_list('pk', 'title')}
     for pk, group in Subject.classes_pk.through.objects.values_list('subject_id', 'class_id').iterator():
-        subjects[pk]['classes_pk'].append(group)
+        if pk in subjects and group in classes:
+            subjects[pk]['classes_pk'].append(group)
     students = {
         pk: {'firstname': first, 'lastname': last, 'patronymic': middle, 'class_pk': group, 'subjects_pk': []}
         for pk, first, last, middle, group in Student.objects.order_by('lastname', 'firstname')
@@ -38,7 +41,6 @@ def catalog():
             students[pk].setdefault('enrollments', []).append([group, subject])
     for pk, group, start, end in Freeze.objects.values_list('student_id', 'group_id', 'start', 'end'):
         students[pk].setdefault('freezes', []).append([group, start.isoformat(), end.isoformat() if end else None])
-    classes = {pk: {'title': title} for pk, title in Class.objects.order_by(*class_order()).values_list('pk', 'title')}
     return {
         'allSubjects': records_by_id(subjects),
         'allClasses': records_by_id(classes),

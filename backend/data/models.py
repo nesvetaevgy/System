@@ -30,6 +30,7 @@ class Class(models.Model):
         verbose_name_plural = 'Классы'
 
     title = models.CharField(max_length=8)
+    archived_at = models.DateTimeField('В архиве с', null=True, editable=False)
     desks = models.JSONField(default=default_desks)
     comps = models.JSONField(default=default_comps)
     schedule = models.CharField(max_length=8, blank=True)
@@ -45,6 +46,7 @@ class Subject(models.Model):
         ordering = (models.F('sort_order').asc(nulls_last=True), 'title', 'pk')
 
     title = models.CharField(max_length=16)
+    archived_at = models.DateTimeField('В архиве с', null=True, editable=False)
     sort_order = models.PositiveIntegerField(
         'Порядок', null=True, blank=True,
         help_text='Меньшие номера идут первыми. Без номера — в конце по алфавиту.',

@@ -51,6 +51,34 @@ class CatalogTests(SignedInJournal, TestCase):
         self.send('freeze', pk=self.pk, status=403, **self.pair)
         self.assertFalse(Freeze.objects.exists())
 
+    def test_archive_preserves_history_and_links(self):
+        from django.contrib import admin
+        lesson = Lesson.objects.create(subject_pk_id=self.subject, class_pk_id=self.group, quarter=1, date=localdate())
+        graph = lesson.graphs_pk.create(label='ОТВ')
+        score = graph.scores_pk.create(student_pk_id=self.pk, score='5')
+        for kind, model, pk, title, key in [
+            ('class', Class, self.group, '11А', 'allClasses'),
+            ('subject', Subject, self.subject, 'Тест', 'allSubjects'),
+        ]:
+            action = 'archive_' + kind
+            self.send(action, pk=pk, title=title, status=400)
+            self.send(action, pk=pk, title='Старое', confirmed=True, status=400)
+            self.assertEqual(len(catalog()[key]), 1)
+            self.send(action, pk=pk, title=title, confirmed=True)
+            self.assertEqual(catalog()[key], [])
+            if kind == 'class':
+                self.assertEqual(catalog()['allSubjects'][0]['fields']['classes_pk'], [])
+            self.assertTrue(Student.roster(self.group, self.subject).filter(pk=self.pk).exists())
+            self.assertEqual(lesson.graphs_pk.get().scores_pk.get(pk=score.pk).score, '5')
+            self.send('enroll', pk=self.pk, status=400, **self.pair)
+            admin.site._registry[model].restore(None, model.objects.filter(pk=pk))
+            self.assertEqual(catalog()[key][0]['pk'], pk)
+            self.assertEqual(catalog()['allSubjects'][0]['fields']['classes_pk'], [self.group])
+        self.user.is_superuser = False
+        self.user.save()
+        self.send('archive_class', pk=self.group, title='11А', confirmed=True, status=403)
+        self.assertIsNone(Class.objects.get(pk=self.group).archived_at)
+
     def test_task_history_and_frozen_awards(self):
         from data.task_points import update_tasks
         lesson = Lesson.objects.create(subject_pk_id=self.subject, class_pk_id=self.group, quarter=1,

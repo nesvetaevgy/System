@@ -1,4 +1,12 @@
 .catalog-form { display: grid; gap: 8px; padding: 10px; }
+.win98:has(.catalog-form) > header {
+    gap: 8px;
+    padding: 4px 5px 4px 9px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.win98:has(.catalog-form) > header button { flex: none; }
+#navigation .filters > .catalog-add + .quarters { margin-left: auto; }
 .catalog-form label { display: grid; min-width: 0; gap: 3px; }
 .catalog-form input, .catalog-form select {
     min-width: 0;
@@ -24,7 +32,7 @@
     color: black;
     background: var(--face);
     box-shadow: var(--raised);
-    font: bold 18px Arial, sans-serif;
+    font: 400 18px Arial, sans-serif;
     border: 0;
     border-radius: 0;
 }

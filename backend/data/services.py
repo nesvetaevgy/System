@@ -4,7 +4,7 @@ from json import loads
 from django.core.exceptions import ValidationError
 from django.core.serializers import serialize
 from django.db import transaction
-from django.db.models import Count, F
+from django.db.models import Count, F, Prefetch
 
 from .snapshot import cell_fields, journal as journal
 from .models import class_order
@@ -33,12 +33,13 @@ def indexed(objects):
 
 
 def get_all_subjects():
-    subjects = Subject.objects.prefetch_related('classes_pk')
+    subjects = Subject.objects.filter(archived_at=None).prefetch_related(
+        Prefetch('classes_pk', queryset=Class.objects.filter(archived_at=None)))
     return loads(serialize('json', subjects, fields=('title', 'classes_pk')))
 
 
 def get_all_classes():
-    return records(Class.objects.order_by(*class_order()))
+    return records(Class.objects.filter(archived_at=None).order_by(*class_order()))
 
 
 def get_all_students():

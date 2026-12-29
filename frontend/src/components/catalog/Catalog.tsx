@@ -6,7 +6,7 @@ import { isLocal } from '../../session'
 import { Pk } from '../../types'
 import { useJournal } from '../../useJournal'
 import { finishEdits } from '../../utils'
-import { Window98 } from '../dialog/Window98'
+import { useConfirmation, Window98 } from '../dialog/Window98'
 import './Catalog.css'
 
 type Kind = 'class' | 'subject' | 'student'
@@ -54,6 +54,7 @@ function Editor({ kind, pk, anchor, group, subject, close, saved }: Target & Pai
 }) {
     const { allClasses, allStudents, allSubjects, replaceCatalog, setAllLessons } = useJournal()
     const [menu, setMenu] = useState(!!pk)
+    const { ask, confirmation } = useConfirmation()
     const [existing, setExisting] = useState(0)
     const [pending, setPending] = useState<Record<string, unknown>>()
     const [busy, setBusy] = useState(false)
@@ -100,13 +101,22 @@ function Editor({ kind, pk, anchor, group, subject, close, saved }: Target & Pai
         return submit({ action, group, subject, pk: existing || pk, ...Object.fromEntries(fields) })
     }
 
+    async function archive() {
+        const scope = kind === 'class' ? 'из всех предметов' : 'из всех классов'
+        if (await ask(`Удалить ${labels[kind]} «${name}» ${scope}? Запись перейдёт в архив. Ученики, занятия и оценки сохранятся.`)) {
+            await submit({ action: 'archive_' + kind, pk, title: name, confirmed: true })
+        }
+    }
+
     return <Window98 title={title} anchor={menu && !pending ? anchor : undefined} cancel={() => !busy && close()}>
+        {confirmation}
         <form key={pending ? 'authorize' : menu ? 'menu' : 'editor'} className="catalog-form" onSubmit={save}>
             {pending ? <>
                 <label>Имя пользователя<input data-initial required name="username" autoComplete="username" /></label>
                 <label>Пароль<input required name="password" type="password" autoComplete="current-password" /></label>
             </> : menu ? <>
                 <button type="button" disabled={busy} onClick={() => { setMenu(false); setError('') }}>{verb}</button>
+                {kind !== 'student' && <button type="button" disabled={busy || !name} onClick={archive}>Удалить</button>}
                 {kind === 'student' && <button type="button" disabled={busy}
                     onClick={() => submit({ action: blocked ? 'thaw' : 'freeze', pk, group, subject })}>
                     {blocked ? 'Разморозить' : 'Заморозить'}

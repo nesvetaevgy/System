@@ -167,6 +167,42 @@ class TableTest(TestCase):
             row.click()
             click('Разморозить')
             expect(row).not_to_have_attribute('data-frozen', 'true')
+            for label in ('Добавить предмет', 'Добавить класс', 'Добавить ученика'):
+                button = page.get_by_role('button', name=label, exact=True)
+                expect(button).to_have_css('font-weight', '400')
+                expect(button).to_have_css('font-size', '18px')
+            page.set_viewport_size({'width': 1440, 'height': 720})
+            plus = page.get_by_role('button', name='Добавить класс', exact=True)
+            expect(plus).to_be_visible()
+            self.assertTrue(plus.evaluate("""el => {
+                const gap = el.getBoundingClientRect().left - el.previousElementSibling.getBoundingClientRect().right
+                return gap >= 0 && gap <= 20
+            }"""))
+            for label, long_name in [('11 ДО', '11ШШШШШШ'), ('Тест 2', 'Ш' * 16)]:
+                page.get_by_role('button', name=label, exact=True).click(button='right')
+                click('Переименовать')
+                title(long_name)
+                item = page.get_by_role('button', name=long_name, exact=True)
+                item.click(button='right')
+                header = page.locator('.win98:has(.catalog-form) > header')
+                expect(header).to_be_visible()
+                self.assertTrue(header.evaluate("""el => {
+                    const range = document.createRange()
+                    range.selectNodeContents(el.firstChild)
+                    return el.scrollWidth <= el.clientWidth && range.getBoundingClientRect().right <
+                        el.querySelector('button').getBoundingClientRect().left
+                }"""))
+                click('Удалить')
+                confirm = page.get_by_role('dialog', name='Подтверждение удаления')
+                expect(confirm).to_contain_text('архив')
+                confirm.get_by_text('Отмена', exact=True).click()
+                expect(item).to_be_visible()
+                click('Удалить')
+                confirm.get_by_text('Удалить', exact=True).click()
+                expect(item).to_have_count(0)
+                page.reload()
+                expect(page.get_by_role('button', name='Добавить предмет')).to_be_visible()
+                expect(item).to_have_count(0)
             browser.close()
 
     def test_table(self):

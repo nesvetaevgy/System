@@ -1,7 +1,7 @@
 """Local catalog writes. All identities and relationships are checked on the server."""
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.utils.timezone import localdate
+from django.utils.timezone import localdate, now
 
 from .models import Class, Enrollment, Freeze, Student, Subject
 from .snapshot import catalog
@@ -16,7 +16,7 @@ def require(user, *permissions):
 def get(model, pk):
     if type(pk) is int and 0 < pk < 2**63:
         row = model.objects.select_for_update().filter(pk=pk).first()
-        if row:
+        if row and not getattr(row, 'archived_at', None):
             return row
     raise ValidationError('Запись не найдена. Обновите журнал.')
 
@@ -55,7 +55,15 @@ def change(user, data):
         raise ValidationError('Проверьте данные.')
     action, pk = data.get('action'), data.get('pk')
     tasks = {}
-    if action in ('subject', 'class'):
+    if action in ('archive_subject', 'archive_class'):
+        kind = action.removeprefix('archive_')
+        require(user, 'delete_' + kind, 'change_' + kind)
+        row = get(Subject if kind == 'subject' else Class, pk)
+        if data.get('confirmed') is not True or data.get('title') != row.title:
+            raise ValidationError('Проверьте название и подтвердите удаление заново.')
+        row.archived_at = now()
+        row.save(update_fields=['archived_at'])
+    elif action in ('subject', 'class'):
         require(user, ('change_' if pk is not None else 'add_') + action)
         model = Subject if action == 'subject' else Class
         row = save_name(model, pk, data, ['title'])
