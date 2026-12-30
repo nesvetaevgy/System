@@ -58,8 +58,8 @@ def setUpModule():
     for i, topic in enumerate(['Программная тема', 'Текущая работа', 'После работы'], 3):
         table.cell(i, 0).text = str(i - 2)
         table.cell(i, 1).text = topic
-        table.cell(i, 2).text = '02.09' if i == 5 else '01.09'
-    doc.save(programs / 'Тест 2 6.docx')
+        table.cell(i, 2).text = '03.09' if i == 5 else '02.09'
+    doc.save(programs / 'Информатика 6.docx')
     (base / '.django-secret-key').write_text(secrets.token_urlsafe(64))
     (base / '.journal-password').write_text(make_password(PASSWORD))
     (base / 'db.sqlite3').touch()
@@ -167,8 +167,8 @@ class TableTest(TestCase):
             click('Войти и сохранить')
             page.get_by_role('button', name='Тест', exact=True).click(button='right')
             click('Переименовать')
-            title('Тест 2')
-            expect(page.get_by_role('button', name='Тест 2')).to_be_visible()
+            title('Информатика')
+            expect(page.get_by_role('button', name='Информатика')).to_be_visible()
             click('Добавить класс')
             title('6А')
             page.get_by_role('button', name='6А').click(button='right')
@@ -210,12 +210,12 @@ from data.models import Class, Student, Subject, FinalGrade, Lesson
 year = date.today().year - (date.today().month < 9)
 group, pupil, subject = Class.objects.get(title='6В'), Student.objects.get(), Subject.objects.get()
 FinalGrade.objects.create(class_pk=group, subject_pk=subject, student_pk=pupil, year=year, period='q1', grade=2)
-Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 1), quarter=1,
+Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 2), quarter=1,
                       theme='', theme_fact='Другая тема', last_lesson=False)
-lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 1), quarter=1,
+lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 2), quarter=1,
                                theme='Текущая работа', first_lesson=False, last_lesson=False)
-Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 1), quarter=1,
-                      theme='После работы', first_lesson=False)
+Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 2), quarter=1,
+                      theme='После работы', transfer_reason='Перемена расписания', first_lesson=False)
 lesson.graphs_pk.create(label='П/Р')
 for grade in '45545':
     lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=pupil, score=grade)
@@ -228,11 +228,15 @@ for grade in '45545':
             include = page.get_by_role('checkbox', name='Учитывать в анализе контрольных работ')
             topic = page.get_by_role('checkbox', name='Программная тема')
             include.click()
-            expect(page.get_by_text('Не заполнено поле «Тема по программе»: 01.09.')).to_be_visible()
+            expect(page.get_by_text('Не заполнено поле «Тема по программе»: 02.09.')).to_be_visible()
             expect(page.get_by_role('checkbox', name='Другая тема')).to_have_count(0)
             page.locator('#dialog-big').get_by_label('Закрыть').click()
             page.locator('.table-lesson_date').first.click()
-            page.get_by_placeholder('Тема по программе', exact=True).fill('Программная тема')
+            program_topic = page.get_by_placeholder('Тема по программе', exact=True)
+            program_topic.fill('Программная тема')
+            with page.expect_response('**/interface/update_lesson_theme') as saved:
+                program_topic.blur()
+            self.assertTrue(saved.value.ok)
             page.locator('#dialog-big').get_by_label('Закрыть').click()
             header.click()
             expect(topic).to_be_visible()
@@ -300,11 +304,12 @@ for grade in '45545':
             click('КТП')
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(3)
-            page.get_by_label('Исключить 1 сентября').check()
+            expect(report.locator('select')).to_have_count(2)
+            bands = report.locator('select').last
+            expect(bands.locator('option')).to_have_text(['6 классы', '7–9 классы', '10–11 классы'])
+            bands.select_option('7-9')
             expect(report.get_by_text('Скачать DOCX')).to_be_disabled()
-            click('Предпросмотр')
-            expect(report.locator('.ktp-review')).to_contain_text('Нет занятий')
-            page.get_by_label('Исключить 1 сентября').uncheck()
+            bands.select_option('6')
             click('Предпросмотр')
             page.set_viewport_size({'width': 320, 'height': 640})
             report.get_by_label('Подтверждаю').check()
@@ -312,8 +317,8 @@ for grade in '45545':
             with page.expect_download() as plan:
                 click('Скачать DOCX')
             table = Document(plan.value.path()).tables[0]
-            self.assertEqual(table.cell(3, 3).text, '01.09')
-            self.assertEqual(table.cell(5, 4).text, 'Смещено')
+            self.assertEqual(table.cell(3, 3).text, '02.09')
+            self.assertEqual(table.cell(5, 4).text, 'Перемена расписания')
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             page.set_viewport_size({'width': 1440, 'height': 720})
             click('Отчеты')
@@ -465,7 +470,7 @@ for grade in '45545':
                 click('Сохранить')
             archive = downloaded.value
             self.assertTrue(archive.suggested_filename.startswith('journal-'))
-            for label, long_name in [('11 ДО', '11ШШШШШШ'), ('Тест 2', 'Ш' * 16)]:
+            for label, long_name in [('11 ДО', '11ШШШШШШ'), ('Информатика', 'Ш' * 16)]:
                 page.get_by_role('button', name=label, exact=True).click(button='right')
                 click('Переименовать')
                 title(long_name)
@@ -499,10 +504,10 @@ for grade in '45545':
                 expect(page.get_by_role('dialog')).to_contain_text('копией от')
                 click(action)
                 if action == 'Отмена':
-                    expect(page.get_by_role('button', name='Тест 2')).to_have_count(0)
+                    expect(page.get_by_role('button', name='Информатика')).to_have_count(0)
             page.locator('#password').fill(PASSWORD)
             page.locator('button[type=submit]').click()
-            expect(page.get_by_role('button', name='Тест 2')).to_be_visible()
+            expect(page.get_by_role('button', name='Информатика')).to_be_visible()
             expect(page.get_by_role('button', name='11 ДО')).to_be_visible()
             browser.close()
 

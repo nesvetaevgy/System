@@ -13,15 +13,13 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from lxml.etree import XMLSyntaxError
 
-from data.models import Class, FinalGrade, Lesson, Subject
-from .ktp_document import Program, key, template
+from data.models import Lesson, Subject
+from .ktp_document import Program, class_key, key, template
 from .programs import cancellation_fields
 from .report_documents import DOCX
 
 FINAL = 'обобщение и систематизация знаний'
-URGENT = 'Необходимость срочного проведения (только по освоенным темам)'
-CHANGE = 'Перемена расписания'
-ORDER = re.compile(r'(?:отмена\s+)?(?:по\s+)?приказ[ау]?\s*№\s*(\d+[\w/-]*)[.]?', re.I)
+ORDER = re.compile(r'№[\s\u200b\u200e\u200f\u2066-\u2069]*(\d+[\w/–‑-]*)')
 
 
 def stamp(day):
@@ -33,8 +31,11 @@ def reason(lesson):
 
 
 def order_number(lesson):
-    values = [reason(lesson), lesson.description, lesson.theme_fact, lesson.theme]
-    return {m[1] for value in values if (m := ORDER.fullmatch(value.strip()))}
+    # Order evidence is for review only. Never copy it to the notes column.
+    values = [reason(lesson), lesson.theme, lesson.theme_fact, lesson.description]
+    return {number for value in values if 'приказ' in value.casefold() or value == reason(lesson)
+            or value in (lesson.theme, lesson.theme_fact) and 'отмен' in value.casefold()
+            for number in ORDER.findall(value)}
 
 
 def planned_date(line, year):
@@ -47,10 +48,8 @@ def planned_date(line, year):
         return None
 
 
-def reconcile(lines, lessons, skip, year):
+def reconcile(lines, lessons, year):
     missing, finals, checks, rows = [], [], [], []
-    if skip:
-        lessons = [l for l in lessons if stamp(l.date) != '01.09']
     cancelled = defaultdict(list)
     given = []
     for lesson in lessons:
@@ -63,7 +62,8 @@ def reconcile(lines, lessons, skip, year):
 
     by_topic = defaultdict(list)
     for i, line in enumerate(lines):
-        by_topic[key(line.topic)].append(i)
+        if line.number and line.plan != '01.09':
+            by_topic[key(line.topic)].append(i)
     counts = Counter(key(l.theme) for l in given)
     repeats = Counter((l.date, key(l.theme)) for l in given)
     plans = [planned_date(line, year) for line in lines]
@@ -92,9 +92,10 @@ def reconcile(lines, lessons, skip, year):
                    for line in lines):
                 finals.append(label + ' — в плане уже есть дата или итоговая, проверьте вручную')
                 continue
-            following = cursor + 1
+            following = next((j for j in range(cursor + 1, len(lines))
+                              if lines[j].number and not lines[j].fact and lines[j].plan != '01.09'), -1)
             if cursor < 0:
-                following = next((i for i, line in enumerate(lines) if line.plan == fact), -1)
+                following = next((i for i, line in enumerate(lines) if line.number and line.plan == fact), -1)
             if 0 <= following < len(lines) and not lines[following].fact:
                 candidates = [following]
                 fallback = True
@@ -104,7 +105,7 @@ def reconcile(lines, lessons, skip, year):
         i = candidates[0]
         line = lines[i]
         plan = line.plan
-        if i <= cursor or i in used or (skip and plan == '01.09'):
+        if i <= cursor or i in used or plan == '01.09':
             issues.append(label + ' — проверьте порядок тем или исключённую дату')
             continue
         if not plans[i]:
@@ -118,33 +119,26 @@ def reconcile(lines, lessons, skip, year):
             continue
         cursor = i
         used.add(i)
-        note = ''
+        note = line.note
         verify = final or not start <= plans[i] <= end
         if plan != fact:
-            why = reason(lesson)
             original = cancelled.get(plan, [])
-            if len(original) > 1 or (original and len(order_number(original[0])) != 1):
-                checks.append(label + ' — уточните отмену ' + plan)
+            if len(original) > 1:
+                checks.append(label + ' — несколько отмен на дату плана')
                 continue
+            why = reason(lesson)
             if original:
-                cancelled_topic = key(original[0].theme)
-                if cancelled_topic and 'theme' not in cancellation_fields(original[0]) and cancelled_topic != topic:
+                source = original[0]
+                if 'theme' not in cancellation_fields(source) and key(source.theme) not in ('', topic):
                     checks.append(label + ' — в дату плана отменена другая тема')
                     continue
-                number = next(iter(order_number(original[0])))
-                if why and key(why) != 'смещено' and order_number(lesson) != {number}:
+                if why and reason(source) and key(reason(source)) != key(why):
                     checks.append(label + ' — причины расходятся')
                     continue
-                note = 'Отмена по приказу №' + number
+                why = why or reason(source)
                 verify = True
-            elif key(why) in (key(CHANGE), key(URGENT)):
-                note = CHANGE if key(why) == key(CHANGE) else URGENT
-                verify = True
-            elif key(why) in ('', 'смещено'):
-                note = 'Смещено'
-            else:
-                checks.append(label + ' — уточните причину переноса: ' + why)
-                continue
+            note = why or line.note
+            verify = verify or bool(why and key(why) != 'смещено')
         if line.note and line.note != note:
             issues.append(label + ' — в документе есть другое примечание: ' + line.note)
             continue
@@ -155,37 +149,58 @@ def reconcile(lines, lessons, skip, year):
 
     for i, line in enumerate(lines):
         if (i not in used and lessons and plans[i] and start <= plans[i] <= end
-                and not line.fact and not (skip and line.plan == '01.09')):
+                and not line.fact and line.number and line.plan != '01.09'):
             checks.append(f'№{line.number} · {line.plan} · {line.topic} — нет подтверждённого факта')
     if not lessons:
-        checks.append('Нет занятий до сегодняшнего дня за выбранный период.')
+        checks.append('Нет занятий до сегодняшнего дня за учебный год.')
     return dict(rows=rows, missing=missing, finals=finals, checks=checks)
 
 
 def preview(params):
-    year, subject_id, group_id = (int(params[k]) for k in ('year', 'subject', 'group'))
-    period = params['period']
-    if not (1 <= year < 9999 and period in dict(FinalGrade.PERIODS)
-            and 0 < subject_id < 2**63 and 0 < group_id < 2**63):
+    year, subject_id = (int(params[k]) for k in ('year', 'subject'))
+    band = params['band']
+    if not (1 <= year < 9999 and 0 < subject_id < 2**63):
         raise ValueError
     subject = Subject.objects.get(pk=subject_id, archived_at=None)
-    group = subject.classes_pk.get(pk=group_id, archived_at=None)
-    senior = FinalGrade.uses_semesters(group.title)
-    if senior != period.startswith('s'):
-        raise ValueError
-    n = int(period[1])
-    quarters = (2*n-1, 2*n) if senior else (n,)
-    path = template(subject.title, group.title)
+    path = template(subject.title, band)
     source = path.read_bytes()
-    program = Program(source, group.title)
-    lessons = list(Lesson.objects.filter(
-        subject_pk=subject, class_pk=group, quarter__in=quarters, date__lte=localdate(),
-        date__gte=date(year, 9, 1), date__lt=date(year + 1, 9, 1)
-    ).only('date', 'theme', 'theme_fact', 'description', 'transfer_reason').order_by('date', 'pk'))
-    skip = params.get('skip') == '1'
-    data = reconcile(program.lines, lessons, skip, year)
-    data['title'] = f'{path.name} · {group.title} · {dict(FinalGrade.PERIODS)[period]}'
-    signature = [subject_id, group_id, year, period, skip, data]
+    program = Program(source)
+    low, high = int(band.split('-')[0]), int(band.split('-')[-1])
+    groups = defaultdict(list)
+    for group in subject.classes_pk.filter(archived_at=None):
+        code = class_key(group.title)
+        grade = re.match(r'\d+', code)
+        if grade and low <= int(grade[0]) <= high:
+            groups[code].append(group.pk)
+
+    lessons = defaultdict(list)
+    ids = [pk for code in program.classes for pk in groups.get(code, [])]
+    for lesson in Lesson.objects.filter(
+        subject_pk=subject, class_pk_id__in=ids, date__lte=localdate(),
+        date__gt=date(year, 9, 1), date__lt=date(year + 1, 9, 1)
+    ).only('class_pk', 'date', 'theme', 'theme_fact', 'description', 'transfer_reason').order_by('date', 'pk'):
+        lessons[lesson.class_pk_id].append(lesson)
+
+    data = dict(title=path.name, tables=program.tables, missing=[], finals=[], checks=[])
+    for code in sorted(groups.keys() - program.classes.keys()):
+        data['checks'].append(f'{code.upper()} — нет отдельной колонки в документе')
+    for table in program.tables:
+        for col, name in enumerate(table['groups']):
+            code = class_key(name)
+            if not low <= int(re.match(r'\d+', code)[0]) <= high:
+                raise ValueError
+            if len(groups[code]) != 1:
+                data['checks'].append(f'{name} — нет однозначной связи с предметом')
+                continue
+            result = reconcile(program.classes[code], lessons[groups[code][0]], year)
+            for category in ('missing', 'finals', 'checks'):
+                data[category].extend(f'{name} · {value}' for value in dict.fromkeys(result[category]))
+            for row in result['rows']:
+                if not row['unchanged']:
+                    cell = table['rows'][row['index']]['values'][col]
+                    cell['change'] = dict(id=f"{code}:{row['index']}", fact=row['fact'],
+                                          note=row['note'], verify=row['verify'])
+    signature = [subject_id, year, band, data]
     data['version'] = sha256(source + json.dumps(signature, sort_keys=True).encode()).hexdigest()
     return program, data
 
@@ -198,15 +213,19 @@ def ktp(request):
     params = request.POST
     try:
         program, data = preview(params)
-    except (KeyError, Subject.DoesNotExist, Class.DoesNotExist, ValueError, OSError, BadZipFile, XMLSyntaxError):
-        return JsonResponse({'error': 'Проверьте класс, период и файл DOCX в папке «Школа/Рабочие программы». '
-                             'Нужна одна таблица с колонками План, Факт и Примечание для класса.'}, status=400)
+    except (KeyError, Subject.DoesNotExist, ValueError, OSError, BadZipFile, XMLSyntaxError):
+        return JsonResponse({'error': 'Проверьте предмет, группу классов и исходный DOCX в папке «Школа/Рабочие программы».'}, status=400)
     if 'version' not in params:
         return JsonResponse(data)
     if params['version'] != data['version']:
         return JsonResponse({'error': 'Данные изменились. Обновите предпросмотр.'}, status=409)
     confirmed = set(params.getlist('confirm'))
-    changes = [(r['index'], r['fact'], r['note']) for r in data['rows']
-               if not r['unchanged'] and (not r['verify'] or str(r['index']) in confirmed)]
+    changes = []
+    for table in data['tables']:
+        for index, row in enumerate(table['rows']):
+            for name, value in zip(table['groups'], row['values']):
+                change = value.get('change')
+                if change and (not change['verify'] or change['id'] in confirmed):
+                    changes.append((class_key(name), index, change['fact'], change['note']))
     return HttpResponse(program.export(changes), content_type=DOCX,
                         headers={'Content-Disposition': 'attachment; filename="ktp.docx"'})

@@ -9,7 +9,7 @@ from django.test import TestCase
 from docx import Document
 
 from data.models import Class, Lesson, Subject
-from .ktp import CHANGE, FINAL, URGENT
+from .ktp import FINAL
 from .test_support import SignedInJournal
 
 
@@ -18,12 +18,12 @@ class KtpTests(SignedInJournal, TestCase):
         super().setUp()
         root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(patch('interface.ktp_document.PROGRAMS', root))
-        self.enterContext(patch('interface.ktp.localdate', return_value=date(2026, 9, 22)))
-        self.subject = Subject.objects.create(title='Тест')
+        self.enterContext(patch('interface.ktp.localdate', return_value=date(2027, 3, 22)))
+        self.subject = Subject.objects.create(title='Информатика')
         self.group = Class.objects.create(title='7А')
         self.other = Class.objects.create(title='7Б')
         self.subject.classes_pk.add(self.group, self.other)
-        self.file = root / 'Тест 7-9.docx'
+        self.file = root / 'Информатика 7-9.docx'
         doc = Document()
         doc.add_paragraph('Проверка')
         table = doc.add_table(rows=9, cols=8)
@@ -42,29 +42,34 @@ class KtpTests(SignedInJournal, TestCase):
                                      theme=topic, theme_fact=fact, transfer_reason=reason)
 
     def post(self, **extra):
-        params = dict(year=2026, period='q1', subject=self.subject.pk, group=self.group.pk)
+        params = dict(year=2026, band='7-9', subject=self.subject.pk)
         return self.client.post('/interface/ktp', {**params, **extra})
 
     def test_copy(self):
         original = self.file.read_bytes()
         self.lesson(1, 'Раз')
-        self.lesson(2, 'Два', 'Приказ №17-к', 'Отмена')
+        self.lesson(2, 'Отмена по приказу № 17-к от 02.09')
         self.lesson(7, 'Два')
-        self.lesson(8, 'Три', CHANGE)
-        self.lesson(9, 'Четыре', URGENT)
+        self.lesson(8, 'Три', 'Перемена расписания')
+        self.lesson(9, 'Четыре', 'Другая причина')
         self.lesson(10, 'Пять')
-        self.lesson(25, 'Шесть')
         self.lesson(2, 'Два', group=self.other)
-        self.lesson(12, 'Шесть', quarter=2)
+        Lesson.objects.create(class_pk=self.group, subject_pk=self.subject, quarter=3,
+                              date=date(2027, 2, 3), theme='Шесть')
         data = self.post().json()
-        self.assertEqual([r['note'] for r in data['rows']],
-                         ['', 'Отмена по приказу №17-к', CHANGE, URGENT, 'Смещено'])
-        self.assertEqual(len(self.post(skip=1).json()['rows']), 4)
-        result = self.post(version=data['version'], confirm=['1', '2']).content
+        self.assertFalse(data['missing'])
+        rows = data['tables'][0]['rows']
+        self.assertEqual(len(rows), 6)
+        self.assertNotIn('change', rows[0]['values'][0])
+        self.assertEqual([r['values'][0]['change']['note'] for r in rows[1:]],
+                         ['', 'Перемена расписания', 'Другая причина', '', ''])
+        self.assertEqual(rows[-1]['values'][0]['change']['fact'], '03.02')
+        result = self.post(version=data['version'], confirm=['7а:1', '7а:2']).content
         t = Document(BytesIO(result)).tables[0]
         self.assertEqual([t.cell(i, 3).text for i in range(3, 9)],
-                         ['01.09', '07.09', '08.09', '', '10.09', ''])
-        self.assertEqual(t.cell(4, 4).text, 'Отмена по приказу №17-к')
+                         ['', '07.09', '08.09', '', '10.09', '03.02'])
+        self.assertEqual(t.cell(4, 4).text, '')
+        self.assertEqual(t.cell(5, 4).text, 'Перемена расписания')
         self.assertEqual(t.cell(4, 7).text, 'Текст')
         self.assertEqual(original, self.file.read_bytes())
         with ZipFile(BytesIO(original)) as a, ZipFile(BytesIO(result)) as b:
@@ -73,58 +78,66 @@ class KtpTests(SignedInJournal, TestCase):
         self.lesson(12, 'Шесть')
         self.assertEqual(self.post(version=data['version']).status_code, 409)
 
-    def test_review(self):
-        self.lesson(1, 'Раз', fact='Отмена')
-        self.lesson(2, '')
-        self.lesson(3, 'Три')
-        self.lesson(3, 'Три')
-        self.lesson(8, 'Раз')
+    def test_orders_and_no_changes(self):
+        self.lesson(1, 'Отмена')
+        self.lesson(2, 'Отмена (приказ №\u00a0123/1 от 02.09)')
+        self.lesson(3, 'Отмена', '№45-к')
+        self.lesson(4, 'Отмена № 26')
+        self.lesson(5, 'Отмена', fact='По приказу №17 от 05.09')
+        self.lesson(6, 'Отмена по приказу №')
+        self.lesson(7, 'Три')
+        self.lesson(7, 'Три')
+        self.lesson(8, '')
         data = self.post().json()
         self.assertEqual(len(data['missing']), 1)
-        self.assertFalse(data['rows'])
+        self.assertIn('06.09', data['missing'][0])
         self.assertTrue(any('дубль' in s for s in data['checks']))
         self.assertTrue(any('Без темы' in s for s in data['checks']))
-        self.assertEqual(self.post(period='s1').status_code, 400)
-        self.assertEqual(self.post(group=0).status_code, 400)
-        self.assertEqual(self.post(group=Class.objects.create(title='7В').pk).status_code, 400)
+        self.assertEqual(self.post(version=data['version']).content, self.file.read_bytes())
+        self.assertEqual(self.post(band='6-9').status_code, 400)
 
     def test_final(self):
-        self.lesson(1, 'Раз')
+        self.lesson(2, 'Два')
         self.lesson(8, FINAL)
         data = self.post().json()
         self.assertEqual(len(data['finals']), 1)
-        for ids, expected in [([], ''), (['1'], '08.09')]:
+        for ids, expected in [([], ''), (['7а:2'], '08.09')]:
             result = self.post(version=data['version'], confirm=ids)
             table = Document(BytesIO(result.content)).tables[0]
-            self.assertEqual(table.cell(4, 3).text, expected)
+            self.assertEqual(table.cell(5, 3).text, expected)
         doc = Document(self.file)
         doc.tables[0].cell(6, 3).text = '08.09'
         doc.save(self.file)
-        self.assertEqual(len(self.post().json()['rows']), 1)
+        self.assertNotIn('change', self.post().json()['tables'][0]['rows'][2]['values'][0])
         self.assertEqual(self.post(version=data['version']).status_code, 409)
 
-    def test_existing_facts_and_unconfirmed_reasons(self):
-        doc = Document(self.file)
-        doc.tables[0].cell(3, 3).text = '01.09 02.09'
-        doc.tables[0].cell(7, 1).text = 'Итоговая контрольная работа'
-        doc.tables[0].cell(7, 3).text = '05.09'
-        doc.save(self.file)
-        self.lesson(1, 'Раз')
-        self.lesson(3, 'Два', 'Возможно, перемена расписания')
-        self.lesson(6, FINAL)
-        data = self.post().json()
-        self.assertFalse(data['rows'])
-        self.assertTrue(data['finals'])
-        self.assertTrue(any('01.09 02.09' in s for s in data['checks']))
-
-    def test_semester(self):
-        self.group.title = '10А'
-        self.group.save()
-        doc = Document(self.file)
-        doc.tables[0].cell(1, 2).text = '10А'
-        doc.save(self.file.with_name('Тест 10-11.docx'))
-        self.lesson(1, 'Раз')
-        self.lesson(2, 'Два', quarter=2)
-        self.lesson(3, 'Три', quarter=3)
-        self.assertEqual(self.post().status_code, 400)
-        self.assertEqual(len(self.post(period='s1').json()['rows']), 2)
+    def test_all_bands(self):
+        self.lesson(2, 'Два')
+        self.lesson(3, 'Три', group=self.other)
+        for subject, band, grades in [('Информатика', '6', [6]), ('Информатика', '7-9', [7, 8, 9]),
+                                      ('Информатика', '10-11', [10, 11]), ('Математика', '6', [6])]:
+            self.subject.title = subject
+            self.subject.save()
+            self.group.title, self.other.title = f'{grades[0]}А', f'{grades[0]}Б'
+            self.group.save()
+            self.other.save()
+            doc = Document()
+            for grade in grades:
+                table = doc.add_table(rows=5, cols=8)
+                for start, letter in [(2, 'А'), (5, 'Б')]:
+                    table.cell(1, start).merge(table.cell(1, start+2)).text = f'{grade}{letter}'
+                    for i, title in enumerate(['План', 'Факт', 'Примечание'], start):
+                        table.cell(2, i).text = title
+                for i, topic in enumerate(['Два', 'Три'], 3):
+                    for j, value in enumerate([str(i), topic, '02.09', '', '', '03.09']):
+                        table.cell(i, j).text = value
+            doc.save(self.file.with_name(f'{subject} {band}.docx'))
+            data = self.post(band=band).json()
+            self.assertEqual(len(data['tables']), len(grades))
+            tables = Document(BytesIO(self.post(band=band, version=data['version']).content)).tables
+            self.assertEqual(tables[0].cell(3, 3).text, '02.09')
+            self.assertEqual(tables[0].cell(4, 6).text, '03.09')
+            self.assertEqual(tables[0].cell(3, 6).text, '')
+            for table in tables[1:]:
+                self.assertEqual(table.cell(3, 3).text, '')
+        self.assertEqual(self.post(band='7-9').status_code, 400)

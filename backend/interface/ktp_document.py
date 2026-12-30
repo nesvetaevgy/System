@@ -18,21 +18,22 @@ def key(text):
     return ' '.join(text.casefold().replace('ё', 'е').split()).rstrip('.')
 
 
-def template(subject, group):
-    grade = re.match(r'\d+', group.strip())
-    matches = []
-    for path in PROGRAMS.glob('*.docx'):
-        match = re.fullmatch(r'(.+) (\d+)(?:[-–](\d+))?', key(path.stem))
-        if (grade and match and key(subject) == match[1] and not path.is_symlink()
-                and int(match[2]) <= int(grade[0]) <= int(match[3] or match[2])):
-            matches.append(path)
+GROUPS = {'информатика': ('6', '7-9', '10-11'), 'математика': ('6',)}
+
+
+def template(subject, band):
+    if band not in GROUPS.get(key(subject), ()):
+        raise ValueError
+    stem = f'{key(subject)} {band}'
+    matches = [path for path in PROGRAMS.glob('*.docx')
+               if not path.is_symlink() and key(path.stem).replace('–', '-') == stem]
     if len(matches) != 1:
-        raise ValueError('Нужна одна рабочая программа DOCX для выбранного предмета и параллели.')
+        raise ValueError
     return matches[0]
 
 
 def text(cell):
-    return ' '.join(p.text for p in cell.p_lst).strip()
+    return '\n'.join(p.text for p in cell.p_lst).strip()
 
 
 def replace(cell, value):
@@ -64,41 +65,62 @@ class Line:
     cells: tuple
 
 
-def columns(table, group):
+def class_key(title):
+    return key(title).replace(' ', '')
+
+
+def columns(table):
     rows = table.tr_lst
     if len(rows) < 4:
         return
     labels = [key(text(cell)) for cell in rows[2].tc_lst]
     offset = 0
     for cell in rows[1].tc_lst:
-        if (key(text(cell)).replace(' ', '') == key(group).replace(' ', '')
-                and labels[offset:offset+3] == ['план', 'факт', 'примечание']):
-            yield offset
+        if labels[offset:offset+3] == ['план', 'факт', 'примечание']:
+            yield text(cell), offset
         offset += cell.grid_span
 
 
 class Program:
-    def __init__(self, source, group):
+    def __init__(self, source):
         self.source = source
         with ZipFile(BytesIO(source)) as archive:
             self.root = parse_xml(archive.read(PART))
-        matches = [(table, col) for table in self.root.body.tbl_lst for col in columns(table, group)]
-        if len(matches) != 1:
-            raise ValueError('Не найдена однозначная таблица План / Факт / Примечание для этого класса.')
-        table, col = matches[0]
-        self.lines = []
-        for row in table.tr_lst[3:]:
-            cells = row.tc_lst
-            if not cells or not re.match(r'\d', text(cells[0])):
+        self.tables = []
+        self.classes = {}
+        for table in self.root.body.tbl_lst:
+            groups = list(columns(table))
+            if not groups:
                 continue
-            if len(cells) <= col + 2 or any(c.grid_span != 1 for c in cells[:col+3]):
-                raise ValueError('Проверьте объединённые ячейки плана.')
-            target = tuple(cells[col:col+3])
-            self.lines.append(Line(text(cells[0]), text(cells[1]), *map(text, target), target))
+            for name, _ in groups:
+                code = class_key(name)
+                if not re.fullmatch(r'\d+\D*', code) or code in self.classes:
+                    raise ValueError
+                self.classes[code] = []
+            rows = []
+            first, last = groups[0][1], groups[-1][1] + 3
+            for row in table.tr_lst[3:]:
+                cells = row.tc_lst
+                if len(cells) < last or any(c.grid_span != 1 for c in cells[:last]):
+                    raise ValueError
+                number, topic = map(text, cells[:2])
+                values = []
+                for name, col in groups:
+                    target = tuple(cells[col:col+3])
+                    plan, fact, note = map(text, target)
+                    self.classes[class_key(name)].append(Line(number, topic, plan, fact, note, target))
+                    values.append(dict(plan=plan, fact=fact, note=note))
+                rows.append(dict(number=number, topic=topic, hours=list(map(text, cells[2:first])),
+                                 values=values, resources=list(map(text, cells[last:]))))
+            self.tables.append(dict(groups=[name for name, _ in groups], rows=rows))
+        if not self.tables:
+            raise ValueError
 
     def export(self, updates):
-        for index, fact, note in updates:
-            _, fact_cell, note_cell = self.lines[index].cells
+        if not updates:
+            return self.source
+        for code, index, fact, note in updates:
+            _, fact_cell, note_cell = self.classes[code][index].cells
             replace(fact_cell, fact)
             replace(note_cell, note)
         result = BytesIO()

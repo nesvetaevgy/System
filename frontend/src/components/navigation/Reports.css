@@ -20,7 +20,15 @@
 .performance footer { flex-wrap: wrap; }
 .ktp label.ktp-choice { display: flex; align-items: center; gap: 6px; }
 .ktp label.ktp-choice input { width: 15px; height: 15px; padding: 0; appearance: auto; }
-.ktp td:is(:nth-child(2), :nth-child(5)) { white-space: normal; min-width: 150px; text-align: left; }
+.ktp-grid thead { position: sticky; top: 0; z-index: 3; }
+.ktp-grid thead th { position: static; }
+.ktp-grid tbody td { white-space: pre-wrap; min-width: 36px; max-width: 210px; overflow-wrap: anywhere; }
+.ktp-grid tbody td:nth-child(2) { min-width: 170px; text-align: left; }
+.ktp-grid .ktp-plan { border-left: 2px solid gray; }
+.ktp-grid td.ktp-change, .ktp-change { background: #fff1ad; color: black; }
+.ktp-grid .ktp-choice { margin-top: 3px; white-space: nowrap; }
+.ktp-grid .ktp-choice:has(:checked) { background: #d3f4d5; }
+.ktp-grid tr:hover td:not(.ktp-change) { background: #e3edfc; }
 .ktp-review { overflow: auto; max-height: 24vh; overflow-wrap: anywhere; }
 .ktp-review summary { cursor: pointer; padding: 4px; font-weight: bold; }
 .ktp-review ul { margin: 2px 0; padding-left: 24px; }
