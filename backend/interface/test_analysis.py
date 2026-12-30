@@ -81,6 +81,30 @@ class AnalysisTests(SignedInJournal, TestCase):
         self.assertEqual(self.report(version=data['version'], format='xlsx').status_code, 409)
         self.assertEqual(self.report().json()['rows'], [])
 
+    def test_lowest_in_preview_and_xlsx(self):
+        graph = self.lesson(7).graphs_pk.create(label='КР', in_analysis=True)
+        for marks, expected in [
+            ('5555Н', ''), ('Н', ''),
+            ('4545Н', 'Пример0 Тест, Пример2 Тест'),
+            ('5343Н', 'Пример1 Тест, Пример3 Тест'),
+            ('2523Н', 'Пример0 Тест, Пример2 Тест'),
+        ]:
+            with self.subTest(marks=marks):
+                graph.scores_pk.clear()
+                for pupil, mark in zip(self.people, [*marks, '']):
+                    graph.scores_pk.create(student_pk=pupil, score=mark)
+                data = self.report().json()
+                row = data['rows'][0]
+                self.assertEqual(row[10], expected)
+                self.assertEqual(row[2], len(marks) - 1)
+                self.assertEqual(row[3], marks.count('5'))
+                if marks == '5555Н':
+                    self.assertEqual(row[7:9], ['66,67%', '100,00%'])
+                with ZipFile(BytesIO(self.report(version=data['version'], format='xlsx').content)) as book:
+                    sheet = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                    cell = sheet.find(".//{*}c[@r='K4']")
+                    self.assertEqual(cell.findtext('{*}is/{*}t'), row[10])
+
     def test_order_and_empty(self):
         self.assertFalse(self.report().json()['rows'])
         lesson = self.lesson(7)
@@ -88,7 +112,7 @@ class AnalysisTests(SignedInJournal, TestCase):
         graph = lesson.graphs_pk.create(label='ВКР', in_analysis=True)
         row = self.report().json()['rows'][0]
         self.assertEqual(row[2], 0)
-        self.assertEqual(row[8:11], ['—', 'Не заполнено', '—'])
+        self.assertEqual(row[8:11], ['—', 'Не заполнено', ''])
         for pupil in self.people[:2]:
             graph.scores_pk.create(student_pk=pupil, score='4')
         self.assertEqual(self.report().json()['rows'][0][10], 'Пример0 Тест, Пример1 Тест')

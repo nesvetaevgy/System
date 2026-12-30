@@ -156,7 +156,7 @@ def group_row(group, subject, year, quarter, notes):
         return ', '.join(name for pk, name in roster.items() if grades.get(pk) == mark)
 
     twos = str(counts['2']) + (': ' + names('2') if counts['2'] else '')
-    lowest = names(min(grades.values())) if written else '—'
+    lowest = next((names(mark) for mark in ('2', '3', '4') if counts[mark]), '')
     problems = '\n'.join(f'{i}) {text}' for i, text in enumerate(selected, 1)) or 'Не заполнено'
     return [group.title, total, written, counts['5'], counts['4'], counts['3'], twos,
             percent(written, total), percent(counts['4'] + counts['5'], written),
