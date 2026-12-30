@@ -100,7 +100,7 @@ export function portraitMotion(start: number) {
                 if (ms < 360) base = interpolate(transition.from, base, (1 - Math.cos(Math.PI * ms / 360)) / 2)
                 else if (dance === undefined) transition = undefined
             }
-            if (reaction && now - reaction.start >= 1300) reaction = undefined
+            if (reaction && now - reaction.start >= returnAt + returnMs) reaction = undefined
             visible = reaction ? gesture(reaction.grade, reaction.from, reaction.gaze, base, now - reaction.start) : base
             return visible
         },
@@ -109,19 +109,20 @@ export function portraitMotion(start: number) {
 
 type Pose = ReturnType<typeof rotation>
 
+const gazeMs = 260, cycleMs = 700, returnMs = 340
+const returnAt = gazeMs + 2 * cycleMs
+
 function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
     const ease = (t: number) => (1 - Math.cos(Math.PI * Math.max(0, t))) / 2
-    if (ms < 260) return interpolate(from, gaze, ease(ms / 260))
-    if (ms >= 960) return interpolate(gaze, base, ease((ms - 960) / 340))
-    const t = (ms - 260) / 700
-    const pulse = Math.sin(Math.PI * t) ** 2
+    if (ms < gazeMs) return interpolate(from, gaze, ease(ms / gazeMs))
+    if (ms >= returnAt) return interpolate(gaze, base, ease((ms - returnAt) / returnMs))
+    const phase = Math.PI * ((ms - gazeMs) % cycleMs) / cycleMs
+    const pulse = Math.sin(phase) ** 2
+    const swing = Math.sin(2 * phase) * Math.sin(phase)
     if (grade === '3') return { ...gaze, roll: 0.32 * pulse }
-    if (grade === '2') return {
-        ...gaze, pitch: gaze.pitch - 0.22 * pulse, roll: -0.14 * pulse,
-        yaw: gaze.yaw + 0.12 * pulse, lift: -4 * pulse,
-    }
+    if (grade === '2') return { ...gaze, yaw: gaze.yaw - 0.52 * swing }
     return {
-        ...gaze, roll: 0.26 * Math.sin(4 * Math.PI * t) * Math.sin(Math.PI * t),
+        ...gaze, roll: 0.3 * swing,
         lift: grade === '5' ? 14 * pulse : 0,
     }
 }
