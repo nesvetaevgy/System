@@ -99,7 +99,7 @@
     background: transparent;
 }
 #navigation .filters { margin-top: 6px; }
-#navigation :is(.button, .diary-sync, .csv-trigger, .admin-link, .logout, .help-button, .book-button),
+#navigation :is(.button, .diary-sync, .csv-trigger, .admin-link, .logout, .help-button, .peppa-button),
 #app .journal-help button, #app .score-picker button, #app #table_add,
 #dialog-big :is(.button, .task-tools button, .input-files_add, #dialog-big_navigation button),
 .status-button {

@@ -202,12 +202,15 @@ test('куб открывает модель только на время пок
     const context = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     try {
         render(<JournalProvider><App /></JournalProvider>)
-        const cube = await screen.findByRole('button', { name: 'Книга в 3D' })
+        const cube = await screen.findByRole('button', { name: 'Пеппа' })
         expect(context).not.toHaveBeenCalled()
         fireEvent.click(cube)
-        expect(screen.getByRole('img', { name: 'Каркасная модель книги' })).toBeTruthy()
-        fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
-        expect(screen.queryByRole('dialog', { name: 'Книга в 3D' })).toBeNull()
+        fireEvent.click(cube)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        fireEvent.click(document.body)
+        expect(screen.getByRole('img', { name: 'Каркасная модель Пеппы' })).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть Пеппу' }))
+        expect(screen.queryByRole('complementary', { name: 'Пеппа' })).toBeNull()
     } finally {
         context.mockRestore()
     }
