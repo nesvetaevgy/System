@@ -109,7 +109,7 @@ export function portraitMotion(start: number) {
 
 type Pose = ReturnType<typeof rotation>
 
-const gazeMs = 260, cycleMs = 700, returnMs = 340
+const gazeMs = 390, cycleMs = 1050, returnMs = 510
 function returnAt(grade: Grade) {
     return gazeMs + (grade === '4' || grade === '5' ? 2 : 1) * cycleMs
 }
@@ -121,11 +121,13 @@ function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
     if (ms >= end) return interpolate(gaze, base, ease((ms - end) / returnMs))
     const phase = Math.PI * ((ms - gazeMs) % cycleMs) / cycleMs
     const pulse = Math.sin(phase) ** 2
-    const swing = Math.sin(2 * phase) * Math.sin(phase)
     if (grade === '3') return { ...gaze, roll: 0.32 * pulse }
-    if (grade === '2') return { ...gaze, yaw: gaze.yaw - 0.52 * swing }
+    if (grade === '2') return { ...gaze, yaw: gaze.yaw - 0.52 * Math.sin(2 * phase) * Math.sin(phase) }
+    // Ease only the outer edges so the head passes through centre without stopping.
+    const edge = Math.min(ms - gazeMs, end - ms)
+    const envelope = ease(Math.min(1, 4 * edge / cycleMs))
     return {
-        ...gaze, roll: 0.36 * swing,
+        ...gaze, roll: 0.28 * Math.sin(2 * phase) * envelope,
         lift: grade === '5' ? 14 * pulse : 0,
     }
 }
