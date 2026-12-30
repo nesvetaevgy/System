@@ -127,6 +127,54 @@ def snapshot():
 
 
 class TableTest(TestCase):
+    def check_report_window(self, page):
+        dialog = page.get_by_role('dialog')
+        region = dialog.locator('.report-scroll')
+        expect(region.locator('tbody tr').first).to_be_visible()
+        for width, height in [(1440, 900), (320, 640), (640, 320)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            for long in (False, True):
+                # Stress only layout; restore the real synthetic report before downloading.
+                metrics = region.evaluate("""(area, long) => {
+                    const dialog = area.closest('dialog')
+                    const body = area.querySelector('.report-body')
+                    const grid = body.querySelector('.report-grid')
+                    const additions = []
+                    if (long) {
+                        for (let i = 0; i < 3; i++) {
+                            const extra = grid.cloneNode(true)
+                            const rows = extra.querySelector('tbody')
+                            for (let n = 0; n < 30; n++) rows.append(rows.rows[0].cloneNode(true))
+                            body.append(extra)
+                            additions.push(extra)
+                        }
+                    }
+                    const buttons = [...dialog.querySelectorAll('header button, footer button')]
+                    const positions = () => buttons.map(b => b.getBoundingClientRect().top)
+                    const before = positions()
+                    area.scrollTo(100000, 100000)
+                    const rect = dialog.getBoundingClientRect()
+                    const result = {
+                        fits: rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 &&
+                            rect.right <= innerWidth && area.clientHeight > 40,
+                        fixed: dialog.scrollTop === 0 && positions().every((y,i) => y === before[i]),
+                        visible: buttons.every(b => {
+                            const r = b.getBoundingClientRect()
+                            return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === b
+                        }),
+                        scrolled: !long || area.scrollTop > 0,
+                        horizontal: area.scrollWidth <= area.clientWidth || area.scrollLeft > 0,
+                        single: ![...body.querySelectorAll('*')].some(e =>
+                            e.scrollHeight > e.clientHeight && ['auto','scroll'].includes(getComputedStyle(e).overflowY)),
+                        styled: getComputedStyle(area, '::-webkit-scrollbar').width === (innerWidth <= 960 ? '12px' : '16px')
+                    }
+                    area.scrollTo(0, 0)
+                    additions.forEach(el => el.remove())
+                    return result
+                }""", long)
+                self.assertTrue(all(metrics.values()), (width, height, long, metrics))
+        page.set_viewport_size({'width': 1440, 'height': 720})
+
     def test_catalog(self):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(channel='chrome')
@@ -255,6 +303,7 @@ for grade in '45545':
             report = page.locator('.performance')
             expect(report.locator('tbody tr')).to_have_count(1)
             expect(report.locator('tbody td').nth(9)).to_have_text('1) Программная тема')
+            self.check_report_window(page)
             with page.expect_download() as analysis:
                 click('Скачать XLSX')
             with ZipFile(analysis.value.path()) as book:
@@ -277,6 +326,7 @@ for grade in '45545':
             expect(report.locator('select').nth(1)).to_have_value('q1')
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(2)
+            self.check_report_window(page)
             expect(report.locator('tbody tr').first.locator('td')).to_have_text(
                 ['1', '6В', '3', '3', '100%', 'П/Р - 1;ОТВ - 5'])
             page.set_viewport_size({'width': 320, 'height': 640})
@@ -304,6 +354,7 @@ for grade in '45545':
             click('КТП')
             click('Предпросмотр')
             expect(report.locator('tbody tr')).to_have_count(3)
+            self.check_report_window(page)
             expect(report.locator('select')).to_have_count(2)
             bands = report.locator('select').last
             expect(bands.locator('option')).to_have_text(['6 классы', '7–9 классы', '10–11 классы'])
@@ -329,6 +380,7 @@ for grade in '45545':
             expect(report.locator('tbody tr')).to_have_count(1)
             expect(report.locator('tbody')).to_contain_text('6В')
             expect(report.locator('tbody td').nth(12)).to_have_text('5')
+            self.check_report_window(page)
             with page.expect_download() as graded:
                 click('Скачать DOCX')
             def docx_row(download):

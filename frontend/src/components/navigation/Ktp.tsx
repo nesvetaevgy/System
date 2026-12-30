@@ -32,7 +32,7 @@ interface PlanTable {
 function Plan({ table, busy }: { table: PlanTable, busy: boolean }) {
     const { rows, groups } = table
     const hours = ['Часы', 'КР', 'ПР'].slice(0, rows[0]?.hours.length ?? 0)
-    return <div className="report-grid ktp-grid" tabIndex={0}>
+    return <div className="report-grid ktp-grid">
         <table>
             <thead>
                 <tr><th rowSpan={2}>№</th><th rowSpan={2}>Тема урока</th>
@@ -130,29 +130,33 @@ export default function Ktp(props: {
             } else reset()
             void request(body)
         }}>
-            <div className="report-filters">
-                <label>Предмет<select disabled={busy} value={course?.pk ?? 0}
-                    onChange={e => { reset(); setSubject(Number(e.target.value)) }}>
-                    {subjects.map(s => <option key={s.pk} value={s.pk}>{s.fields.title}</option>)}
-                </select></label>
-                <label>Группа классов<select disabled={busy} value={selected}
-                    onChange={e => { reset(); setBand(e.target.value) }}>
-                    {bands.map(b => <option key={b} value={b}>{b.replace('-', '–')} классы</option>)}
-                </select></label>
-            </div>
-            <div>С 2 сентября по сегодняшний день в пределах учебного года.</div>
-            {!course && <div>Нет подходящих предметов.</div>}
-            {error && <div role="alert">{error}</div>}
-            {preview && <>
-                <div>{preview.title} · <span className="ktp-change">Изменения</span> выделены цветом.
-                    Предложения с флажком попадут в копию только после подтверждения.</div>
-                {preview.tables.map(t => <Plan key={t.groups.join()} table={t} busy={busy} />)}
-                <div className="ktp-review">
-                    <Review title="Отмены без номера приказа" items={preview.missing} />
-                    <Review title="Спорные итоговые" items={preview.finals} />
-                    <Review title="Даты для проверки" items={preview.checks} />
+            <div className="report-scroll" tabIndex={0} role="region" aria-label="Содержимое отчёта">
+                <div className="report-body">
+                    <div className="report-filters">
+                        <label>Предмет<select disabled={busy} value={course?.pk ?? 0}
+                            onChange={e => { reset(); setSubject(Number(e.target.value)) }}>
+                            {subjects.map(s => <option key={s.pk} value={s.pk}>{s.fields.title}</option>)}
+                        </select></label>
+                        <label>Группа классов<select disabled={busy} value={selected}
+                            onChange={e => { reset(); setBand(e.target.value) }}>
+                            {bands.map(b => <option key={b} value={b}>{b.replace('-', '–')} классы</option>)}
+                        </select></label>
+                    </div>
+                    <div>С 2 сентября по сегодняшний день в пределах учебного года.</div>
+                    {!course && <div>Нет подходящих предметов.</div>}
+                    {error && <div role="alert">{error}</div>}
+                    {preview && <>
+                        <div>{preview.title} · <span className="ktp-change">Изменения</span> выделены цветом.
+                            Предложения с флажком попадут в копию только после подтверждения.</div>
+                        {preview.tables.map(t => <Plan key={t.groups.join()} table={t} busy={busy} />)}
+                        <div className="ktp-review">
+                            <Review title="Отмены без номера приказа" items={preview.missing} />
+                            <Review title="Спорные итоговые" items={preview.finals} />
+                            <Review title="Даты для проверки" items={preview.checks} />
+                        </div>
+                    </>}
                 </div>
-            </>}
+            </div>
             <footer>
                 <button disabled={!course || busy}>Предпросмотр</button>
                 <button name="download" disabled={!preview || busy}>Скачать DOCX</button>

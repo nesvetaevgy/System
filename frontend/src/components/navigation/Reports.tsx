@@ -112,43 +112,47 @@ function Report(props: Selection & { kind: string, close: () => void }) {
 
     return <Window98 title={`${name} · ${year}/${year + 1}`} cancel={() => !busy && props.close()}>
         <div className="catalog-form performance">
-            <div className="report-filters">
-                <label>Предмет<select disabled={busy} value={subject}
-                    onChange={event => { reset(); setSubject(Number(event.target.value)) }}>
-                    {allSubjects.map(s => <option key={s.pk} value={s.pk}>{s.fields.title}</option>)}
-                </select></label>
-                <label>Период<select disabled={busy} value={period}
-                    onChange={event => { reset(); setPeriod(event.target.value) }}>
-                    {(quarterly ? quarters : [...quarters, 's1', 's2']).map(p =>
-                        <option key={p} value={p}>{p[1]} {p[0] === 's' ? 'семестр' : 'четверть'}</option>)}
-                </select></label>
-                <label>Класс<select disabled={busy} value={group}
-                    onChange={event => { reset(); setGroup(Number(event.target.value)) }}>
-                    <option value="0">Все классы</option>
-                    {available.map(g => <option key={g.pk} value={g.pk}>{g.fields.title}</option>)}
-                </select></label>
+            <div className="report-scroll" tabIndex={0} role="region" aria-label="Содержимое отчёта">
+                <div className="report-body">
+                    <div className="report-filters">
+                        <label>Предмет<select disabled={busy} value={subject}
+                            onChange={event => { reset(); setSubject(Number(event.target.value)) }}>
+                            {allSubjects.map(s => <option key={s.pk} value={s.pk}>{s.fields.title}</option>)}
+                        </select></label>
+                        <label>Период<select disabled={busy} value={period}
+                            onChange={event => { reset(); setPeriod(event.target.value) }}>
+                            {(quarterly ? quarters : [...quarters, 's1', 's2']).map(p =>
+                                <option key={p} value={p}>{p[1]} {p[0] === 's' ? 'семестр' : 'четверть'}</option>)}
+                        </select></label>
+                        <label>Класс<select disabled={busy} value={group}
+                            onChange={event => { reset(); setGroup(Number(event.target.value)) }}>
+                            <option value="0">Все классы</option>
+                            {available.map(g => <option key={g.pk} value={g.pk}>{g.fields.title}</option>)}
+                        </select></label>
+                    </div>
+                    {analysis ? <div>Последняя отмеченная работа четверти. Успеваемость — доля писавших по списку, качество — доля четвёрок и пятёрок среди писавших.</div>
+                        : programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день включительно. Графы этих занятий учитываются независимо от оценок.</div>
+                        : <div>{period[0] === 's' ? 'Семестры для 10–11 классов.' : 'Для 10–11 классов выберите семестр.'}
+                        {' '}Берём средневзвешенный балл без округления. Например, 4,59 даёт 4, а 4,60 даёт 5.</div>}
+                    {!available.length && <div role="alert">Нет классов для выбранного периода.</div>}
+                    {error && <div role="alert">{error}</div>}
+                    {preview && <>
+                        <div>{preview.title}</div>
+                        {!!preview.rows.length && <div className={analysis ? "report-grid analysis-grid" : "report-grid"}>
+                            <table><thead><tr>{(analysis ? analysisHeaders : programs ? programHeaders : headers).map(h => <th key={h}>{h}</th>)}</tr></thead>
+                                <tbody>{preview.rows.map((row, i) => <tr key={i}>
+                                    {row.map((v, j) => <td key={j} className={!analysis && j === 11 && v ? 'missing' : ''}>
+                                        {typeof v === 'number' ? v.toLocaleString('ru-RU') : v}
+                                    </td>)}
+                                </tr>)}</tbody>
+                            </table>
+                        </div>}
+                        {!!preview.notes.length && <div role="status">{programs ? 'Проверьте занятия' : 'Проверьте состав и итоги'}
+                            {preview.notes.map((note, i) => <div key={i}>{note}</div>)}
+                        </div>}
+                    </>}
+                </div>
             </div>
-            {analysis ? <div>Последняя отмеченная работа четверти. Успеваемость — доля писавших по списку, качество — доля четвёрок и пятёрок среди писавших.</div>
-                : programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день включительно. Графы этих занятий учитываются независимо от оценок.</div>
-                : <div>{period[0] === 's' ? 'Семестры для 10–11 классов.' : 'Для 10–11 классов выберите семестр.'}
-                {' '}Берём средневзвешенный балл без округления. Например, 4,59 даёт 4, а 4,60 даёт 5.</div>}
-            {!available.length && <div role="alert">Нет классов для выбранного периода.</div>}
-            {error && <div role="alert">{error}</div>}
-            {preview && <>
-                <div>{preview.title}</div>
-                {!!preview.rows.length && <div className={analysis ? "report-grid analysis-grid" : "report-grid"} tabIndex={0}>
-                    <table><thead><tr>{(analysis ? analysisHeaders : programs ? programHeaders : headers).map(h => <th key={h}>{h}</th>)}</tr></thead>
-                        <tbody>{preview.rows.map((row, i) => <tr key={i}>
-                            {row.map((v, j) => <td key={j} className={!analysis && j === 11 && v ? 'missing' : ''}>
-                                {typeof v === 'number' ? v.toLocaleString('ru-RU') : v}
-                            </td>)}
-                        </tr>)}</tbody>
-                    </table>
-                </div>}
-                {!!preview.notes.length && <div role="status">{programs ? 'Проверьте занятия' : 'Проверьте состав и итоги'}
-                    {preview.notes.map((note, i) => <div key={i}>{note}</div>)}
-                </div>}
-            </>}
             <footer>
                 <button disabled={!available.length || busy} onClick={() => request()}>Предпросмотр</button>
                 <button disabled={!preview?.rows.length || busy} onClick={() => request(preview?.version)}>Скачать {format}</button>

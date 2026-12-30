@@ -197,45 +197,45 @@
 .journal-help button { min-width: 90px; min-height: 36px; cursor: pointer; }
 .journal-help::backdrop, .score-picker::backdrop { background: #0003; }
 .app-status { color: white; }
-#table { scrollbar-width: auto; scrollbar-color: var(--face) white; }
+:is(#table, .report-scroll) { scrollbar-width: auto; scrollbar-color: var(--face) white; }
 @supports selector(::-webkit-scrollbar) {
     /* A non-auto scrollbar-color overrides the native scrollbar pseudo-elements. */
-    #table { --bar-size: 16px; scrollbar-color: auto; }
-    #table::-webkit-scrollbar { width: var(--bar-size); height: var(--bar-size); }
-    #table::-webkit-scrollbar-track { background: repeating-conic-gradient(white 0% 25%, silver 0% 50%) 0 0/2px 2px; }
-    #table::-webkit-scrollbar-thumb {
+    :is(#table, .report-scroll) { --bar-size: 16px; scrollbar-color: auto; }
+    :is(#table, .report-scroll)::-webkit-scrollbar { width: var(--bar-size); height: var(--bar-size); }
+    :is(#table, .report-scroll)::-webkit-scrollbar-track { background: repeating-conic-gradient(white 0% 25%, silver 0% 50%) 0 0/2px 2px; }
+    :is(#table, .report-scroll)::-webkit-scrollbar-thumb {
         min-width: 18px;
         min-height: 18px;
         background: var(--face);
         box-shadow: var(--raised);
     }
-    #table::-webkit-scrollbar-button {
+    :is(#table, .report-scroll)::-webkit-scrollbar-button {
         width: var(--bar-size);
         height: var(--bar-size);
         background: var(--face) center no-repeat;
         box-shadow: var(--raised);
     }
-    #table::-webkit-scrollbar-button:start:increment,
-    #table::-webkit-scrollbar-button:end:decrement { display: none; }
-    #table::-webkit-scrollbar-button:start:decrement,
-    #table::-webkit-scrollbar-button:end:increment { display: block; }
-    #table::-webkit-scrollbar-button:vertical:decrement {
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:start:increment,
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:end:decrement { display: none; }
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:start:decrement,
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:end:increment { display: block; }
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:vertical:decrement {
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath transform='rotate(0 4 4)' d='M3 2h2v1H3zM2 3h4v1H2zM1 4h6v1H1zM0 5h8v1H0z'/%3E%3C/svg%3E");
     }
-    #table::-webkit-scrollbar-button:vertical:increment {
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:vertical:increment {
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath transform='rotate(180 4 4)' d='M3 2h2v1H3zM2 3h4v1H2zM1 4h6v1H1zM0 5h8v1H0z'/%3E%3C/svg%3E");
     }
-    #table::-webkit-scrollbar-button:horizontal:decrement {
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:horizontal:decrement {
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath transform='rotate(270 4 4)' d='M3 2h2v1H3zM2 3h4v1H2zM1 4h6v1H1zM0 5h8v1H0z'/%3E%3C/svg%3E");
     }
-    #table::-webkit-scrollbar-button:horizontal:increment {
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:horizontal:increment {
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath transform='rotate(90 4 4)' d='M3 2h2v1H3zM2 3h4v1H2zM1 4h6v1H1zM0 5h8v1H0z'/%3E%3C/svg%3E");
     }
-    #table::-webkit-scrollbar-button:active { box-shadow: var(--pressed); background-position: 60% 60%; }
-    #table::-webkit-scrollbar-corner { background: var(--face); }
+    :is(#table, .report-scroll)::-webkit-scrollbar-button:active { box-shadow: var(--pressed); background-position: 60% 60%; }
+    :is(#table, .report-scroll)::-webkit-scrollbar-corner { background: var(--face); }
 }
 @media (max-width: 960px) {
-    #table { --bar-size: 12px; }
+    :is(#table, .report-scroll) { --bar-size: 12px; }
     #app { margin: 3px; height: calc(100dvh - 6px); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
     #navigation .window-title button { width: 44px; height: 44px; }
     #navigation .topbar:not(:has(.admin-link)) { display: none; }
