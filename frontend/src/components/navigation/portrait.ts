@@ -1,3 +1,5 @@
+import { portraitMotion, rotation } from './portraitMotion'
+
 // Orthographic portrait. Model coordinates are in logical pixels, +Z faces the viewer.
 type Vec = [number, number, number]
 type Surface = (u: number, v: number) => Vec
@@ -166,12 +168,9 @@ function renderer(ctx: CanvasRenderingContext2D) {
         }
     }
 
-    return (t: number) => {
+    return ({ yaw, roll, pitch }: ReturnType<typeof rotation>) => {
         pixels.set(grid.data)
         depth.fill(-Infinity)
-        const yaw = 0.27 + 0.43 * sin(0.52 * t)
-        const roll = -0.11 + 0.045 * sin(0.7 * t)
-        const pitch = 0.085 + 0.045 * cos(0.65 * t)
         const c = cos(yaw), s = sin(yaw), a = cos(roll), b = sin(roll)
         const f = cos(pitch), g = sin(pitch)
         for (const p of points) {
@@ -192,24 +191,38 @@ function renderer(ctx: CanvasRenderingContext2D) {
 export function animate(ctx: CanvasRenderingContext2D) {
     const draw = renderer(ctx)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const start = performance.now()
+    let motion = portraitMotion(performance.now())
+    function follow(event: PointerEvent) {
+        if (event.pointerType !== 'mouse') return
+        const { left, top, width, height } = ctx.canvas.getBoundingClientRect()
+        if (!width || !height) return
+        motion.move((event.clientX - left) / width - 0.5, (event.clientY - top) / height - 0.5, performance.now())
+    }
     let frame = 0, last = -Infinity
     function paint(now: number) {
         if (now - last >= 32) {
-            draw((now - start) / 1000)
+            draw(motion.sample(now))
             last = now
         }
         frame = requestAnimationFrame(paint)
     }
-    function update() {
+    function stop() {
         cancelAnimationFrame(frame)
-        if (reduced.matches) draw(0)
-        else paint(performance.now())
+        document.removeEventListener('pointermove', follow, true)
+    }
+    function update() {
+        stop()
+        if (reduced.matches) return draw(rotation(0))
+        document.addEventListener('pointermove', follow, { capture: true, passive: true })
+        const now = performance.now()
+        motion = portraitMotion(now)
+        last = -Infinity
+        paint(now)
     }
     update()
     reduced.addEventListener('change', update)
     return () => {
         reduced.removeEventListener('change', update)
-        cancelAnimationFrame(frame)
+        stop()
     }
 }
