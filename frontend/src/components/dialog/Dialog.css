@@ -245,6 +245,8 @@
     font: var(--size-body)/1.4 var(--font-ui);
 }
 .input-checkbox, .file-cross { cursor: pointer; }
+.analysis-topics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; overflow-wrap: anywhere; }
+.analysis-topics .selector-text { white-space: normal; }
 .selector-text {
     display: flex;
     flex-direction: column;

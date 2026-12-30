@@ -104,6 +104,7 @@ def remove_columns(rows, group, subject, saved):
         check(row['group'] == group and row['subject'] == subject)
         check(lesson and lesson.pk in remaining and owners[graph.pk] == [lesson.pk])
         check(lesson.date.isoformat() == row['date'] and Graph.display_label(graph.label) == row['label'])
+        check(not graph.in_analysis and not graph.problem_topics)
         check(not graph.note and not graph.critics and marks[graph.pk] == row['before'])
         if marks[graph.pk]:
             check(not Freeze.blocked(group, lesson.date).filter(student_id__in=marks[graph.pk]).exists())

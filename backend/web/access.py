@@ -20,7 +20,7 @@ PUBLIC_HOST = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ngrok-free\.(?:
 ADMIN = ('/admin/', '/static/admin/', '/static/django_jsonform/')
 DESKTOP_ONLY = {'/interface/dnevnik', '/interface/yandex_export', '/interface/catalog_access',
                 '/interface/change_catalog', '/interface/backup', '/interface/materials', '/interface/performance',
-                '/interface/programs'}
+                '/interface/programs', '/interface/analysis', '/interface/graph_analysis'}
 SESSION_AGE = 8 * 60 * 60
 MAX_ATTEMPTS = 5
 WINDOW = 60

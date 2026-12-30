@@ -7,6 +7,7 @@ import { Window98 } from '../dialog/Window98'
 import './Reports.css'
 
 interface Selection {
+    selectedClassPk: number
     selectedSubjectPk: number
     year: number
     selectedQuarter: number
@@ -20,6 +21,8 @@ interface Preview {
     version: string
 }
 
+const analysisHeaders = ['Класс', 'В списке', 'Писали', '5', '4', '3', '2 и Ф. И.', 'Успеваемость',
+    'Качество обучения', 'Проблемные темы', 'Самый низкий результат', 'Работа']
 const quarters = ['q1', 'q2', 'q3', 'q4']
 const programHeaders = ['№', 'Класс', 'Часов по плану', 'Дано', '% выполнения', 'Практическая часть']
 const headers = ['Класс', 'Период', 'Учеников', 'Отл', 'Хор', 'Уд', 'Неуд', 'Н/А', 'ОСВ', 'ЗЧ', 'НЗ',
@@ -27,7 +30,7 @@ const headers = ['Класс', 'Период', 'Учеников', 'Отл', 'Х
 
 export default function Reports(props: Selection) {
     const [anchor, setAnchor] = useState<HTMLButtonElement>()
-    const [open, setOpen] = useState<'programs' | 'performance'>()
+    const [open, setOpen] = useState<'programs' | 'performance' | 'analysis'>()
     return <>
         <button className="button backup-trigger file-action" aria-haspopup="dialog"
             onClick={event => setAnchor(event.currentTarget)}>
@@ -40,28 +43,30 @@ export default function Reports(props: Selection) {
             <div className="catalog-form report-menu">
                 <button data-initial onClick={() => { setAnchor(undefined); setOpen('performance') }}>Успеваемость</button>
                 <button onClick={() => { setAnchor(undefined); setOpen('programs') }}>Выполнение программ</button>
-                <button disabled>Анализ контрольных работ</button>
+                <button onClick={() => { setAnchor(undefined); setOpen('analysis') }}>Анализ контрольных работ</button>
                 <button disabled>КТП</button>
             </div>
         </Window98>}
-        {open && <Report {...props} programs={open === 'programs'} close={() => setOpen(undefined)} />}
+        {open && <Report {...props} kind={open} close={() => setOpen(undefined)} />}
     </>
 }
 
-function Report(props: Selection & { programs: boolean, close: () => void }) {
-    const { programs } = props
-    const name = programs ? 'Выполнение программ' : 'Успеваемость'
-    const format = programs ? 'XLSX' : 'DOCX'
+function Report(props: Selection & { kind: string, close: () => void }) {
+    const programs = props.kind === 'programs'
+    const analysis = props.kind === 'analysis'
+    const quarterly = programs || analysis
+    const name = analysis ? 'Анализ контрольных работ' : programs ? 'Выполнение программ' : 'Успеваемость'
+    const format = quarterly ? 'XLSX' : 'DOCX'
     const { allClasses, allSubjects } = useJournal()
     const [subject, setSubject] = useState(props.selectedSubjectPk)
-    const [period, setPeriod] = useState(programs ? `q${props.selectedQuarter}` : props.period)
-    const [group, setGroup] = useState(0)
+    const [period, setPeriod] = useState(quarterly ? `q${props.selectedQuarter}` : props.period)
+    const [group, setGroup] = useState(analysis ? props.selectedClassPk : 0)
     const [preview, setPreview] = useState<Preview>()
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
     const course = allSubjects.find(item => item.pk === subject)
     const groups = allClasses.filter(item => course?.fields.classes_pk.includes(item.pk))
-    const available = programs ? groups : groups.filter(item => periodFor(item.fields.title, 1)[0] === period[0])
+    const available = quarterly ? groups : groups.filter(item => periodFor(item.fields.title, 1)[0] === period[0])
     const year = props.year
 
     function reset() {
@@ -80,7 +85,7 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
                 body.set('version', version)
                 body.set('format', output.toLowerCase())
             }
-            const response = await fetch(programs ? '/interface/programs' : '/interface/performance', {
+            const response = await fetch(`/interface/${props.kind}`, {
                 method: 'POST', headers: { 'X-CSRFToken': csrfToken() }, body,
             })
             checkSession(response.status)
@@ -112,7 +117,7 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
                 </select></label>
                 <label>Период<select disabled={busy} value={period}
                     onChange={event => { reset(); setPeriod(event.target.value) }}>
-                    {(programs ? quarters : [...quarters, 's1', 's2']).map(p =>
+                    {(quarterly ? quarters : [...quarters, 's1', 's2']).map(p =>
                         <option key={p} value={p}>{p[1]} {p[0] === 's' ? 'семестр' : 'четверть'}</option>)}
                 </select></label>
                 <label>Класс<select disabled={busy} value={group}
@@ -121,30 +126,31 @@ function Report(props: Selection & { programs: boolean, close: () => void }) {
                     {available.map(g => <option key={g.pk} value={g.pk}>{g.fields.title}</option>)}
                 </select></label>
             </div>
-            {programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день включительно. Графы этих занятий учитываются независимо от оценок.</div>
+            {analysis ? <div>Последняя отмеченная работа четверти. Успеваемость — доля писавших по списку, качество — доля четвёрок и пятёрок среди писавших.</div>
+                : programs ? <div>План включает отмены. В «Дано» входят неотменённые занятия по сегодняшний день включительно. Графы этих занятий учитываются независимо от оценок.</div>
                 : <div>{period[0] === 's' ? 'Семестры для 10–11 классов.' : 'Для 10–11 классов выберите семестр.'}
                 {' '}Берём средневзвешенный балл без округления. Например, 4,59 даёт 4, а 4,60 даёт 5.</div>}
             {!available.length && <div role="alert">Нет классов для выбранного периода.</div>}
             {error && <div role="alert">{error}</div>}
             {preview && <>
                 <div>{preview.title}</div>
-                <div className="report-grid" tabIndex={0}>
-                    <table><thead><tr>{(programs ? programHeaders : headers).map(h => <th key={h}>{h}</th>)}</tr></thead>
+                {!!preview.rows.length && <div className={analysis ? "report-grid analysis-grid" : "report-grid"} tabIndex={0}>
+                    <table><thead><tr>{(analysis ? analysisHeaders : programs ? programHeaders : headers).map(h => <th key={h}>{h}</th>)}</tr></thead>
                         <tbody>{preview.rows.map((row, i) => <tr key={i}>
-                            {row.map((v, j) => <td key={j} className={j === 11 && v ? 'missing' : ''}>
+                            {row.map((v, j) => <td key={j} className={!analysis && j === 11 && v ? 'missing' : ''}>
                                 {typeof v === 'number' ? v.toLocaleString('ru-RU') : v}
                             </td>)}
                         </tr>)}</tbody>
                     </table>
-                </div>
+                </div>}
                 {!!preview.notes.length && <div role="status">{programs ? 'Проверьте занятия' : 'Проверьте состав и итоги'}
                     {preview.notes.map((note, i) => <div key={i}>{note}</div>)}
                 </div>}
             </>}
             <footer>
                 <button disabled={!available.length || busy} onClick={() => request()}>Предпросмотр</button>
-                <button disabled={!preview || busy} onClick={() => request(preview?.version)}>Скачать {format}</button>
-                <button disabled={!preview || busy} onClick={() => request(preview?.version, 'PDF')}>Скачать PDF</button>
+                <button disabled={!preview?.rows.length || busy} onClick={() => request(preview?.version)}>Скачать {format}</button>
+                {!analysis && <button disabled={!preview || busy} onClick={() => request(preview?.version, 'PDF')}>Скачать PDF</button>}
             </footer>
         </div>
     </Window98>

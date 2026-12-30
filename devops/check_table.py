@@ -85,7 +85,8 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
-                 '/interface/backup', '/interface/materials', '/interface/performance', '/interface/programs'):
+                 '/interface/backup', '/interface/materials', '/interface/performance', '/interface/programs',
+                 '/interface/analysis', '/interface/graph_analysis'):
         probe(18086, path, 404)
 
 
@@ -204,6 +205,30 @@ for grade in '45545':
             page.reload()
             click('1 четверть')
             expect(page.locator('.mean').first).to_have_text('4,60')
+            header = page.locator('.table-graph_label').filter(has_text='ОТВ').first
+            header.click()
+            include = page.get_by_role('checkbox', name='Учитывать в анализе контрольных работ')
+            topic = page.get_by_role('checkbox', name='Другая тема')
+            include.click()
+            topic.click()
+            expect(topic).to_be_checked()
+            page.locator('#dialog-big').get_by_label('Закрыть').click()
+            header.click()
+            expect(topic).to_be_checked()
+            page.locator('#dialog-big').get_by_label('Закрыть').click()
+            click('Отчеты')
+            click('Анализ контрольных работ')
+            click('Предпросмотр')
+            report = page.locator('.performance')
+            expect(report.locator('tbody tr')).to_have_count(1)
+            expect(report.locator('tbody td').nth(9)).to_have_text('1) Другая тема')
+            with page.expect_download() as analysis:
+                click('Скачать XLSX')
+            with ZipFile(analysis.value.path()) as book:
+                cells = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml')).findall('.//{*}row')[-1]
+                self.assertEqual(cells[4].findtext('{*}v'), '1')
+                self.assertEqual(cells[9].findtext('{*}is/{*}t'), '1) Другая тема')
+            page.get_by_role('dialog').get_by_label('Закрыть').click()
             expect(page.locator('.top-actions > .admin-link:last-child')).to_be_visible()
             click('Выгрузить материалы')
             expect(page.get_by_role('combobox', name='Четверть', exact=True)).to_have_value('q1')
@@ -570,6 +595,8 @@ for grade in '45545':
                 pk = params['student_pk']
                 return route.fulfill(json={'ok': True, 'result': dict(pk=pk, student_id=pk, cancelled=False,
                                                                       note=params.get('value', ''))})
+            if request.url == ORIGIN + '/interface/graph_analysis':
+                return route.fulfill(json={'ok': True, 'result': dict(included=False, topics=[], selected=[])})
             if request.url in (ORIGIN + '/interface/update_lesson_description', ORIGIN + '/interface/update_graph_label'):
                 return route.fulfill(json={'ok': True, 'result': None})
             if request.url in (ORIGIN + '/login/', ORIGIN + '/logout/', ORIGIN + '/interface/memo_docx'):

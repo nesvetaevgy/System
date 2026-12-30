@@ -350,7 +350,7 @@ export function preview(tables: Source[], local: Local, mappings: Record<string,
                 !sourceLabels.has(graphLabel(label) ?? label)
             if (extra) {
                 if (!roster.students.some(row => scores[row.pk] && frozen(row.fields, class_pk, date)) &&
-                    owners.get(pk) === 1 && !note && !files_pk.length && !has_criteria &&
+                    owners.get(pk) === 1 && !note && !files_pk.length && !has_criteria && !allGraphs[pk].analysis_protected &&
                     Object.values(scores).every(cell => !cell.note && /^[НПБДО-]?$/i.test(cell.score))) {
                     removals.push({ lesson: lesson.pk, group: class_pk, subject: subject_pk, date: isoDate(date),
                         label, graph: pk, before: Object.fromEntries(Object.entries(scores).map(([id, cell]) =>

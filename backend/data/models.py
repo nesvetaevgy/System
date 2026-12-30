@@ -249,6 +249,8 @@ class Graph(models.Model):
     scores_pk = models.ManyToManyField(to=Score, blank=True)
     files_pk = models.ManyToManyField(to=File, blank=True)
     critics = models.JSONField(default=list, blank=True)
+    in_analysis = models.BooleanField(default=False, editable=False)
+    problem_topics = models.JSONField(default=list, editable=False)
     note = models.TextField(blank=True)
     # Legacy column kept for compatibility with existing databases; weight comes from WorkWeight.
     weight = weight_field()

@@ -67,6 +67,7 @@ export interface Graph {
         label: string
         weight?: number
         has_criteria?: boolean
+        analysis_protected?: boolean
         scores: Record<Pk, Cell>
         files_pk: Pk[]
         note: string

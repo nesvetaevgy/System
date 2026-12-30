@@ -132,12 +132,14 @@ def graph_records(linked=None):
         pk: {
             'label': Graph.display_label(label),
             'has_criteria': bool(critics),
+            'analysis_protected': included or bool(topics),
             'weight': float(WorkWeight.for_label(label, weights)),
             'note': note,
             'files_pk': [],
             'scores': {},
         }
-        for pk, label, note, critics in Graph.objects.filter(pk__in=linked).values_list('pk', 'label', 'note', 'critics')
+        for pk, label, note, critics, included, topics in Graph.objects.filter(pk__in=linked).values_list(
+            'pk', 'label', 'note', 'critics', 'in_analysis', 'problem_topics')
     }
     if not graphs:
         return {}

@@ -7,6 +7,7 @@ from .dnevnik import dnevnik
 from .memo import memo_docx, memo_profile
 from .materials import materials
 from . import programs
+from .analysis import analysis, graph_analysis
 from .performance import performance
 from .yandex import yandex_export
 
@@ -23,6 +24,8 @@ urlpatterns = [
     path('memo_docx', memo_docx),
     path('materials', materials),
     path('performance', performance),
+    path('analysis', analysis),
+    path('graph_analysis', graph_analysis),
     path('programs', performance, dict(build=programs.report, export=programs.xlsx,
                                       mime=programs.MIME, filename='programs.xlsx')),
     path('memo_profile', memo_profile),

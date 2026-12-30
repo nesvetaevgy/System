@@ -11,6 +11,12 @@
 .report-grid th { position: sticky; top: 0; background: var(--face); box-shadow: var(--raised); z-index: 1; }
 .report-grid th:first-child { z-index: 2; }
 .report-grid .missing { background: #fff1ad; }
+.analysis-grid td:is(:nth-child(7), :nth-child(10), :nth-child(11)) {
+    white-space: pre-wrap;
+    min-width: 180px;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
 .performance footer { flex-wrap: wrap; }
 @media (max-width: 600px) {
     .performance :is(button, select), .report-menu button { min-height: 44px; }
