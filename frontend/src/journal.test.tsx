@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import axios from 'axios'
 import App from './App'
+import { InputDate } from './components/dialog/InputDate'
 import { JournalProvider } from './useJournal'
 
 jest.mock('axios', () => ({ get: jest.fn(), post: jest.fn() }))
@@ -450,6 +451,19 @@ test('причина переноса сохраняется отдельно и
     fireEvent.click(screen.getByText('10.09'))
     expect(screen.getByDisplayValue('Изменение расписания')).toBeTruthy()
     expect(axios.post).toHaveBeenCalledTimes(1)
+})
+
+test('календарь выгрузки ограничивает выбор диапазоном включительно при смене месяца', () => {
+    const change = jest.fn()
+    render(<InputDate label="С" defaultValue="2026-09-10" min="2026-09-10" max="2026-10-04" onChange={change} />)
+    fireEvent.click(screen.getByLabelText('С'))
+    expect(screen.getByLabelText('09.09.2026')).toHaveProperty('disabled', true)
+    expect(screen.getByLabelText('10.09.2026')).toHaveProperty('disabled', false)
+    fireEvent.click(screen.getByLabelText('Следующий месяц'))
+    expect(screen.getByLabelText('05.10.2026')).toHaveProperty('disabled', true)
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('04.10.2026'))
+    expect(change).toHaveBeenCalledWith('2026-10-04')
 })
 
 test('календарь не меняет занятие до выбора даты и сохраняет високосный день', async () => {

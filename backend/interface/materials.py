@@ -15,7 +15,7 @@ from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from data.models import Class, FinalGrade, Lesson
+from data.models import Class, FinalGrade, Lesson, Student
 from .catalog import grant_key
 
 
@@ -48,9 +48,18 @@ def lesson_text(lesson, archive, folder):
     for graph in lesson.graphs_pk.order_by('pk'):
         copy_files(f'Графа {graph.pk}', graph.files_pk)
     copy_files('Файлы ДЗ', lesson.homework_files_pk)
-    entries = lesson.lessonpenalty_set.filter(cancelled=False).select_related('student').order_by('pk')
-    observations = [f'{e.student.lastname} {e.student.firstname} — {e.note or "причина не указана"}'
-                    for e in entries]
+    # Match LessonWork's draft selection, including additional group memberships.
+    roster = Student.roster(lesson.class_pk_id, lesson.subject_pk_id)
+    entries = lesson.lessonpenalty_set.filter(cancelled=False, student__in=roster).select_related('student').order_by('pk')
+    reasons = {}
+    for entry in entries:
+        notes = reasons.setdefault(entry.student, [])
+        if entry.note.strip():
+            notes.append(entry.note.strip())
+    observations = [
+        f'{student.lastname} {student.firstname} — ' + ('\n'.join(notes) or 'причина не указана')
+        for student, notes in reasons.items()
+    ]
     memo = 'сформирована\n' + '\n'.join(memos) if memos else 'нет файла'
 
     def field(label, value):

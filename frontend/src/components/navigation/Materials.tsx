@@ -4,6 +4,7 @@ import { checkSession, csrfToken } from '../../session'
 import { useJournal } from '../../useJournal'
 import { finishEdits } from '../../utils'
 import { Window98 } from '../dialog/Window98'
+import { InputDate } from '../dialog/InputDate'
 
 interface Selection {
     selectedSubjectPk: number
@@ -23,6 +24,17 @@ export default function Materials(props: Selection) {
             Выгрузить материалы
         </button>
         {open && <MaterialsDialog {...props} close={() => setOpen(false)} />}
+    </>
+}
+
+function DateRange({ min, max, busy }: { min: string, max: string, busy: boolean }) {
+    const [start, setStart] = useState(min)
+    const [end, setEnd] = useState(max)
+    return <>
+        <label>С<InputDate label="С" defaultValue={start} onChange={setStart} min={min} max={end} disabled={busy} /></label>
+        <label>По<InputDate label="По" defaultValue={end} onChange={setEnd} min={start} max={max} disabled={busy} /></label>
+        <input type="hidden" name="start" value={start} />
+        <input type="hidden" name="end" value={end} />
     </>
 }
 
@@ -90,8 +102,7 @@ function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, y
                     <option key={p} value={p}>{p[1]}</option>)}
             </select></label>
             {dates.length ? <>
-                <label>С<input key={'s' + period} type="date" name="start" min={min} max={max} defaultValue={min} required /></label>
-                <label>По<input key={'e' + period} type="date" name="end" min={min} max={max} defaultValue={max} required /></label>
+                <DateRange key={period} min={min} max={max} busy={busy} />
                 <div>ZIP для проверки содержит личные данные. Храните его в защищённом месте.</div>
                 {login && <>
                     <label>Имя пользователя<input required name="username" autoComplete="username" /></label>

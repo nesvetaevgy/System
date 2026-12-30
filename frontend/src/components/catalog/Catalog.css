@@ -22,7 +22,16 @@
     box-shadow: var(--pressed);
     font: 16px var(--font-ui);
 }
-.catalog-form input:is([name=title], [name=lastname], [name=firstname], [name=patronymic], [type=date]) {
+.win98 .catalog-form .input-date {
+    width: 100%;
+    max-width: 100%;
+    height: 42px;
+    background: white;
+    box-shadow: var(--pressed);
+}
+.catalog-form .input-date span { height: 100%; }
+.calendar98 .calendar-grid button:disabled { color: gray; background: #eee; }
+.win98 .catalog-form .input-date, .catalog-form input:is([name=title], [name=lastname], [name=firstname], [name=patronymic], [type=date]) {
     box-sizing: border-box;
     padding: 8px 12px;
 }

@@ -344,6 +344,13 @@ for grade in '45545':
                 const gap = el.getBoundingClientRect().left - el.previousElementSibling.getBoundingClientRect().right
                 return gap >= 0 && gap <= 20
             }"""))
+            for surname in ('Участник', 'Сторонний'):
+                click('Добавить ученика')
+                fill_field('Фамилия', surname)
+                fill_field('Имя', 'Тест')
+                fill_field('Отчество', 'Тестович')
+                click('Сохранить')
+                expect(row.filter(has_text=surname)).to_be_visible()
             click('Добавить занятие')
             editor = page.locator('#dialog-big')
             editor.get_by_placeholder('Описание занятия').fill('Материалы тестового урока')
@@ -353,9 +360,12 @@ for grade in '45545':
             expect(editor.get_by_role('link', name='demo.txt')).to_be_visible()
             page.route('**/interface/memo_profile', lambda route: route.fulfill(json={'ok': True, 'result': {
                 'teacher': 'Тестовый Учитель', 'school': 'Школа', 'director': 'Директор', 'signature': 'Подпись'}}))
-            editor.get_by_label('Ученик №1').select_option(index=1)
-            editor.get_by_label('Причина №1').fill('Тестовая причина')
-            editor.get_by_label('Причина №1').blur()
+            for i, surname in enumerate(('Пример', 'Участник'), 1):
+                picker = editor.get_by_label(f'Ученик №{i}')
+                picker.select_option(value=picker.locator('option').filter(has_text=surname).get_attribute('value'))
+                reason = editor.get_by_label(f'Причина №{i}')
+                reason.fill(f'Тестовая причина {i}')
+                reason.blur()
             editor.get_by_text('Написать докладную').click()
             memo = page.get_by_role('dialog', name='Черновик докладной')
             expect(memo).to_be_visible()
@@ -381,8 +391,14 @@ for grade in '45545':
                     self.assertTrue(field.evaluate("""el => {
                         const rect = el.getBoundingClientRect()
                         return rect.left >= 0 && rect.right <= innerWidth &&
-                            el.scrollWidth <= el.clientWidth && !!el.value
+                            el.scrollWidth <= el.clientWidth && !!el.textContent
                     }"""))
+                    field.click()
+                    calendar = page.get_by_role('dialog', name='Выбор даты')
+                    expect(calendar).to_be_in_viewport(ratio=1)
+                    expect(calendar.locator('.calendar-grid button:disabled')).to_have_count(41)
+                    calendar.locator('.calendar-grid button:enabled').click()
+                    expect(calendar).to_have_count(0)
             with page.expect_download() as downloaded:
                 click('Скачать ZIP')
             with ZipFile(downloaded.value.path()) as materials:
@@ -392,7 +408,12 @@ for grade in '45545':
                 self.assertFalse(any(p.endswith('.html') for p in materials.namelist()))
                 text = materials.read(next(p for p in materials.namelist() if p.endswith('/Занятие.txt'))).decode()
                 self.assertIn('Материалы тестового урока', text)
-                self.assertIn('Пример Новый — Тестовая причина', text)
+                with ZipFile(document.value.path()) as doc:
+                    body = ''.join(ElementTree.fromstring(doc.read('word/document.xml')).itertext())
+                for i, name in enumerate(('Пример Новый', 'Участник Тест'), 1):
+                    self.assertIn(f'{name} — Тестовая причина {i}', text)
+                    self.assertIn(name, body)
+                self.assertNotIn('Сторонний', text + body)
                 memo_name = next(p for p in materials.namelist() if p.endswith('.docx')).split('/')[-1]
                 self.assertIn('Докладная: сформирована\n' + memo_name, text)
                 self.assertEqual(text.count(memo_name), 1)

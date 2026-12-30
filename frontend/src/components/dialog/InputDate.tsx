@@ -17,7 +17,14 @@ function shiftMonth(date: Date, count: number) {
     return first
 }
 
-export function InputDate({ defaultValue, onChange }: { defaultValue: string, onChange: (value: string) => void }) {
+export function InputDate({ defaultValue, onChange, label = 'Дата занятия', min, max, disabled }: {
+    defaultValue: string
+    onChange: (value: string) => void
+    label?: string
+    min?: string
+    max?: string
+    disabled?: boolean
+}) {
     const [anchor, setAnchor] = useState<HTMLButtonElement>()
     const [cursor, setCursor] = useState(() => new Date(defaultValue))
     const [yearText, setYearText] = useState('')
@@ -29,8 +36,13 @@ export function InputDate({ defaultValue, onChange }: { defaultValue: string, on
     const start = new Date(cursor)
     start.setUTCDate(1)
     start.setUTCDate(1 - (start.getUTCDay() + 6) % 7)
+    function outside(day: Date) {
+        return !!((min && iso(day) < min) || (max && iso(day) > max))
+    }
     function move(next: Date) {
         if (next.getUTCFullYear() < 1 || next.getUTCFullYear() > 9999) return
+        if (min && iso(next) < min) next = new Date(min)
+        if (max && iso(next) > max) next = new Date(max)
         setCursor(next)
         setYearText(String(next.getUTCFullYear()))
     }
@@ -51,7 +63,7 @@ export function InputDate({ defaultValue, onChange }: { defaultValue: string, on
         requestAnimationFrame(() => active.current?.focus())
     }
     return <>
-        <button type="button" className="input-date" aria-label="Дата занятия" aria-expanded={!!anchor}
+        <button type="button" className="input-date" aria-label={label} disabled={disabled} aria-expanded={!!anchor}
             aria-haspopup="dialog" onClick={event => {
                 move(new Date(defaultValue))
                 setAnchor(event.currentTarget)
@@ -83,14 +95,14 @@ export function InputDate({ defaultValue, onChange }: { defaultValue: string, on
                     return <button type="button" key={i} ref={focused ? active : undefined}
                         data-initial={focused || undefined} tabIndex={focused ? 0 : -1}
                         data-outside={day.getUTCMonth() !== month || undefined}
-                        disabled={day.getUTCFullYear() < 1 || day.getUTCFullYear() > 9999}
+                        disabled={day.getUTCFullYear() < 1 || day.getUTCFullYear() > 9999 || outside(day)}
                         aria-current={iso(day) === iso(today) ? 'date' : undefined}
                         aria-pressed={iso(day) === defaultValue} aria-label={display(day)}
                         onClick={() => choose(day)}>{day.getUTCDate()}</button>
                 })}
             </div>
             <footer>
-                <button type="button" onClick={() => choose(today)}>Сегодня</button>
+                <button type="button" disabled={outside(today)} onClick={() => choose(today)}>Сегодня</button>
                 <button type="button" onClick={() => setAnchor(undefined)}>Отмена</button>
             </footer>
         </Window98>}

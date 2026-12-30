@@ -41,7 +41,10 @@ class MaterialsTests(SignedInJournal, TestCase):
         for name, note, cancelled in [('Анна', 'Причина 1', False), ('Иван', 'Причина 2', False),
                                       ('Олег', 'Отменённая запись', True)]:
             pupil = Student.objects.create(class_pk=group, lastname='Пример', firstname=name, contacts=[])
+            pupil.subjects_pk.add(subject)
             LessonPenalty.objects.create(student=pupil, lesson=lesson, note=note, cancelled=cancelled)
+        outside = Student.objects.create(class_pk=group, lastname='Другой', firstname='Предмет', contacts=[])
+        LessonPenalty.objects.create(student=outside, lesson=lesson, note='Нет в списке редактора')
         memo = 'Докладная_11.10.2026_abC1234.docx'
         for relation, name in [(lesson.files_pk, memo), (lesson.files_pk, 'пример.txt'),
                                (lesson.homework_files_pk, 'задача.pdf')]:
