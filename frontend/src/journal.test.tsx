@@ -208,7 +208,7 @@ test('куб открывает модель только на время пок
         fireEvent.click(cube)
         fireEvent.keyDown(document.body, { key: 'Escape' })
         fireEvent.click(document.body)
-        expect(screen.getByRole('img', { name: 'Каркасная модель Пеппы' })).toBeTruthy()
+        expect(screen.getByRole('img', { name: 'Объёмный портрет Пеппы' })).toBeTruthy()
         fireEvent.click(screen.getByRole('button', { name: 'Закрыть Пеппу' }))
         expect(screen.queryByRole('complementary', { name: 'Пеппа' })).toBeNull()
     } finally {
