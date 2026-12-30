@@ -33,7 +33,7 @@ class AnalysisTests(SignedInJournal, TestCase):
 
     def lesson(self, day, topic='', quarter=1, **fields):
         return Lesson.objects.create(subject_pk=self.subject, class_pk=self.group, quarter=quarter,
-                                     date=date(2026, 9, day), theme_fact=topic, **fields)
+                                     date=date(2026, 9, day), theme=topic, **fields)
 
     def report(self, **params):
         values = dict(year=2026, subject=self.subject.pk, group=0, period='q1')
@@ -48,18 +48,19 @@ class AnalysisTests(SignedInJournal, TestCase):
         first = self.lesson(2, 'Первая').graphs_pk.create(label='КР', in_analysis=True)
         self.assertEqual(self.edit(first).json()['result']['topics'], ['Старая', 'Первая'])
         self.lesson(3, 'Пропуск', description='оТмена')
-        self.lesson(4, 'Факт', theme='План', transfer_reason='Перенос')
-        self.lesson(5, ' факт ')
+        self.lesson(4, 'План', theme_fact='Факт', transfer_reason='Перенос')
+        self.lesson(5, ' план ')
         self.lesson(6, 'Не здесь', quarter=2)
-        self.lesson(7, theme='Только план')
+        self.lesson(7, '  ', theme_fact='Только факт')
         current = self.lesson(8, 'Текст & <тема>').graphs_pk.create(label='ОТВ')
         self.lesson(9, 'Позже').graphs_pk.create(label='КР')
         self.lesson(10, 'Отмена').graphs_pk.create(label='КР', in_analysis=True)
         self.lesson(21).graphs_pk.create(label='КР', in_analysis=True)
         state = self.edit(current).json()['result']
         state = self.edit(current, version=state['version'], included=True).json()['result']
-        self.assertEqual(state['topics'], ['Факт', 'Текст & <тема>'])
-        self.assertEqual(self.edit(current, version=state['version'], selected=['План']).status_code, 400)
+        self.assertEqual(state['topics'], ['План', 'Текст & <тема>'])
+        self.assertEqual(state['notice'], 'Не заполнено поле «Тема по программе»: 07.09.')
+        self.assertEqual(self.edit(current, version=state['version'], selected=['Факт']).status_code, 400)
         self.edit(current, version=state['version'], selected=state['topics'])
         self.assertEqual(self.edit(current).json()['result']['selected'], state['topics'])
         for pupil, value in zip(self.people, ['2', '2', '5', '4', 'Н', '']):
@@ -70,7 +71,7 @@ class AnalysisTests(SignedInJournal, TestCase):
         row = data['rows'][0]
         self.assertEqual(row[:6], ['6А', 6, 4, 1, 1, 0])
         self.assertEqual(row[6], '2: Пример0 Тест, Пример1 Тест')
-        self.assertEqual(row[7:11], ['66,67%', '50,00%', '1) Факт\n2) Текст & <тема>', row[6][3:]])
+        self.assertEqual(row[7:11], ['66,67%', '50,00%', '1) План\n2) Текст & <тема>', row[6][3:]])
         with ZipFile(BytesIO(self.report(version=data['version'], format='xlsx').content)) as book:
             cells = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml')).findall('.//{*}row')[-1]
             self.assertEqual(cells[7].findtext('{*}f'), 'C4/B4')

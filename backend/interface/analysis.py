@@ -42,6 +42,7 @@ def marked(lessons):
 
 def options(lessons, links, lesson, graph):
     topics = {}
+    missing = []
     if lesson not in lessons:
         return [], 'Занятие отменено или ещё не проведено.'
     if any(n > 1 for n in Counter(l.date for l in lessons if l.date == lesson.date or
@@ -53,14 +54,19 @@ def options(lessons, links, lesson, graph):
                        .values_list('graph_id', flat=True))
             if any(g.pk in ids[:ids.index(graph.pk)] for g in links[item.pk]):
                 topics.clear()
-        topic = ' '.join(item.theme_fact.split())
+                missing.clear()
+        topic = ' '.join(item.theme.split())
         if topic:
             topics.setdefault(topic.casefold(), topic)
+        else:
+            missing.append(item.date.strftime('%d.%m'))
         if item == lesson:
             break
         if links[item.pk]:
             topics.clear()
-    return list(topics.values()), ''
+            missing.clear()
+    notice = 'Не заполнено поле «Тема по программе»: ' + ', '.join(missing) + '.' if missing else ''
+    return list(topics.values()), notice
 
 
 def editor_state(lesson, graph):

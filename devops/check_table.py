@@ -197,7 +197,7 @@ year = date.today().year - (date.today().month < 9)
 group, pupil, subject = Class.objects.get(title='6В'), Student.objects.get(), Subject.objects.get()
 FinalGrade.objects.create(class_pk=group, subject_pk=subject, student_pk=pupil, year=year, period='q1', grade=2)
 lesson = Lesson.objects.create(class_pk=group, subject_pk=subject, date=date(year, 9, 1), quarter=1,
-                               theme='Программная тема', theme_fact='Другая тема')
+                               theme='', theme_fact='Другая тема')
 lesson.graphs_pk.create(label='П/Р')
 for grade in '45545':
     lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=pupil, score=grade)
@@ -208,8 +208,17 @@ for grade in '45545':
             header = page.locator('.table-graph_label').filter(has_text='ОТВ').first
             header.click()
             include = page.get_by_role('checkbox', name='Учитывать в анализе контрольных работ')
-            topic = page.get_by_role('checkbox', name='Другая тема')
+            topic = page.get_by_role('checkbox', name='Программная тема')
             include.click()
+            expect(page.get_by_text('Не заполнено поле «Тема по программе»: 01.09.')).to_be_visible()
+            expect(page.get_by_role('checkbox', name='Другая тема')).to_have_count(0)
+            page.locator('#dialog-big').get_by_label('Закрыть').click()
+            page.locator('.table-lesson_date').first.click()
+            page.get_by_placeholder('Тема по программе', exact=True).fill('Программная тема')
+            page.locator('#dialog-big').get_by_label('Закрыть').click()
+            header.click()
+            expect(topic).to_be_visible()
+            expect(page.get_by_role('checkbox', name='Другая тема')).to_have_count(0)
             topic.click()
             expect(topic).to_be_checked()
             page.locator('#dialog-big').get_by_label('Закрыть').click()
@@ -221,13 +230,13 @@ for grade in '45545':
             click('Предпросмотр')
             report = page.locator('.performance')
             expect(report.locator('tbody tr')).to_have_count(1)
-            expect(report.locator('tbody td').nth(9)).to_have_text('1) Другая тема')
+            expect(report.locator('tbody td').nth(9)).to_have_text('1) Программная тема')
             with page.expect_download() as analysis:
                 click('Скачать XLSX')
             with ZipFile(analysis.value.path()) as book:
                 cells = ElementTree.fromstring(book.read('xl/worksheets/sheet1.xml')).findall('.//{*}row')[-1]
                 self.assertEqual(cells[4].findtext('{*}v'), '1')
-                self.assertEqual(cells[9].findtext('{*}is/{*}t'), '1) Другая тема')
+                self.assertEqual(cells[9].findtext('{*}is/{*}t'), '1) Программная тема')
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             expect(page.locator('.top-actions > .admin-link:last-child')).to_be_visible()
             click('Выгрузить материалы')

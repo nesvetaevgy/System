@@ -84,7 +84,7 @@ function Analysis({ lesson, graph, protect }: { lesson: Pk, graph: Pk, protect: 
             onClick={() => save({ included: !state.included })} />
         {state.included && <>
             <Label label="Проблемные темы" />
-            {state.notice || (!state.topics.length && 'Нет заполненных фактических тем.')}
+            {state.notice || (!state.topics.length && 'Нет заполненных тем по программе.')}
             {!selected.length && <div>Проблемные темы не заполнены.</div>}
             {selected.length !== state.selected.length && <div role="alert">Темы изменились. Проверьте выбор.</div>}
             {state.topics.map(topic => <InputCheckbox key={topic} text={topic} checked={selected.includes(topic)}
