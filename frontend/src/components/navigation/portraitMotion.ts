@@ -125,7 +125,7 @@ function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
     if (grade === '3') return { ...gaze, roll: 0.32 * pulse }
     if (grade === '2') return { ...gaze, yaw: gaze.yaw - 0.52 * swing }
     return {
-        ...gaze, yaw: gaze.yaw - 0.4 * swing,
+        ...gaze, roll: 0.36 * swing,
         lift: grade === '5' ? 14 * pulse : 0,
     }
 }

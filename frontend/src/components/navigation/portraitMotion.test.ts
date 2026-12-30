@@ -53,13 +53,14 @@ test('взгляд на ячейку, четыре жеста и возврат 
             const a = motion.sample(start + 175)
             const middle = motion.sample(start + 350)
             const b = motion.sample(start + 525)
-            expect(a.yaw < gaze.yaw - 0.25 && b.yaw > gaze.yaw + 0.25).toBe(grade !== '3')
+            expect(a.roll > 0.24 && b.roll < -0.24).toBe(happy)
+            expect(a.yaw === gaze.yaw && b.yaw === gaze.yaw).toBe(grade !== '2')
             for (const pose of [a, middle, b]) {
                 expect(pose.pitch).toBe(gaze.pitch)
-                expect(pose.roll !== gaze.roll).toBe(grade === '3')
                 expect(pose.lift > 0).toBe(grade === '5')
             }
             expect(middle.lift).toBe(grade === '5' ? 14 : 0)
+            expect(middle.roll).toBeCloseTo(grade === '3' ? 0.32 : 0)
             expect(middle.roll > 0.3).toBe(grade === '3')
             expect(a.yaw < gaze.yaw - 0.35 && b.yaw > gaze.yaw + 0.35).toBe(grade === '2')
             expect(motion.sample(start + 700)).toEqual(gaze)
