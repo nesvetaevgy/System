@@ -89,9 +89,13 @@ def start_services(mode='dev'):
             return current
         remove(APP)
     ports = ['-p', '127.0.0.1:80:80', '-p', '127.0.0.1:8000:8001'] if mode == 'dev' else ['-p', '127.0.0.1:8088:8088']
+    programs = ROOT.parent / 'Школа' / 'Рабочие программы'
+    templates = []
+    if mode == 'dev' and programs.is_dir():
+        templates = ['--mount', f'type=bind,source={programs},target=/programs,readonly']
     ident = command('docker', 'run', '-d', '--name', APP, '--label', OWNER,
                     '--label', 'journal.mode=' + mode, '--init', '--security-opt=no-new-privileges',
-                    '--mount', f'type=bind,source={WEB},target=/state', '-e', 'JOURNAL_MODE=' + mode, *ports, image)
+                    '--mount', f'type=bind,source={WEB},target=/state', *templates, '-e', 'JOURNAL_MODE=' + mode, *ports, image)
     wait_ready(mode)
     return ident
 

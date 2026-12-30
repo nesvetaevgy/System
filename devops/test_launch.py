@@ -14,6 +14,8 @@ class LauncherTests(unittest.TestCase):
         for name in ('db.sqlite3', '.journal-password', '.django-secret-key'):
             (root / name).touch()
         self.enterContext(patch.object(launcher, 'WEB', root))
+        self.enterContext(patch.object(launcher, 'ROOT', root / 'Journal'))
+        (root / 'Школа' / 'Рабочие программы').mkdir(parents=True)
         self.open_url = self.enterContext(patch('run.os.startfile', create=True))
         self.command = self.enterContext(patch('run.command'))
         self.reader = self.enterContext(patch('run.subprocess.Popen'))
@@ -64,6 +66,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('127.0.0.1:80:80', launch)
         self.assertIn('127.0.0.1:8000:8001', launch)
         self.assertNotIn('127.0.0.1:8088:8088', launch)
+        self.assertTrue(any(arg.endswith('target=/programs,readonly') for arg in launch))
         launcher.launch()
         self.assertEqual(self.open_url.call_args_list, [call(launcher.URL)] * 2)
         self.assertEqual(sum(c.args[:2] == ('docker', 'run') for c in self.command.call_args_list), 1)
@@ -75,6 +78,7 @@ class LauncherTests(unittest.TestCase):
         launcher.start_services('main')
         self.reader.assert_not_called()
         args = self.command.call_args.args
+        self.assertFalse(any('target=/programs' in arg for arg in args))
         self.assertEqual([x for x in args if x.startswith('127.')], ['127.0.0.1:8088:8088'])
         verify.assert_called_once()
 

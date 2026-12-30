@@ -6,6 +6,7 @@ from .catalog import catalog_access, change_catalog
 from .dnevnik import dnevnik
 from .memo import memo_docx, memo_profile
 from .materials import materials
+from .ktp import ktp
 from . import programs
 from .analysis import analysis, graph_analysis
 from .performance import performance
@@ -23,6 +24,7 @@ urlpatterns = [
     path('yandex_export', yandex_export),
     path('memo_docx', memo_docx),
     path('materials', materials),
+    path('ktp', ktp),
     path('performance', performance),
     path('analysis', analysis),
     path('graph_analysis', graph_analysis),

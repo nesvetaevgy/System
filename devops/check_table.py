@@ -13,6 +13,7 @@ from unittest import TestCase, addModuleCleanup
 from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
+from docx import Document
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -47,6 +48,18 @@ def setUpModule():
     tmp = tempfile.TemporaryDirectory()
     addModuleCleanup(tmp.cleanup)
     base = Path(tmp.name)
+    programs = base / 'programs'
+    programs.mkdir()
+    doc = Document()
+    table = doc.add_table(rows=6, cols=5)
+    table.cell(1, 2).merge(table.cell(1, 4)).text = '6В'
+    for col, label in enumerate(['План', 'Факт', 'Примечание'], 2):
+        table.cell(2, col).text = label
+    for i, topic in enumerate(['Программная тема', 'Текущая работа', 'После работы'], 3):
+        table.cell(i, 0).text = str(i - 2)
+        table.cell(i, 1).text = topic
+        table.cell(i, 2).text = '02.09' if i == 5 else '01.09'
+    doc.save(programs / 'Тест 2 6.docx')
     (base / '.django-secret-key').write_text(secrets.token_urlsafe(64))
     (base / '.journal-password').write_text(make_password(PASSWORD))
     (base / 'db.sqlite3').touch()
@@ -66,6 +79,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
         ident = subprocess.check_output([
             'docker', 'run', '--rm', '-d', '--init', '-p', f'127.0.0.1:{port}:{target}',
             '--mount', f'type=bind,source={base},target=/state' + (',readonly' if mode == 'main' else ''),
+            '--mount', f'type=bind,source={programs},target=/programs,readonly',
             '-e', 'JOURNAL_MODE=' + mode, image,
         ], text=True).strip()
         addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)
@@ -86,7 +100,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
                  '/interface/backup', '/interface/materials', '/interface/performance', '/interface/programs',
-                 '/interface/analysis', '/interface/graph_analysis'):
+                 '/interface/analysis', '/interface/graph_analysis', '/interface/ktp'):
         probe(18086, path, 404)
 
 
@@ -283,7 +297,26 @@ for grade in '45545':
             page.get_by_role('dialog').get_by_label('Закрыть').click()
             page.set_viewport_size({'width': 1440, 'height': 720})
             click('Отчеты')
-            expect(page.get_by_role('button', name='КТП')).to_be_disabled()
+            click('КТП')
+            click('Предпросмотр')
+            expect(report.locator('tbody tr')).to_have_count(3)
+            page.get_by_label('Исключить 1 сентября').check()
+            expect(report.get_by_text('Скачать DOCX')).to_be_disabled()
+            click('Предпросмотр')
+            expect(report.locator('.ktp-review')).to_contain_text('Нет занятий')
+            page.get_by_label('Исключить 1 сентября').uncheck()
+            click('Предпросмотр')
+            page.set_viewport_size({'width': 320, 'height': 640})
+            report.get_by_label('Подтверждаю').check()
+            self.assertTrue(report.evaluate('el => el.scrollWidth <= el.clientWidth'))
+            with page.expect_download() as plan:
+                click('Скачать DOCX')
+            table = Document(plan.value.path()).tables[0]
+            self.assertEqual(table.cell(3, 3).text, '01.09')
+            self.assertEqual(table.cell(5, 4).text, 'Смещено')
+            page.get_by_role('dialog').get_by_label('Закрыть').click()
+            page.set_viewport_size({'width': 1440, 'height': 720})
+            click('Отчеты')
             click('Успеваемость')
             report = page.locator('.performance')
             expect(report.locator('select').nth(2)).to_have_value('0')

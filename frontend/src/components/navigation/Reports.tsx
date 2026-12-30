@@ -5,6 +5,7 @@ import { useJournal } from '../../useJournal'
 import { finishEdits } from '../../utils'
 import { Window98 } from '../dialog/Window98'
 import './Reports.css'
+import Ktp from './Ktp'
 
 interface Selection {
     selectedClassPk: number
@@ -30,7 +31,7 @@ const headers = ['Класс', 'Период', 'Учеников', 'Отл', 'Х
 
 export default function Reports(props: Selection) {
     const [anchor, setAnchor] = useState<HTMLButtonElement>()
-    const [open, setOpen] = useState<'programs' | 'performance' | 'analysis'>()
+    const [open, setOpen] = useState<'programs' | 'performance' | 'analysis' | 'ktp'>()
     return <>
         <button className="button backup-trigger file-action" aria-haspopup="dialog"
             onClick={event => setAnchor(event.currentTarget)}>
@@ -44,10 +45,11 @@ export default function Reports(props: Selection) {
                 <button data-initial onClick={() => { setAnchor(undefined); setOpen('performance') }}>Успеваемость</button>
                 <button onClick={() => { setAnchor(undefined); setOpen('programs') }}>Выполнение программ</button>
                 <button onClick={() => { setAnchor(undefined); setOpen('analysis') }}>Анализ контрольных работ</button>
-                <button disabled>КТП</button>
+                <button onClick={() => { setAnchor(undefined); setOpen('ktp') }}>КТП</button>
             </div>
         </Window98>}
-        {open && <Report {...props} kind={open} close={() => setOpen(undefined)} />}
+        {open === 'ktp' ? <Ktp {...props} close={() => setOpen(undefined)} />
+            : open && <Report {...props} kind={open} close={() => setOpen(undefined)} />}
     </>
 }
 
