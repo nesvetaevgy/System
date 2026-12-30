@@ -47,7 +47,8 @@ function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | nul
     }, [])
     return createPortal(<aside ref={panel} className="win98" aria-label="Пеппа" style={{ zIndex: 7 }}>
         <header>Пеппа<button type="button" aria-label="Закрыть Пеппу" onClick={close}>×</button></header>
-        <canvas ref={canvas} width="324" height="312" role="img" aria-label="Объёмный портрет Пеппы"
+        <canvas ref={canvas} width="324" height="312" role="button" aria-label="Танец Пеппы"
+            title="Нажмите на Пеппу, чтобы включить или выключить танец" onMouseDown={event => event.preventDefault()}
             style={{ display: 'block', width: '100%', background: 'black' }} />
     </aside>, document.body)
 }

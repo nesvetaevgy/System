@@ -1,5 +1,44 @@
 import { manualGrade, portraitMotion, rotation, watchGrades } from './portraitMotion'
 
+test('каждое включение выбирает один из трёх циклов, выключение плавное', () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.5).mockReturnValueOnce(0.99)
+    try {
+        const motion = portraitMotion(0)
+        const poses = [0, 3000, 6000].map(start => {
+            const initial = motion.sample(start)
+            expect(motion.toggleDance(start)).toBe(true)
+            expect(motion.sample(start)).toEqual(initial)
+            const peak = motion.sample(start + 450)
+            expect(motion.sample(start + 2250)).toEqual(peak)
+            expect(motion.toggleDance(start + 2250)).toBe(false)
+            expect(motion.sample(start + 2250)).toEqual(peak)
+            expect(motion.sample(start + 2700)).toEqual(rotation((start + 2700) / 1000))
+            return peak
+        })
+        expect(random).toHaveBeenCalledTimes(3)
+        expect(poses[0].roll).toBeLessThan(-0.3)
+        expect(poses[1].lift).toBeGreaterThan(10)
+        expect(poses[2].yaw).toBeGreaterThan(1)
+    } finally {
+        random.mockRestore()
+    }
+})
+
+test('после реакции продолжается выбранный танец, при выключении возвращается слежение', () => {
+    const motion = portraitMotion(0)
+    motion.toggleDance(0)
+    const before = motion.sample(450)
+    motion.react('5', -2, 1, 450)
+    expect(motion.sample(710).yaw).toBeLessThan(-0.5)
+    expect(motion.sample(1060).lift).toBe(14)
+    expect(motion.sample(2250)).toEqual(before)
+    motion.react('3', -2, 1, 2250)
+    motion.toggleDance(2400)
+    motion.move(2, 0, 2400)
+    for (let t = 2400; t < 3550; t += 50) motion.sample(t)
+    expect(motion.sample(3550).yaw).toBeGreaterThan(0.6)
+})
+
 test('взгляд на ячейку, четыре жеста и возврат к вращению', () => {
     for (const grade of ['2', '3', '4', '5'] as const) {
         const motion = portraitMotion(0)

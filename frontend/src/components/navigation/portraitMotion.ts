@@ -29,6 +29,24 @@ export function rotation(seconds: number) {
     }
 }
 
+// All three paths loop continuously in the same small viewport.
+function dancePose(style: number, elapsed: number): Pose {
+    const beat = 2 * Math.PI * (elapsed % 1800) / 1800
+    const swing = Math.sin(beat)
+    if (style === 0) return {
+        yaw: 0.42 * swing, roll: -0.38 * swing, pitch: 0.08, lift: 3 * Math.cos(2 * beat),
+    }
+    if (style === 1) return {
+        yaw: 0.2 * swing, roll: 0.13 * swing, pitch: 0.16 * Math.cos(2 * beat),
+        lift: 20 * swing ** 2 - 6,
+    }
+    // Sweep a figure eight, turning from one profile to the other.
+    return {
+        yaw: 1.12 * swing, roll: 0.23 * Math.cos(beat), pitch: 0.32 * Math.sin(2 * beat),
+        lift: 4 * Math.cos(beat),
+    }
+}
+
 export function portraitMotion(start: number) {
     let pose = rotation(0)
     let target: typeof pose | undefined
@@ -36,9 +54,17 @@ export function portraitMotion(start: number) {
     let previous = start
     let returning: typeof pose | undefined
     let visible = pose
+    let base = pose
+    let dance: number | undefined
+    let transition: { from: Pose, start: number } | undefined
     let reaction: { grade: Grade, start: number, from: typeof pose, gaze: typeof pose } | undefined
 
     return {
+        toggleDance(now: number) {
+            dance = dance === undefined ? Math.floor(Math.random() * 3) : undefined
+            transition = { from: base, start: now }
+            return dance !== undefined
+        },
         react(grade: Grade, x: number, y: number, now: number) {
             const distance = Math.hypot(0.7, x, y)
             const gaze = { yaw: 0.8 * x / distance, pitch: -0.55 * y / distance, roll: 0, lift: 0 }
@@ -66,8 +92,16 @@ export function portraitMotion(start: number) {
             } else {
                 pose = interpolate(pose, target, 1 - Math.exp(-elapsed / 165))
             }
+            // Continue tracking underneath the dance, and both underneath a grade gesture.
+            base = pose
+            if (transition) {
+                const ms = Math.max(0, now - transition.start)
+                if (dance !== undefined) base = dancePose(dance, ms)
+                if (ms < 360) base = interpolate(transition.from, base, (1 - Math.cos(Math.PI * ms / 360)) / 2)
+                else if (dance === undefined) transition = undefined
+            }
             if (reaction && now - reaction.start >= 1300) reaction = undefined
-            visible = reaction ? gesture(reaction.grade, reaction.from, reaction.gaze, pose, now - reaction.start) : pose
+            visible = reaction ? gesture(reaction.grade, reaction.from, reaction.gaze, base, now - reaction.start) : base
             return visible
         },
     }

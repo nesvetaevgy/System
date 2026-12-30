@@ -168,7 +168,7 @@ function renderer(ctx: CanvasRenderingContext2D) {
         }
     }
 
-    return ({ yaw, roll, pitch, lift }: ReturnType<typeof rotation>) => {
+    function draw({ yaw, roll, pitch, lift }: ReturnType<typeof rotation>) {
         pixels.set(grid.data)
         depth.fill(-Infinity)
         const c = cos(yaw), s = sin(yaw), a = cos(roll), b = sin(roll)
@@ -186,12 +186,28 @@ function renderer(ctx: CanvasRenderingContext2D) {
         for (const face of triangles) triangle(face[0], face[1], face[2])
         ctx.putImageData(image, 0, 0)
     }
+    function hit(x: number, y: number) {
+        const box = ctx.canvas.getBoundingClientRect()
+        const col = Math.floor((x - box.left) * width / box.width)
+        const row = Math.floor((y - box.top) * height / box.height)
+        return col >= 0 && col < width && row >= 0 && row < height && depth[row * width + col] > -Infinity
+    }
+    return { draw, hit }
 }
 
 export function animate(ctx: CanvasRenderingContext2D) {
-    const draw = renderer(ctx)
+    const { draw, hit } = renderer(ctx)
+    const { canvas } = ctx
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let motion = portraitMotion(performance.now())
+    function toggle(event: MouseEvent | KeyboardEvent) {
+        if (event instanceof KeyboardEvent) {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            if (event.repeat) return
+        } else if (event.detail && !hit(event.clientX, event.clientY)) return
+        canvas.setAttribute('aria-pressed', String(motion.toggleDance(performance.now())))
+    }
     function follow(event: PointerEvent) {
         if (event.pointerType !== 'mouse') return
         const { left, top, width, height } = ctx.canvas.getBoundingClientRect()
@@ -208,6 +224,9 @@ export function animate(ctx: CanvasRenderingContext2D) {
         frame = requestAnimationFrame(paint)
     }
     function stop() {
+        canvas.removeEventListener('click', toggle)
+        canvas.removeEventListener('keydown', toggle)
+        canvas.setAttribute('aria-pressed', 'false')
         unwatch?.()
         unwatch = undefined
         cancelAnimationFrame(frame)
@@ -215,7 +234,11 @@ export function animate(ctx: CanvasRenderingContext2D) {
     }
     function update() {
         stop()
+        canvas.setAttribute('aria-disabled', String(reduced.matches))
+        canvas.tabIndex = reduced.matches ? -1 : 0
         if (reduced.matches) return draw(rotation(0))
+        canvas.addEventListener('click', toggle)
+        canvas.addEventListener('keydown', toggle)
         document.addEventListener('pointermove', follow, { capture: true, passive: true })
         const now = performance.now()
         motion = portraitMotion(now)
