@@ -40,31 +40,44 @@ def marked(lessons):
     return result
 
 
+def position(item):
+    # Both flags are on by default. Never use creation IDs as a timetable.
+    return item.date, int(item.last_lesson) - int(item.first_lesson)
+
+
 def options(lessons, links, lesson, graph):
-    topics = {}
-    missing = []
     if lesson not in lessons:
         return [], 'Занятие отменено или ещё не проведено.'
-    if any(n > 1 for n in Counter(l.date for l in lessons if l.date == lesson.date or
-                                 (l.date < lesson.date and links[l.pk])).values()):
-        return [], 'Уточните порядок занятий в один день.'
-    for item in lessons:
-        if item == lesson:
-            ids = list(item.graphs_pk.through.objects.filter(lesson=item).order_by('pk')
-                       .values_list('graph_id', flat=True))
-            if any(g.pk in ids[:ids.index(graph.pk)] for g in links[item.pk]):
-                topics.clear()
-                missing.clear()
+    if links[lesson.pk]:
+        ids = list(lesson.graphs_pk.through.objects.filter(lesson=lesson).order_by('pk')
+                   .values_list('graph_id', flat=True))
+        if any(g.pk in ids[:ids.index(graph.pk)] for g in links[lesson.pk]):
+            return [], 'Между отмеченными работами нет занятий.'
+
+    current = position(lesson)
+    previous = max((position(item) for item in lessons if position(item) < current and links[item.pk]),
+                   default=None)
+    # Only ties at either boundary can change which topics belong to the work.
+    for boundary in (current, previous):
+        if boundary is None:
+            continue
+        day = [item for item in lessons if item.date == boundary[0]]
+        if len(day) > 1 and (any(item.first_lesson and item.last_lesson for item in day)
+                             or sum(position(item) == boundary for item in day) > 1
+                             or sum(item.first_lesson for item in day) > 1
+                             or sum(item.last_lesson for item in day) > 1):
+            return [], 'Уточните порядок занятий в один день.'
+
+    topics = {}
+    missing = []
+    for item in sorted(lessons, key=position):
+        if position(item) >= current or (previous and position(item) <= previous):
+            continue
         topic = ' '.join(item.theme.split())
         if topic:
             topics.setdefault(topic.casefold(), topic)
         else:
             missing.append(item.date.strftime('%d.%m'))
-        if item == lesson:
-            break
-        if links[item.pk]:
-            topics.clear()
-            missing.clear()
     notice = 'Не заполнено поле «Тема по программе»: ' + ', '.join(missing) + '.' if missing else ''
     return list(topics.values()), notice
 

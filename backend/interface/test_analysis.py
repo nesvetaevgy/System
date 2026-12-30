@@ -46,13 +46,14 @@ class AnalysisTests(SignedInJournal, TestCase):
     def test_window_and_export(self):
         self.lesson(1, 'Старая')
         first = self.lesson(2, 'Первая').graphs_pk.create(label='КР', in_analysis=True)
-        self.assertEqual(self.edit(first).json()['result']['topics'], ['Старая', 'Первая'])
+        self.assertEqual(self.edit(first).json()['result']['topics'], ['Старая'])
         self.lesson(3, 'Пропуск', description='оТмена')
         self.lesson(4, 'План', theme_fact='Факт', transfer_reason='Перенос')
         self.lesson(5, ' план ')
         self.lesson(6, 'Не здесь', quarter=2)
+        self.lesson(6, 'Текст & <тема>')
         self.lesson(7, '  ', theme_fact='Только факт')
-        current = self.lesson(8, 'Текст & <тема>').graphs_pk.create(label='ОТВ')
+        current = self.lesson(8, 'Сама контрольная').graphs_pk.create(label='ОТВ')
         self.lesson(9, 'Позже').graphs_pk.create(label='КР')
         self.lesson(10, 'Отмена').graphs_pk.create(label='КР', in_analysis=True)
         self.lesson(21).graphs_pk.create(label='КР', in_analysis=True)
@@ -80,6 +81,25 @@ class AnalysisTests(SignedInJournal, TestCase):
         current.scores_pk.create(student_pk=self.people[0], score='4')
         self.assertEqual(self.report(version=data['version'], format='xlsx').status_code, 409)
         self.assertEqual(self.report().json()['rows'], [])
+
+    def test_strict_boundaries_on_same_date(self):
+        self.lesson(1, 'До предыдущей')
+        self.lesson(2, 'После предыдущей', first_lesson=False)
+        self.lesson(2, 'Предыдущая', last_lesson=False).graphs_pk.create(label='КР', in_analysis=True)
+        self.lesson(3, 'После текущей', first_lesson=False)
+        lesson = self.lesson(3, 'Контрольная', first_lesson=False, last_lesson=False)
+        current = lesson.graphs_pk.create(label='КР', in_analysis=True)
+        self.lesson(3, 'До текущей', last_lesson=False)
+        self.lesson(4, 'Позже')
+        state = self.edit(current).json()['result']
+        self.assertEqual(state['topics'], ['После предыдущей', 'До текущей'])
+        self.assertEqual(self.edit(current, version=state['version'], selected=['Контрольная']).status_code, 400)
+        second = lesson.graphs_pk.create(label='КР2', in_analysis=True)
+        self.assertEqual(self.edit(second).json()['result']['topics'], [])
+        self.lesson(3, 'Неизвестный порядок')
+        state = self.edit(current).json()['result']
+        self.assertEqual(state['topics'], [])
+        self.assertIn('порядок', state['notice'])
 
     def test_lowest_in_preview_and_xlsx(self):
         graph = self.lesson(7).graphs_pk.create(label='КР', in_analysis=True)
