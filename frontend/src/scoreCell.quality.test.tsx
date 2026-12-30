@@ -1,5 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ScoreCell } from './components/table/ScoreCell'
+import { watchGrades } from './components/navigation/portraitMotion'
+
+test.each([false, true])('реакция на ручной ввод только после подтверждения (%s)', async saved => {
+    const receive = jest.fn()
+    const stop = watchGrades(receive)
+    let finish!: (ok: boolean) => void
+    const { input } = edit(() => new Promise<boolean>(resolve => { finish = resolve }))
+    expect(receive).not.toHaveBeenCalled()
+    await act(async () => { finish(saved) })
+    stop()
+    expect(receive.mock.calls).toEqual(saved ? [['4', input]] : [])
+})
 
 function edit(save: () => Promise<boolean>) {
     const cell = (score: string) => <ScoreCell lessonPk={1} graphPk={2} studentPk={3} label="Р/У"

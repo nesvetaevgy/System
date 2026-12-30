@@ -1,4 +1,52 @@
-import { portraitMotion, rotation } from './portraitMotion'
+import { manualGrade, portraitMotion, rotation, watchGrades } from './portraitMotion'
+
+test('взгляд на ячейку, четыре жеста и возврат к вращению', () => {
+    for (const grade of ['2', '3', '4', '5'] as const) {
+        const motion = portraitMotion(0)
+        motion.react(grade, -2, 1, 0)
+        expect(motion.sample(0)).toEqual(rotation(0))
+        const gaze = motion.sample(260)
+        expect(gaze.yaw).toBeLessThan(0)
+        expect(gaze.pitch).toBeLessThan(0)
+        const a = motion.sample(350), b = motion.sample(515), middle = motion.sample(610)
+        expect(a.roll * b.roll < 0).toBe(grade === '4' || grade === '5')
+        expect(middle.lift).toBe({ '2': -4, '3': 0, '4': 0, '5': 14 }[grade])
+        expect(middle.roll > 0.3).toBe(grade === '3')
+        expect(middle.pitch < gaze.pitch).toBe(grade === '2')
+        expect(motion.sample(1300)).toEqual(rotation(1.3))
+    }
+})
+
+test('новый жест начинается с текущей позы, затем снова виден поворот к мыши', () => {
+    const motion = portraitMotion(0)
+    motion.react('5', 1, 0, 0)
+    const jumping = motion.sample(610)
+    motion.react('3', -1, 0, 610)
+    const next = motion.sample(610)
+    for (const key of ['yaw', 'pitch', 'roll', 'lift'] as const) {
+        expect(next[key]).toBeCloseTo(jumping[key], 10)
+    }
+    motion.move(2, 0, 650)
+    for (let t = 650; t < 1910; t += 40) motion.sample(t)
+    expect(motion.sample(1910).yaw).toBeGreaterThan(0.6)
+})
+
+test('запоздалые ответы, отметки и повторное открытие не запускают жест', () => {
+    const receive = jest.fn()
+    const stop = watchGrades(receive)
+    const first = manualGrade('5', document.body)
+    const second = manualGrade('4', document.body)
+    second?.()
+    first?.()
+    manualGrade('Н', document.body)?.()
+    const last = manualGrade('3', document.body)
+    stop()
+    const close = watchGrades((...args) => receive(...args))
+    last?.()
+    close()
+    expect(receive).toHaveBeenCalledTimes(1)
+    expect(receive).toHaveBeenCalledWith('4', document.body)
+})
 
 test('без мыши сохраняется обычное вращение', () => {
     const motion = portraitMotion(500)

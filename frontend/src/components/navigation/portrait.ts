@@ -1,4 +1,4 @@
-import { portraitMotion, rotation } from './portraitMotion'
+import { portraitMotion, rotation, watchGrades } from './portraitMotion'
 
 // Orthographic portrait. Model coordinates are in logical pixels, +Z faces the viewer.
 type Vec = [number, number, number]
@@ -168,7 +168,7 @@ function renderer(ctx: CanvasRenderingContext2D) {
         }
     }
 
-    return ({ yaw, roll, pitch }: ReturnType<typeof rotation>) => {
+    return ({ yaw, roll, pitch, lift }: ReturnType<typeof rotation>) => {
         pixels.set(grid.data)
         depth.fill(-Infinity)
         const c = cos(yaw), s = sin(yaw), a = cos(roll), b = sin(roll)
@@ -177,7 +177,7 @@ function renderer(ctx: CanvasRenderingContext2D) {
             const x = c * p.x + s * p.z, z = c * p.z - s * p.x
             const y = f * p.y - g * z
             p.px = width / 2 + scale * (11 * s + a * x - b * y)
-            p.py = height / 2 + scale * (a * y + b * x)
+            p.py = height / 2 + scale * (a * y + b * x - lift)
             p.depth = f * z + g * p.y
             const nx = c * p.nx + s * p.nz, nz = c * p.nz - s * p.nx
             const ny = f * p.ny - g * nz
@@ -199,6 +199,7 @@ export function animate(ctx: CanvasRenderingContext2D) {
         motion.move((event.clientX - left) / width - 0.5, (event.clientY - top) / height - 0.5, performance.now())
     }
     let frame = 0, last = -Infinity
+    let unwatch: (() => void) | undefined
     function paint(now: number) {
         if (now - last >= 32) {
             draw(motion.sample(now))
@@ -207,6 +208,8 @@ export function animate(ctx: CanvasRenderingContext2D) {
         frame = requestAnimationFrame(paint)
     }
     function stop() {
+        unwatch?.()
+        unwatch = undefined
         cancelAnimationFrame(frame)
         document.removeEventListener('pointermove', follow, true)
     }
@@ -216,6 +219,14 @@ export function animate(ctx: CanvasRenderingContext2D) {
         document.addEventListener('pointermove', follow, { capture: true, passive: true })
         const now = performance.now()
         motion = portraitMotion(now)
+        unwatch = watchGrades((grade, cell) => {
+            const view = ctx.canvas.getBoundingClientRect()
+            const box = cell.getBoundingClientRect()
+            if (!view.width || !box.width) return
+            const x = box.left + box.width / 2 - view.left - view.width / 2
+            const y = box.top + box.height / 2 - view.top - view.height / 2
+            motion.react(grade, x / view.width, y / view.width, performance.now())
+        })
         last = -Infinity
         paint(now)
     }

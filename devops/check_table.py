@@ -679,7 +679,7 @@ for grade in '45545':
                 return route.fulfill(json={'ok': True, 'result': None})
             if request.method == 'POST' and request.url == ORIGIN + '/interface/update_score_score':
                 writes.append(request.post_data_json)
-                score = {'pk': 1, 'fields': {'student_pk': 1, 'score': '5', 'note': ''}}
+                score = {'pk': 1, 'fields': {'student_pk': 1, 'score': writes[-1]['value'], 'note': ''}}
                 return route.fulfill(json={'ok': True, 'result': [{'graph_pk': 1, 'score': score}]})
             errors.append('Непредусмотренный запрос')
             route.abort()
@@ -850,9 +850,16 @@ for grade in '45545':
             cell.press('Escape')
             expect(cell).to_have_value('')
             self.assertFalse(writes)
-            cell.fill('5')
-            cell.press('Enter')
-            expect(table.locator('.mean').first).to_have_text('5,00')
+            page.locator('.peppa-button').click()
+            portrait = page.locator('aside.win98 canvas')
+            expect(portrait).to_be_visible()
+            for grade in '2345':
+                cell.fill(grade)
+                cell.press('Enter')
+                expect(table.locator('.mean').first).to_have_text(grade + ',00')
+                expect(portrait).to_be_visible()
+            page.locator('aside.win98 header button').click()
+            expect(portrait).to_have_count(0)
             page.locator('.diary-sync').click()
             expect(table.locator('.score-hint')).to_have_text('4')
             expect(cell).to_have_value('5')
@@ -876,7 +883,8 @@ for grade in '45545':
             expect(table.locator('.pending-lesson')).to_have_count(0)
             expect(table.locator('.score-hint')).to_have_count(0)
             expect(cell).to_have_value('5')
-            self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': '5'}])
+            self.assertEqual(writes, [{'lesson_pk': 1, 'graph_pk': 1, 'student_pk': 1, 'value': grade}
+                                      for grade in '2345'])
             self.check_editor(page, table)
             homework_only = True
             page.locator('.diary-sync').click()
@@ -921,7 +929,7 @@ for grade in '45545':
                 expect(confirm.get_by_text('Отмена')).to_be_focused()
                 confirm.get_by_text('Отмена').click()
                 expect(confirm).not_to_be_attached()
-                self.assertEqual(len(writes), 1)
+                self.assertEqual(len(writes), 4)
             page.get_by_label('Дата занятия', exact=True).click()
             page.locator('.calendar98').get_by_label('Следующий месяц').click()
             page.locator('.calendar98').get_by_label('11.10.2026').click()

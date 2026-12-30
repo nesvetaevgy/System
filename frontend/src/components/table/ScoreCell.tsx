@@ -1,4 +1,5 @@
-import { KeyboardEvent, memo, useState } from 'react'
+import { KeyboardEvent, memo, useRef, useState } from 'react'
+import { manualGrade } from '../navigation/portraitMotion'
 import { scoreTone } from '../../scores'
 import { Cell, Pk } from '../../types'
 import { pointLabels, pointTone } from '../dialog/lessonYokes'
@@ -57,6 +58,7 @@ export const ScoreCell = memo(function ScoreCell({
     const [pending, setPending] = useState<{ value: string }>()
     const baseline = pending?.value ?? value
     const [picking, setPicking] = useState(false)
+    const input = useRef<HTMLInputElement>(null)
 
     async function commit(next: string) {
         setDraft(undefined)
@@ -65,7 +67,8 @@ export const ScoreCell = memo(function ScoreCell({
         const request = { value: next }
         setPending(request)
         try {
-            await save(lessonPk, graphPk, label, studentPk, next, !!hint)
+            const react = manualGrade(next, input.current)
+            if (await save(lessonPk, graphPk, label, studentPk, next, !!hint)) react?.()
         } catch {
             // The request layer reports errors. The last saved score stays in props.
         } finally {
@@ -78,6 +81,7 @@ export const ScoreCell = memo(function ScoreCell({
     return <div className={`table-score-wrapper${hint ? ' suggestion' : ''}`} data-student={studentPk} data-frozen={paused || undefined} data-wait={waiting || undefined}
         title={hint && value ? `Было ${value} → ${hint}` : help}>
         <input
+            ref={input}
             readOnly={locked}
             className={`table-score ${tone}`.trim()}
             value={draft ?? baseline}
