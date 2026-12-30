@@ -168,7 +168,7 @@ function renderer(ctx: CanvasRenderingContext2D) {
         }
     }
 
-    function draw({ yaw, roll, pitch, lift }: ReturnType<typeof rotation>) {
+    function draw({ yaw, roll, pitch, lift, sway }: ReturnType<typeof rotation>) {
         pixels.set(grid.data)
         depth.fill(-Infinity)
         const c = cos(yaw), s = sin(yaw), a = cos(roll), b = sin(roll)
@@ -176,7 +176,7 @@ function renderer(ctx: CanvasRenderingContext2D) {
         for (const p of points) {
             const x = c * p.x + s * p.z, z = c * p.z - s * p.x
             const y = f * p.y - g * z
-            p.px = width / 2 + scale * (11 * s + a * x - b * y)
+            p.px = width / 2 + scale * (sway + 11 * s + a * x - b * y)
             p.py = height / 2 + scale * (a * y + b * x - lift)
             p.depth = f * z + g * p.y
             const nx = c * p.nx + s * p.nz, nz = c * p.nz - s * p.nx

@@ -54,6 +54,8 @@ test('взгляд на ячейку, четыре жеста и возврат 
             const middle = motion.sample(start + 525)
             const b = motion.sample(start + 787.5)
             expect(a.roll > 0.24 && b.roll < -0.24).toBe(happy)
+            expect(a.sway).toBe(happy ? 8 : 0)
+            expect(b.sway).toBe(happy ? -8 : 0)
             expect(a.yaw === gaze.yaw && b.yaw === gaze.yaw).toBe(grade !== '2')
             for (const pose of [a, middle, b]) {
                 expect(pose.pitch).toBe(gaze.pitch)

@@ -20,9 +20,11 @@ export function manualGrade(value: string, cell: HTMLElement | null) {
     }
 }
 
-export function rotation(seconds: number) {
+type Pose = { yaw: number, roll: number, pitch: number, lift: number, sway: number }
+
+export function rotation(seconds: number): Pose {
     return {
-        lift: 0,
+        lift: 0, sway: 0,
         yaw: 0.27 + 0.43 * Math.sin(0.52 * seconds),
         roll: -0.11 + 0.045 * Math.sin(0.7 * seconds),
         pitch: 0.085 + 0.045 * Math.cos(0.65 * seconds),
@@ -34,15 +36,15 @@ function dancePose(style: number, elapsed: number): Pose {
     const beat = 2 * Math.PI * (elapsed % 1800) / 1800
     const swing = Math.sin(beat)
     if (style === 0) return {
-        yaw: 0.42 * swing, roll: -0.38 * swing, pitch: 0.08, lift: 3 * Math.cos(2 * beat),
+        sway: 0, yaw: 0.42 * swing, roll: -0.38 * swing, pitch: 0.08, lift: 3 * Math.cos(2 * beat),
     }
     if (style === 1) return {
-        yaw: 0.2 * swing, roll: 0.13 * swing, pitch: 0.16 * Math.cos(2 * beat),
+        sway: 0, yaw: 0.2 * swing, roll: 0.13 * swing, pitch: 0.16 * Math.cos(2 * beat),
         lift: 20 * swing ** 2 - 6,
     }
     // Sweep a figure eight, turning from one profile to the other.
     return {
-        yaw: 1.12 * swing, roll: 0.23 * Math.cos(beat), pitch: 0.32 * Math.sin(2 * beat),
+        sway: 0, yaw: 1.12 * swing, roll: 0.23 * Math.cos(beat), pitch: 0.32 * Math.sin(2 * beat),
         lift: 4 * Math.cos(beat),
     }
 }
@@ -67,12 +69,12 @@ export function portraitMotion(start: number) {
         },
         react(grade: Grade, x: number, y: number, now: number) {
             const distance = Math.hypot(0.7, x, y)
-            const gaze = { yaw: 0.8 * x / distance, pitch: -0.55 * y / distance, roll: 0, lift: 0 }
+            const gaze = { yaw: 0.8 * x / distance, pitch: -0.55 * y / distance, roll: 0, lift: 0, sway: 0 }
             reaction = { grade, start: now, from: visible, gaze }
         },
         move(x: number, y: number, now: number) {
             // Offsets are measured in canvas widths and heights from its centre.
-            target = { yaw: 0.68 * Math.tanh(x), pitch: -0.34 * Math.tanh(y), roll: -0.06, lift: 0 }
+            target = { yaw: 0.68 * Math.tanh(x), pitch: -0.34 * Math.tanh(y), roll: -0.06, lift: 0, sway: 0 }
             returning = undefined
             lastMove = now
         },
@@ -107,8 +109,6 @@ export function portraitMotion(start: number) {
     }
 }
 
-type Pose = ReturnType<typeof rotation>
-
 const gazeMs = 390, cycleMs = 1050, returnMs = 510
 function returnAt(grade: Grade) {
     return gazeMs + (grade === '4' || grade === '5' ? 2 : 1) * cycleMs
@@ -126,14 +126,18 @@ function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
     // Ease only the outer edges so the head passes through centre without stopping.
     const edge = Math.min(ms - gazeMs, end - ms)
     const envelope = ease(Math.min(1, 4 * edge / cycleMs))
+    // Linger near each shoulder and shift the head as if pivoting below the chin.
+    const wave = Math.sin(2 * phase)
+    const lean = wave * (1.25 - 0.25 * wave ** 2) * envelope
     return {
-        ...gaze, roll: 0.28 * Math.sin(2 * phase) * envelope,
+        ...gaze, roll: 0.37 * lean, sway: 8 * lean,
         lift: grade === '5' ? 14 * pulse : 0,
     }
 }
 
-function interpolate(a: ReturnType<typeof rotation>, b: ReturnType<typeof rotation>, amount: number) {
+function interpolate(a: Pose, b: Pose, amount: number): Pose {
     return {
+        sway: a.sway + (b.sway - a.sway) * amount,
         lift: a.lift + (b.lift - a.lift) * amount,
         yaw: a.yaw + (b.yaw - a.yaw) * amount,
         pitch: a.pitch + (b.pitch - a.pitch) * amount,
