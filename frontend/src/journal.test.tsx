@@ -198,14 +198,14 @@ test('лишняя графа остаётся до подтверждения �
     expect(JSON.parse(String(api.mock.calls[1][1].body)).removals).toMatchObject([{ graph: 9, before: { 1: 'Н' } }])
 })
 
-test('куб открывает модель только на время показа окна', async () => {
+test('миниатюра Пеппы открывает модель только на время показа окна', async () => {
     const context = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     try {
         render(<JournalProvider><App /></JournalProvider>)
-        const cube = await screen.findByRole('button', { name: 'Пеппа' })
+        const portraitButton = await screen.findByRole('button', { name: 'Пеппа' })
         expect(context).not.toHaveBeenCalled()
-        fireEvent.click(cube)
-        fireEvent.click(cube)
+        fireEvent.click(portraitButton)
+        fireEvent.click(portraitButton)
         fireEvent.keyDown(document.body, { key: 'Escape' })
         fireEvent.click(document.body)
         expect(screen.getByRole('img', { name: 'Объёмный портрет Пеппы' })).toBeTruthy()

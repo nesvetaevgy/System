@@ -104,9 +104,10 @@ function light(p: Vertex, x: number, y: number, z: number) {
         const band = sin(8 * y * z + 2 * x + 0.7)
         const shine = max(0, band) ** 4 + key ** 9 + edge
         const base = 133 + 122 * band + 84 * edge
-        p.r = base + 300 * shine
-        p.g = base * (silver ? 1 : 0.94) + 290 * shine
-        p.b = silver ? p.r + 8 : base * 0.22 + 260 * shine
+        const lime = base * 1.24
+        p.r = silver ? base + 300 * shine : lime * 0.79 + 170 * shine
+        p.g = (silver ? base : lime) + 290 * shine
+        p.b = silver ? p.r + 8 : 245 * shine ** 2
     } else {
         const rim = p.finish === 'rim'
         p.r = rim ? 230 + 25 * key : 157

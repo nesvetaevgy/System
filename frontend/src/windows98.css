@@ -65,6 +65,25 @@
     font: bold 16px/1 Arial, sans-serif;
 }
 #navigation .window-title .logout { font-size: 22px; }
+#app:has(.peppa-button[aria-expanded=true]) #app-wrapper { margin-right: var(--portrait-space); }
+@media (max-width: 960px) {
+    #navigation:has(.peppa-button[aria-expanded=true]) :is(.topbar, .mobile-filters) {
+        margin-right: var(--portrait-space);
+    }
+    #app #navigation:has(.peppa-button[aria-expanded=true]) .top-actions {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+}
+@media (max-width: 639px) and (min-height: 400px) {
+    #navigation:has(.peppa-button[aria-expanded=true]) {
+        min-height: var(--portrait-height);
+    }
+    #navigation:has(.peppa-button[aria-expanded=true]) .mobile-filters {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #app:has(.peppa-button[aria-expanded=true]) #app-wrapper { margin-right: 0; }
+}
 #navigation .topbar {
     gap: 6px;
     background: transparent;
