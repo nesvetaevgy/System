@@ -10,6 +10,7 @@ import './Navigation.css'
 import Backups from './Backups'
 import Materials from './Materials'
 import Reports from './Reports'
+import Book from './Book'
 
 const compact = window.matchMedia?.('(max-width: 960px)')
 
@@ -75,6 +76,7 @@ export default function Navigation(props: NavigationProps) {
     return <nav id="navigation" aria-label="Выбор класса и предмета">
         <div className="window-title">
             <div className="brand"><i aria-hidden="true" />Журнал</div>
+            <Book />
             <button type="button" className="help-button" title="Справка" aria-label="Справка"
                 onClick={() => help.current?.showModal()}>?</button>
             <Logout />

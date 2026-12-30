@@ -198,6 +198,21 @@ test('лишняя графа остаётся до подтверждения �
     expect(JSON.parse(String(api.mock.calls[1][1].body)).removals).toMatchObject([{ graph: 9, before: { 1: 'Н' } }])
 })
 
+test('куб открывает модель только на время показа окна', async () => {
+    const context = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+        render(<JournalProvider><App /></JournalProvider>)
+        const cube = await screen.findByRole('button', { name: 'Книга в 3D' })
+        expect(context).not.toHaveBeenCalled()
+        fireEvent.click(cube)
+        expect(screen.getByRole('img', { name: 'Каркасная модель книги' })).toBeTruthy()
+        fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+        expect(screen.queryByRole('dialog', { name: 'Книга в 3D' })).toBeNull()
+    } finally {
+        context.mockRestore()
+    }
+})
+
 test('форма выхода использует POST с токеном Django', async () => {
     document.cookie = 'csrftoken=logout-token'
     try {
