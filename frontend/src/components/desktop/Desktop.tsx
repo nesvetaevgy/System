@@ -4,6 +4,8 @@ import { controlNeighbours, controlWarnings } from '../../controlWork'
 import { selectYearLessons, selectStudents } from '../../journalSelectors'
 import { DialogBigConf, Pk } from '../../types'
 import { useJournal } from '../../useJournal'
+import { OpenLesson } from '../dialog/Branch'
+import { finishEdits } from '../../utils'
 import { DialogBig } from '../dialog/BigDialog'
 import Table from '../table/Table'
 import './Desktop.css'
@@ -16,6 +18,7 @@ interface DesktopProps {
     selectedSubjectPk: Pk
     selectedClassPk: Pk
     selectedQuarter: number
+    setSelectedQuarter: (quarter: number) => void
     setSelectedClassPk: Dispatch<SetStateAction<Pk>>
 }
 
@@ -80,7 +83,12 @@ export default function Desktop(props: DesktopProps) {
             {!!selectedClassPk && <Add kind="student" />}
             <span>Нет учеников для выбранного предмета и класса.</span>
         </div>}
-        {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <DialogBig
+        {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <OpenLesson.Provider value={async row => {
+            try { await finishEdits() } catch { return }
+            props.setSelectedQuarter(row.fields.quarter)
+            setRunning(undefined)
+            setDialog({ type: 'updateLesson', lessonPk: row.pk })
+        }}><DialogBig
             learn={universe}
             pane={pane}
             setPane={setPane}
@@ -95,6 +103,6 @@ export default function Desktop(props: DesktopProps) {
             setSelectedClassPk={props.setSelectedClassPk}
             setDialog={next => setDialog(running && dialog.graphPk && !next.type
                 ? { type: 'updateLesson', lessonPk: running } : next)}
-        />}
+        /></OpenLesson.Provider>}
     </div>
 }

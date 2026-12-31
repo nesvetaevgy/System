@@ -1,9 +1,10 @@
 import { ReactElement, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Lesson, Punct } from '../../types'
+import { Lesson, Punct, Student } from '../../types'
 import { useJournal } from '../../useJournal'
 import { formatDate } from '../../utils'
-import { BranchDemo } from './BranchDemo'
+import { Branch, MakeUp } from './Branch'
+import { isCancelledLesson } from '../../participation'
 import './Universe.css'
 
 interface Stop {
@@ -16,6 +17,7 @@ interface Stop {
 }
 
 interface UniverseProps {
+    students: Student[]
     lesson: Lesson
     steps: Punct[]
     hints: Record<string, string>
@@ -37,7 +39,6 @@ export function Universe(props: UniverseProps) {
     const { lesson, steps, hints, toggle } = props
     const { fields } = lesson
     const { allClasses, allSubjects } = useJournal()
-    const [demo, setDemo] = useState(true)
     const [expanded, setExpanded] = useState<Record<string, boolean>>({})
     const title = document.getElementById('orbit-title')
     const summary = [
@@ -51,7 +52,11 @@ export function Universe(props: UniverseProps) {
         { id: 'info', title: 'Тема и дата', symbol: '☀', content: props.info },
         { id: 'settings', title: 'Организация', symbol: '⚑', content: props.settings },
     ]
+    const done = new Set(fields.events?.filter(e => e.kind === 'task').map(e => e.note))
+    const pending = next === 'Проводим занятие' ? fields.tasks.find(t => t.uuid && !done.has(t.uuid)) : undefined
+    const halted = isCancelledLesson(lesson) || fields.events?.some(e => ['cancel', 'missed', 'taken', 'interrupt'].includes(e.kind))
     for (const step of steps) {
+        if (!step.checked && (step.title !== next || halted)) continue
         stops.push({ ...step, id: step.title, hint: hints[step.title] })
         if (step.title === 'Отмечаем присутствие') {
             stops.push({ id: 'graphs', title: 'Графы журнала', symbol: '▦', content: props.graphs })
@@ -62,7 +67,8 @@ export function Universe(props: UniverseProps) {
             )
             props.cards.forEach((card, index) => {
                 const task = fields.tasks[index]
-                stops.push({ id: 'task-' + card.key, symbol: '★', content: card,
+                if (pending && !done.has(task.uuid) && pending !== task) return
+                stops.push({ id: 'task-' + card.key, symbol: done.has(task.uuid) ? '✓' : '★', content: card,
                     title: 'Задание ' + (index + 1) + ' · ' + (task.text || 'Открыть') })
             })
             stops.push({ id: 'add', title: 'Задания', symbol: '+', content: props.add })
@@ -83,11 +89,8 @@ export function Universe(props: UniverseProps) {
             Юниверс <span title={summary}>{summary}</span>
         </>, title)}
         <section className="orbit-map report-scroll" aria-label="Карта занятия">
-            <button className="button branch-open" onClick={event => {
-                event.currentTarget.parentElement?.scrollTo(0, 0)
-                setDemo(!demo)
-            }}>{demo ? 'К рабочей карте' : 'К демо развилок'}</button>
-            {demo ? <BranchDemo point={point} /> : stops.map(({ id, title, checked, hint, content, symbol }, i) => {
+            <MakeUp lesson={lesson} />
+            {stops.map(({ id, title, checked, hint, content, symbol }, i) => {
                 const x = point(i), end = point(i + 1)
                 const open = !!content && !!expanded[id]
                 return <div key={id} className="orbit-stop">
@@ -96,6 +99,7 @@ export function Universe(props: UniverseProps) {
                             stroke={checked ? '#008080' : '#8398b9'} fill="none" strokeWidth="2" strokeDasharray="4 5" />
                     </svg>}
                     <button className="orbit-node" style={{ left: x + '%' }} title={hint || title}
+                        disabled={!content && (!!halted || (id === next && !!pending))}
                         role={content ? undefined : 'checkbox'} aria-checked={checked}
                         aria-expanded={content ? open : undefined} aria-current={id === next ? 'step' : undefined}
                         onClick={() => content ? setExpanded(current => ({ ...current, [id]: !open })) : toggle(id)}>
@@ -106,6 +110,8 @@ export function Universe(props: UniverseProps) {
                     {open && <div className="lesson-editor orbit-detail">{content}</div>}
                 </div>
             })}
+            <Branch key={lesson.pk + '-' + next} lesson={lesson} students={props.students}
+                step={next ?? 'Итоги'} task={pending?.uuid} complete={next ? () => toggle(next) : undefined} />
         </section>
     </>
 }

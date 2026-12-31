@@ -81,7 +81,7 @@ export function LessonWork({ lesson, students }: {
     </WorkPanel>
 }
 
-export function WorkPanel({ students, entries, blocked, loading, change, notes, setNotes, section, focusRow, children, demo }: {
+export function WorkPanel({ students, entries, blocked, loading, change, notes, setNotes, section, focusRow, children, branch }: {
     students: Student[]
     entries: LessonPenalty[]
     blocked: Set<number>
@@ -92,14 +92,14 @@ export function WorkPanel({ students, entries, blocked, loading, change, notes, 
     section?: React.Ref<HTMLElement>
     focusRow?: { current: number | null }
     children?: React.ReactNode
-    demo?: { stages: Record<number, number>, action: (entry: LessonPenalty) => React.ReactNode }
+    branch?: { stages: Record<number, number>, action: (entry: LessonPenalty) => React.ReactNode }
 }) {
     const chosen = new Set(entries.map(e => e.student_id))
     return <section className="lesson-work" ref={section} aria-label="Замечания">
         <div className="work-heading">Замечания</div>
-        {[...entries, ...(students.some(row => !blocked.has(row.pk) && !chosen.has(row.pk)) ? [undefined] : [])].map((entry, index) =>
+        {[...entries, ...((!branch || !entries.length) && students.some(row => !blocked.has(row.pk) && !chosen.has(row.pk)) ? [undefined] : [])].map((entry, index) =>
             <div key={entry?.pk ?? 'new'} className="work-select">
-                <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && (blocked.has(entry.student_id) || !!demo))}
+                <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && (blocked.has(entry.student_id) || !!branch))}
                     onChange={event => {
                         if (focusRow) focusRow.current = index
                         const id = Number(event.target.value)
@@ -114,7 +114,7 @@ export function WorkPanel({ students, entries, blocked, loading, change, notes, 
                     </option>)}
                 </select>
                 {entry && <>
-                    {(!demo || demo.stages[entry.student_id] === 1) && <textarea rows={1} className="input-text" maxLength={2000}
+                    {(!branch || branch.stages[entry.student_id] === 1) && <textarea rows={1} className="input-text" maxLength={2000}
                         aria-label={'Причина №' + (index + 1)} placeholder="Причина"
                         value={notes[entry.pk] ?? entry.note} disabled={loading || (!!entry && blocked.has(entry.student_id))}
                         onChange={event => setNotes({ ...notes, [entry.pk]: event.target.value })}
@@ -122,16 +122,16 @@ export function WorkPanel({ students, entries, blocked, loading, change, notes, 
                             const value = event.currentTarget.value
                             if (value !== entry.note) change('note', entry.student_id, entry.pk, value)
                         }} />}
-                    {!demo && <button type="button" className="button" disabled={loading || (!!entry && blocked.has(entry.student_id))}
+                    {!branch && <button type="button" className="button" disabled={loading || (!!entry && blocked.has(entry.student_id))}
                         aria-label={'Удалить строку №' + (index + 1)}
                         onClick={() => change('cancel', entry.student_id, entry.pk)}>×</button>}
-                    {(!demo || demo.stages[entry.student_id] === 2) && <label className="memo-choice">
+                    {(!branch || branch.stages[entry.student_id] === 2) && <label className="memo-choice">
                         <input type="checkbox" checked={!!entry.in_memo}
                             disabled={loading || blocked.has(entry.student_id)}
                             onChange={event => change('memo', entry.student_id, entry.pk, event.target.checked)} />
                         Включить в докладную
                     </label>}
-                    {demo?.action(entry)}
+                    {branch?.action(entry)}
                 </>}
             </div>)}
         {children}

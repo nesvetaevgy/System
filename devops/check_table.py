@@ -1,5 +1,6 @@
 """Проверка Docker-образа с вымышленными данными и полностью подменённым API."""
 import http.client
+import re
 import os
 from pathlib import Path
 import secrets
@@ -469,75 +470,56 @@ for grade in '45545':
             expect(page.locator('#orbit-title')).to_contain_text('Юниверс')
             expect(choices.first).to_be_checked()
             expect(choices.last).not_to_be_checked()
-            demo = page.locator('.orbit-map .branch-demo')
-            expect(demo.get_by_text('Как начнём занятие?')).to_be_visible()
-            expect(demo.get_by_text('Практика', exact=True)).to_have_count(0)
-            expect(page.locator('dialog[open]')).to_have_count(0)
+            branch = editor.locator('.orbit-map .branch')
             def press(label):
-                demo.get_by_role('button', name=label, exact=True).click()
+                branch.get_by_role('button', name=label, exact=True).click()
 
-            for reason in ('Уважительная', 'Неуважительная'):
-                press('Отмена · ' + reason + ' причина')
-                demo.get_by_placeholder('Причина отмены').fill('Пример')
-                press('Показать отмену')
-                expect(demo).to_contain_text('Отмена · Пример')
-                self.assertEqual(demo.inner_text().count('Уведомление на 15.10'), int(reason == 'Неуважительная'))
-                press('Начать демо заново')
-            press('Классный руководитель')
-            press('Все уходят · урок сорван')
-            expect(demo).to_contain_text('Уведомление на 15.10')
-            press('Начать демо заново')
-            press('Классный руководитель')
-            press('Уходит только Астра')
-            press('Дисциплина')
-            demo.locator('select').first.select_option('2')
-            expect(demo.get_by_placeholder('Причина', exact=True)).to_have_count(0)
-            press('Подтвердить · Устное предупреждение')
-            press('Дисциплина')
-            expect(demo.get_by_text('Подтвердить · Замечание · −1 Р/У')).to_be_disabled()
-            demo.get_by_placeholder('Причина', exact=True).fill('Разговор')
-            press('Подтвердить · Замечание · −1 Р/У')
-            press('Дисциплина')
-            expect(demo.get_by_text('Подтвердить · Докладная')).to_be_disabled()
-            demo.get_by_label('Включить в докладную').check()
-            press('Подтвердить · Докладная')
-            press('Дисциплина')
-            expect(demo.get_by_text('Подтвердить · Передача директору')).to_be_disabled()
-            demo.get_by_label('Школьные правила').check()
-            press('Подтвердить · Передача директору')
-            press('Дисциплина')
-            demo.locator('select').last.select_option('3')
-            press('Подтвердить · Устное предупреждение')
-            expect(demo).to_contain_text('Лира · Устное предупреждение')
-            expect(demo.get_by_text('Как начнём занятие?')).to_be_visible()
-            expect(demo).to_contain_text('Уходит с классным руководителем · Астра')
-            press('Продолжить занятие')
-            expect(demo.get_by_text('Работа выполнена?')).to_be_visible()
-            expect(demo.get_by_text('Итоги', exact=True)).to_have_count(0)
-            press('Дисциплина')
-            press('Вернуться к узлу')
-            expect(demo.get_by_text('Работа выполнена?')).to_be_visible()
-            press('Проверить работу и поставить 5 (демо)')
-            press('Классный руководитель')
-            press('Все уходят · прервать')
-            expect(demo).to_contain_text('Прервано')
-            expect(demo).to_contain_text('Лира — 5')
-            self.assertEqual(demo.inner_text().count('−1 Р/У'), 1)
-            press('Начать демо заново')
-            for answer in ('Продолжить занятие', 'Проверить работу и поставить 5 (демо)', 'К итогам', 'Завершить занятие'):
-                press(answer)
-            expect(demo).to_contain_text('Занятие завершено')
-            page.get_by_text('К рабочей карте', exact=True).click()
+            def pupil(label):
+                picker = branch.locator('select')
+                picker.select_option(value=picker.locator('option').filter(has_text=label).get_attribute('value'))
+
+            def confirm_event(label):
+                with page.expect_response('**/interface/lesson_event') as event:
+                    press(label)
+                self.assertTrue(event.value.ok)
+                expect(branch.get_by_text('Как продолжим занятие?')).to_be_visible()
+
+            expect(branch.get_by_text('Как продолжим занятие?')).to_be_visible()
+            expect(editor.get_by_text('Задаём домашнее задание', exact=True)).to_have_count(0)
+            buttons = branch.locator('.branch-forks button')
+            expect(buttons).to_have_text(['Отмена по неуважительной причине', 'Отмена по уважительной причине',
+                                          'Забирает классный руководитель', 'Нарушение дисциплины'])
+            for width in (320, 1440):
+                page.set_viewport_size({'width': width, 'height': 720})
+                expect(buttons.first).to_be_visible()
+                self.assertTrue(buttons.evaluate_all('''els => els.every(el =>
+                    el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight &&
+                    el.getBoundingClientRect().right <= innerWidth && el.getBoundingClientRect().left >= 0)'''))
+            press('Забирает классный руководитель')
+            pupil('Сторонний')
+            confirm_event('Подтвердить уход ученика')
+            press('Нарушение дисциплины')
+            pupil('Пример')
+            confirm_event('Подтвердить устное предупреждение')
+            press('Нарушение дисциплины')
+            pupil('Пример')
+            confirm_event('Подтвердить имеющееся замечание')
+            expect(choices).to_have_count(2)
             expect(choices.first).to_be_checked()
             progress = editor.get_by_role('progressbar')
-            editor.get_by_role('checkbox', name='Садимся', exact=True).click()
-            expect(progress).to_have_attribute('aria-valuenow', '1')
+            for completed in range(20):
+                if editor.get_by_role('button', name='Задания', exact=True).count():
+                    break
+                branch.get_by_role('button', name=re.compile('^Выполнено ·')).click()
+                expect(progress).to_have_attribute('aria-valuenow', str(completed + 1))
+            saved_progress = progress.get_attribute('aria-valuenow')
             editor.get_by_role('button', name='Задания', exact=True).click()
             editor.get_by_text('+ Добавить задание').click()
             editor.get_by_role('button', name='Задание 1 · Открыть').click()
             task = editor.get_by_placeholder('Задание', exact=True)
             task.fill('Пример задания')
             task.blur()
+            confirm_event('Задание выполнено')
             editor.get_by_role('button', name='Графы журнала').click()
             editor.get_by_role('button', name='ОТВ', exact=True).click()
             score = page.locator('#table .table-score').first
@@ -574,7 +556,10 @@ for grade in '45545':
             expect(choices.first).to_be_checked()
             expect(choices.last).not_to_be_checked()
             editor.get_by_label('Режим обучения').click()
-            expect(progress).to_have_attribute('aria-valuenow', '1')
+            expect(progress).to_have_attribute('aria-valuenow', saved_progress)
+            expect(branch).to_contain_text('Уход с классным руководителем')
+            self.assertEqual(branch.inner_text().count('−1 Р/У'), 1)
+            expect(branch.get_by_text('Задание выполнено')).to_have_count(0)
             editor.get_by_text('Написать докладную').click()
             memo = page.get_by_role('dialog', name='Черновик докладной')
             expect(memo).to_be_visible()
@@ -585,6 +570,18 @@ for grade in '45545':
                 memo.get_by_text('Скачать DOCX').click()
             memo.get_by_text('Закрыть').click()
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
+            press('Нарушение дисциплины')
+            pupil('Пример')
+            confirm_event('Подтверждаю составление докладной')
+            press('Нарушение дисциплины')
+            pupil('Пример')
+            expect(branch.get_by_text('Подтвердить передачу')).to_be_disabled()
+            branch.get_by_label('Школьные правила').check()
+            confirm_event('Подтвердить передачу')
+            press('Забирает классный руководитель')
+            press('Прервать занятие')
+            expect(branch).to_contain_text('Ход занятия остановлен')
+            expect(score).to_have_value('4')
             editor.get_by_text('← К редактору').click()
             editor.get_by_label('Закрыть').click()
             click('Выгрузить материалы')
@@ -634,6 +631,21 @@ for grade in '45545':
                 self.assertNotIn('demo.txt', text)
                 self.assertIn('Файлы занятия:\n\nДомашнее задание:', text)
                 self.assertIn('Файлы ДЗ:\n\nПлохая работа на уроке:', text)
+            for label in ('Отмена по неуважительной причине', 'Отмена по уважительной причине'):
+                click('Добавить занятие')
+                editor.get_by_label('Режим обучения').click()
+                press(label)
+                branch.get_by_label('Причина отмены').fill(label)
+                press('Подтвердить отмену')
+                expect(branch).to_contain_text('Ход занятия остановлен')
+                editor.get_by_text('← К редактору').click()
+                editor.get_by_label('Закрыть').click()
+            click('Добавить занятие')
+            reminder = editor.get_by_role('button', name=re.compile('^Сорванное занятие'))
+            expect(reminder).to_have_count(1)
+            reminder.click()
+            expect(editor.get_by_placeholder('Фактическая тема')).to_have_value('Отмена: Отмена по неуважительной причине')
+            editor.get_by_label('Закрыть').click()
             click('Резервная копия')
             for width in (320, 1440):
                 page.set_viewport_size({'width': width, 'height': 720})
@@ -825,7 +837,7 @@ for grade in '45545':
                                           for i, mark in enumerate(['Б', 'Н', 'П', 'О', '-'])}
         data['allLessons'][0]['fields'].update(
             theme_fact='Тема', theme='', description='', homework='',
-            puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
+            puncts=[{'title': title, 'checked': True} for title in ('Становимся по рассадке', 'Отмечаем присутствие', 'Задаём домашнее задание')],
         )
         data['allGraphs'][1]['scores'] = {2: {'score': '+2', 'note': ''}, 3: {'score': '-1', 'note': ''}}
         data['allGraphs'][1]['scores'].update({pk: {'score': '+2', 'note': ''} for pk in range(4, 16)})
@@ -1227,7 +1239,6 @@ for grade in '45545':
                 expect(scroll.locator(':scope > .points-row')).to_be_in_viewport()
             check_pair()
             page.set_viewport_size({'width': 1440, 'height': 820})
-            page.get_by_text('К рабочей карте', exact=True).click()
             page.get_by_role('button', name='Графы журнала').click()
             initial = sheet.bounding_box()['width']
             for count, label in enumerate(columns, 2):

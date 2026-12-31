@@ -320,3 +320,12 @@ class Theme(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class LessonEvent(models.Model):
+    lesson = models.ForeignKey(Lesson, on_delete=models.CASCADE)
+    student = models.ForeignKey(Student, null=True, on_delete=models.PROTECT)
+    penalty = models.ForeignKey(LessonPenalty, null=True, on_delete=models.SET_NULL)
+    step = models.CharField(max_length=180)
+    kind = models.CharField(max_length=20)
+    note = models.TextField(blank=True)

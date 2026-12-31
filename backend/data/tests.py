@@ -120,3 +120,47 @@ class JournalTests(TestCase):
         self.assertEqual(self.report('catalog')['classes'][0]['id'], group.pk)
         with self.assertRaises(CommandError):
             self.report('lessons', '--limit', '201')
+
+
+    def test_map_events(self):
+        from .services import lesson_event
+        from .snapshot import lesson_records
+        from .models import LessonPenalty
+        from django.core.exceptions import ValidationError
+        group = Class.objects.create(title='6Д')
+        subject = Subject.objects.create(title='Тест')
+        subject.classes_pk.add(group)
+        pupil = Student.objects.create(class_pk=group, firstname='Тест', lastname='Пример', contacts=[])
+        pupil.subjects_pk.add(subject)
+        lesson = Lesson.objects.create(subject_pk=subject, class_pk=group, quarter=1, date=date.today())
+        params = dict(lesson_pk=lesson.pk, student_id=pupil.pk, step='Начало')
+        def send(kind, version, **kw):
+            return lesson_event(dict(params, kind=kind, version=version, **kw))
+        with self.assertRaises(ValidationError):
+            send('remark', 0, note='Тест')
+        send('warn', 0)
+        send('remark', 1, note='Тест')
+        with self.assertRaises(ValidationError):
+            send('remark', 1, note='Тест')
+        with self.assertRaises(ValidationError):
+            send('memo', 2)
+        self.assertEqual(LessonPenalty.objects.count(), 1)
+        LessonPenalty.objects.update(in_memo=True)
+        send('memo', 2)
+        with self.assertRaises(ValidationError):
+            send('director', 3)
+        send('director', 3, adult=True)
+        self.assertEqual(len(lesson_records()[0]['fields']['events']), 4)
+        score = lesson.graphs_pk.create(label='ОТВ').scores_pk.create(student_pk=pupil, score='5')
+        with self.assertRaises(ValidationError):
+            send('missed', 4, student_id=None, note='Тест')
+        send('interrupt', 4, student_id=None)
+        score.refresh_from_db()
+        self.assertEqual(score.score, '5')
+        other = Lesson.objects.create(subject_pk=subject, class_pk=group, quarter=1, date=date.today())
+        params.update(lesson_pk=other.pk, student_id=None)
+        send('missed', 0, note='Причина')
+        other.refresh_from_db()
+        self.assertEqual(other.theme_fact, 'Отмена: Причина')
+        with self.assertRaises(ValidationError):
+            send('missed', 1, note='Причина')

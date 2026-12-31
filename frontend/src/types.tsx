@@ -36,6 +36,13 @@ export interface LessonPenalty {
     note: string
     cancelled: boolean
 }
+export interface LessonEvent {
+    kind: string
+    step: string
+    student_id: number | null
+    penalty_id: number | null
+    note: string
+}
 export interface Lesson {
     pk: Pk
     fields: {
@@ -51,6 +58,7 @@ export interface Lesson {
         description: string
         files_pk: Pk[]
         tasks: Task[]
+        events?: LessonEvent[]
         penalties?: LessonPenalty[]
         homework: string
         homework_files_pk?: Pk[]

@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import IntegerField, Value
 from .models import Freeze, class_order
 
-from .models import Class, Enrollment, File, FinalGrade, Graph, Lesson, LessonPenalty, Score, Student, Subject, WorkWeight
+from .models import Class, Enrollment, File, FinalGrade, Graph, Lesson, LessonEvent, LessonPenalty, Score, Student, Subject, WorkWeight
 
 
 LESSON_FIELDS = (
@@ -58,6 +58,8 @@ def lesson_records():
         lessons[pk] = fields
     if not lessons:
         return []
+    for event in LessonEvent.objects.order_by('pk').values('lesson_id', 'kind', 'step', 'student_id', 'note', 'penalty_id').iterator():
+        lessons[event.pop('lesson_id')].setdefault('events', []).append(event)
     for entry in LessonPenalty.objects.order_by('pk').values('lesson_id', 'pk', 'student_id', 'note', 'cancelled', 'in_memo').iterator():
         lessons[entry.pop('lesson_id')]['penalties'].append(entry)
     for pk, graph_pk in Lesson.graphs_pk.through.objects.order_by('pk').values_list('lesson_id', 'graph_id').iterator():

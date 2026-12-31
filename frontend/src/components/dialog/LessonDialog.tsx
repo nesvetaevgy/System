@@ -36,6 +36,7 @@ import {
 import { LessonStakhans, LessonYokes } from './LessonResults'
 
 import { PeppaDock } from '../navigation/Peppa'
+import { MakeUp } from './Branch'
 import { Universe } from './Universe'
 
 export function DialogBigLesson(props: {
@@ -138,6 +139,7 @@ export function DialogBigLesson(props: {
     }
 
     const info = <>
+        {!props.learn && <MakeUp lesson={lesson} />}
         <InputDate
             defaultValue={lesson.fields.date.toISOString().split('T')[0]}
             onChange={lessonDateOnChange}
@@ -223,7 +225,7 @@ export function DialogBigLesson(props: {
             </div>
         </div>
         <TaskEditor lesson={lesson} students={props.students} learn route={(cards, add) =>
-            <Universe lesson={lesson} steps={steps} hints={hints} toggle={toggleStep}
+            <Universe students={props.students} lesson={lesson} steps={steps} hints={hints} toggle={toggleStep}
                 {...{ info, graphs, description, homework, settings, cards, add }} />} />
         <aside className="orbit-points" aria-label="Баллы за занятие">
             <div className="orbit-caption">Баллы за занятие</div>

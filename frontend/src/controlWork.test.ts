@@ -1,3 +1,4 @@
+import { reminders } from './components/dialog/Branch'
 import { controlNeighbours, controlWarnings } from './controlWork'
 import { selectYearLessons } from './journalSelectors'
 import { Graphs, Lesson } from './types'
@@ -58,4 +59,20 @@ test('несколько контрольных подряд предупреж�
     expect(warnings).toEqual(new Map([
         [1, new Date('2026-10-02')], [2, new Date('2026-10-03')], [3, new Date('2026-10-03')],
     ]))
+})
+
+test('одно напоминание после цепочки отмен и смены четверти', () => {
+    const source = lesson(1, '2026-10-25', { theme_fact: 'Отмена: причина', events: [
+        { kind: 'missed', note: 'причина', step: 'Начало', student_id: null, penalty_id: null },
+    ] })
+    const cancelled = lesson(2, '2026-10-26', { description: 'Отменено' })
+    const target = lesson(3, '2026-11-02', { quarter: 2 })
+    const later = lesson(4, '2026-11-03', { quarter: 2 })
+    const rows = [later, source, cancelled, target, lesson(5, '2026-10-28', { class_pk: 3 }),
+        lesson(6, '2026-10-29', { subject_pk: 1 })]
+    expect(reminders(rows, cancelled)).toEqual([])
+    expect(reminders(rows, target)).toEqual([source])
+    expect(reminders(rows, later)).toEqual([])
+    target.fields.theme_fact = 'Отмена'
+    expect(reminders(rows, later)).toEqual([source])
 })

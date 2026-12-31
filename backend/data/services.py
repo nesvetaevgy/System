@@ -300,3 +300,69 @@ def delete_lesson_graph(lesson_pk, graph_label):
     graph_pk = graph.pk
     graph.delete()
     return graph_pk
+
+
+@transaction.atomic
+def lesson_event(params):
+    from .models import LessonEvent
+    from interface.programs import cancellation_fields
+
+    def require(ok):
+        if not ok:
+            raise ValidationError('Проверьте состояние занятия.')
+
+    require(isinstance(params, dict))
+    pk, student = params.get('lesson_pk'), params.get('student_id')
+    kind, step, note = (params.get(k, '') for k in ('kind', 'step', 'note'))
+    require(type(pk) is int and 0 < pk < 2**63 and isinstance(kind, str))
+    require(isinstance(step, str) and 0 < len(step) <= 180 and isinstance(note, str) and len(note) <= 2000)
+    note = note.strip()
+    lesson = Lesson.objects.select_for_update().filter(pk=pk).first()
+    require(lesson and not cancellation_fields(lesson))
+    previous = list(LessonEvent.objects.filter(lesson=lesson).order_by('pk'))
+    require(type(params.get('version')) is int and len(previous) == params['version'])
+    require(not any(e.kind in ('interrupt', 'cancel', 'missed', 'taken') for e in previous))
+    result = {}
+    penalty = None
+    if kind == 'task':
+        require(student is None and note and any(t.get('uuid') == note for t in lesson.tasks))
+        require(not any(e.kind == 'task' and e.note == note for e in previous))
+    elif kind in ('cancel', 'missed', 'taken', 'interrupt'):
+        require(student is None)
+        if kind != 'interrupt':
+            require(note and len(note) <= 110 and len(note.splitlines()) == 1)
+            require(not any(e.kind == 'task' for e in previous))
+            require(not any(row.get('checked') for row in lesson.puncts))
+            require(not lesson.graphs_pk.filter(scores_pk__score__in=list('12345')).exists())
+            field = 'theme_fact' if not lesson.theme_fact.strip() else 'description'
+            result[field] = 'Отмена: ' + note
+            if field == 'description' and lesson.description:
+                result[field] += '\n' + lesson.description
+            Lesson.objects.filter(pk=pk).update(**result)
+    else:
+        require(type(student) is int and 0 < student < 2**63)
+        require(Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=student).exists())
+        history = [e for e in previous if e.student_id == student]
+        require(not any(e.kind in ('left', 'director') for e in history))
+        stages = ('warn', 'remark', 'memo', 'director')
+        if kind != 'left':
+            require(kind in stages and stages.index(kind) == len(history))
+        if kind in ('remark', 'memo', 'director'):
+            entries = LessonPenalty.objects.filter(lesson=lesson, student_id=student, cancelled=False)
+            require(entries.count() <= 1)
+            penalty = entries.first()
+            if kind == 'remark':
+                require(note)
+                if penalty:
+                    require(penalty.note.strip() == note)
+                else:
+                    penalty = LessonPenalty.objects.create(lesson=lesson, student_id=student, note=note)
+                result['penalty'] = dict(pk=penalty.pk, student_id=student, note=penalty.note,
+                                         cancelled=False, in_memo=penalty.in_memo)
+            else:
+                require(penalty and penalty.pk == history[-1].penalty_id and penalty.note.strip())
+                require(penalty.in_memo if kind == 'memo' else params.get('adult') is True)
+    event = LessonEvent.objects.create(lesson=lesson, kind=kind, step=step, student_id=student,
+                                       penalty=penalty, note=note)
+    result['event'] = dict(kind=kind, step=step, student_id=student, note=note, penalty_id=event.penalty_id)
+    return result

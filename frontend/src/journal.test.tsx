@@ -652,11 +652,13 @@ test('задание сохраняет ответ и баллы, в режим�
     await screen.findByRole('button', { name: 'Танец Пеппы' })
     canvas.mockRestore()
     expect(screen.getAllByLabelText('Прикрепить файл')).toHaveLength(1)
-    expect(screen.getByText('Как начнём занятие?')).toBeTruthy()
-    expect(screen.queryByText('Работа выполнена?')).toBeNull()
-    const workingMap = screen.getByRole('button', { name: 'К рабочей карте' })
-    screen.getByRole('region', { name: 'Карта занятия' }).scrollTo = jest.fn()
-    fireEvent.click(workingMap)
+    expect(screen.getByText('Как продолжим занятие?')).toBeTruthy()
+    expect(screen.queryByText('Выставляем оценки')).toBeNull()
+    let count = 0
+    while (!screen.queryByRole('button', { name: /Задание 1 ·/ }) && count < 20) {
+        fireEvent.click(screen.getByRole('button', { name: /^Выполнено ·/ }))
+        count++
+    }
     fireEvent.click(screen.getByRole('button', { name: /Задание 1 ·/ }))
     fireEvent.change(screen.getByLabelText('Начислить баллы ученику'), { target: { value: 'Ученик Тест' } })
     expect(screen.getByText('+2')).toBeTruthy()
@@ -666,11 +668,8 @@ test('задание сохраняет ответ и баллы, в режим�
             recipient_ids: { 'Ученик Тест': 1 },
             yokes: { 'Р/У': '+2', 'ОТВ': '-1' } }],
     }))
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')
-    fireEvent.click(screen.getByText('Выставляем оценки'))
-    fireEvent.click(screen.getByText('Задаём домашнее задание'))
-    fireEvent.click(screen.getByText('Пишем докладные при необходимости'))
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('3')
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe(String(count))
+    expect(screen.getByText('Задание выполнено')).toBeTruthy()
     fireEvent.click(screen.getByText('Ученик Тест ×'))
     expect(screen.queryByText('+2')).toBeNull()
 })

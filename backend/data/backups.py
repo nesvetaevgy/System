@@ -39,8 +39,9 @@ def tables(db):
         "SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'data_*' ORDER BY name")]
 
 
-def schema(db):
-    rows = db.execute("SELECT sql FROM sqlite_schema WHERE tbl_name GLOB 'data_*' ORDER BY name").fetchall()
+def schema(db, legacy=False):
+    rows = db.execute("SELECT sql FROM sqlite_schema WHERE tbl_name GLOB 'data_*' "
+                      "AND tbl_name != ? ORDER BY name", ('data_lessonevent' if legacy else '',)).fetchall()
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 
@@ -117,9 +118,12 @@ def unpack(live, source, root):
         meta = json.loads(archive.read(META))
         signed = meta.pop('signature')
         require(hmac.compare_digest(signed, signature(meta)))
-        require(meta['version'] == VERSION and meta['schema'] == schema(live))
-        require(meta['migrations'] == [row[0] for row in live.execute(
-            "SELECT name FROM django_migrations WHERE app='data' ORDER BY name")])
+        migrations = [row[0] for row in live.execute(
+            "SELECT name FROM django_migrations WHERE app='data' ORDER BY name")]
+        legacy = '0023_lessonevent' in migrations and meta['migrations'] == [
+            name for name in migrations if name != '0023_lessonevent']
+        require(meta['version'] == VERSION and meta['schema'] == schema(live, legacy))
+        require(legacy or meta['migrations'] == migrations)
         require(set(names) == set(meta['sha256']) | {META})
 
         def extract(key, target):
@@ -148,8 +152,11 @@ def prepare(live, root):
         db.execute('ATTACH DATABASE ? AS saved', (str(root / DB),))
         db.execute('PRAGMA foreign_keys=OFF')
         with db:
+            saved = {row[0] for row in db.execute("SELECT name FROM saved.sqlite_schema WHERE type='table'")}
             for name in tables(live):
                 db.execute(f'DELETE FROM main."{name}"')
+                if name == 'data_lessonevent' and name not in saved:
+                    continue
                 db.execute(f'INSERT INTO main."{name}" SELECT * FROM saved."{name}"')
             db.execute("DELETE FROM main.sqlite_sequence WHERE name GLOB 'data_*'")
             db.execute("INSERT INTO main.sqlite_sequence SELECT * FROM saved.sqlite_sequence WHERE name GLOB 'data_*'")

@@ -172,25 +172,21 @@
 }
 
 
-.orbit-map .branch-open { display: block; padding: 6px 10px; margin: 0 4px 10px auto; }
-
-.branch-info { text-align: center; margin-bottom: 12px; color: navy; font-size: 13px; }
-.branch-demo .orbit-node span { display: block; }
-.branch-demo .orbit-node:not([aria-current]) b { background: teal; color: white; }
-.branch-question, .branch-demo .work-select {
+.branch-question { min-width: 0; border: 0; }
+.branch .orbit-hint { display: block; white-space: pre-wrap; }
+.branch-question, .branch .work-select {
     display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px;
     font: 13px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
 .branch-question { width: min(96%, 410px); margin: 0 auto; text-align: center; }
-.branch-demo .work-select { background: var(--face); box-shadow: var(--raised); text-align: left; }
-.branch-demo :is(select, textarea, input:not([type=checkbox])) { padding: 6px; min-width: 0; font: inherit; }
-#app #dialog-big .branch-demo button {
+.branch .work-select { background: var(--face); box-shadow: var(--raised); text-align: left; }
+.branch :is(select, textarea, input:not([type=checkbox])) { padding: 6px; min-width: 0; font: inherit; }
+#app #dialog-big .branch button {
     background: var(--face); box-shadow: var(--raised); font: inherit;
-    min-height: 34px; padding: 6px; width: auto; border: 0; white-space: normal;
+    min-height: 34px; height: auto; min-width: 0; padding: 6px; width: auto; border: 0; white-space: normal; overflow-wrap: anywhere;
 }
-#app #dialog-big .branch-demo button:active { box-shadow: var(--pressed); }
-#app #dialog-big .branch-demo button:disabled { color: #646464; }
-#app #dialog-big .branch-demo .branch-reset { justify-self: center; margin-top: 12px; }
+#app #dialog-big .branch button:active { box-shadow: var(--pressed); }
+#app #dialog-big .branch button:disabled { color: #646464; }
 .branch-forks {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 7px;
     border-top: 2px dashed #8398b9; padding-top: 10px;

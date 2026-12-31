@@ -62,6 +62,7 @@ export default function App() {
                     setSelectedClassPk={setSelectedClassPk}
                     selectedSubjectPk={selectedSubjectPk}
                     selectedClassPk={selectedClassPk}
+                    setSelectedQuarter={setSelectedQuarter}
                     selectedQuarter={selectedQuarter}
                 />
             </main>

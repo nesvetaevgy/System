@@ -127,6 +127,7 @@ def protected_action(action):
 
 
 import_yandex = protected_action(apply_grades)
+lesson_event = protected_action(services.lesson_event)
 
 
 @protected_action

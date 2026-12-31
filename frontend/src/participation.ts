@@ -6,7 +6,7 @@ const CANCELLED = /^(?:(?:урок|занятие)\s+)?(?:отмена(?:\s+(?:�
 export const GRADE = /^[1-5]$/
 
 export function isCancelledLesson({ fields }: Lesson) {
-    return [fields.theme_fact, fields.description].some(text => CANCELLED.test(text?.trim() ?? ''))
+    return /^отмена:/iu.test(fields.description?.trim() ?? '') || [fields.theme_fact, fields.description].some(text => CANCELLED.test(text?.trim() ?? ''))
 }
 
 // One decision per date, including double periods and grades in any column.
