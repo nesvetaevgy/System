@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { finishEdits } from '../../utils'
 import { hasControlWork, isControlLabel } from '../../controlWork'
 import { createLesson } from '../../lessons'
 import { DialogBigConf, Lesson, Pk, Student } from '../../types'
@@ -10,7 +10,11 @@ import { DialogBigLesson } from './LessonDialog'
 import './Dialog.css'
 import { useConfirmation } from './Window98'
 
-export function DialogBig({ lesson, nextControlWork, afterControl, students, graphPk, setDialog, setSelectedClassPk }: {
+export function DialogBig({ learn, toggleLearn, pane, setPane, lesson, nextControlWork, afterControl, students, graphPk, setDialog, setSelectedClassPk }: {
+    learn: boolean
+    toggleLearn: () => void
+    pane: string
+    setPane: (value: string) => void
     lesson: Lesson
     nextControlWork?: Date
     afterControl?: boolean
@@ -19,7 +23,10 @@ export function DialogBig({ lesson, nextControlWork, afterControl, students, gra
     setDialog: (dialog: DialogBigConf) => void
     setSelectedClassPk: (pk: Pk) => void
 }) {
-    const [learn, setLearn] = useState(false)
+    async function switchScreen() {
+        try { await finishEdits() } catch { return }
+        toggleLearn()
+    }
     const { ask, confirmation } = useConfirmation()
     const { allClasses, allSubjects, allGraphs, setAllLessons } = useJournal()
     const close = () => setDialog({ type: '' })
@@ -54,7 +61,7 @@ export function DialogBig({ lesson, nextControlWork, afterControl, students, gra
     const actions = <div id="dialog-big_navigation">
         {!graphPk && <>
             <button type="button" className="learn-toggle" aria-label="Режим обучения"
-                title="Режим обучения" aria-pressed={learn} onClick={() => setLearn(!learn)}>
+                title="Режим обучения" aria-pressed={learn} onClick={switchScreen}>
                 <IconSchool selected={learn} />
             </button>
             <button type="button" aria-label="Копировать занятие" onClick={copyLesson}><IconCopyAll /></button>
@@ -75,6 +82,7 @@ export function DialogBig({ lesson, nextControlWork, afterControl, students, gra
         {graphPk
             ? <>{actions}<DialogBigGraph key={graphPk} lesson={lesson} graphPk={graphPk} /></>
             : <DialogBigLesson key={lesson.pk} lesson={lesson} students={students}
-                nextControlWork={nextControlWork} afterControl={afterControl} learn={learn} actions={actions} />}
+                nextControlWork={nextControlWork} afterControl={afterControl} learn={learn} pane={pane} setPane={setPane}
+                actions={learn ? <button className="learn-toggle button" onClick={switchScreen}>← К редактору</button> : actions} />}
     </div>
 }

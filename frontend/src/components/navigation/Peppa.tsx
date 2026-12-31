@@ -17,7 +17,8 @@ function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | nul
             const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0
             const width = viewport?.width ?? window.innerWidth
             const height = viewport?.height ?? window.innerHeight
-            el.style.width = Math.min(228, width * 0.42, bounds.width - 16, Math.max(100, height - 108)) + 'px'
+            const compact = app.querySelector('[data-universe]') && width < 640
+            el.style.width = Math.min(compact ? 104 : 228, width * 0.42, bounds.width - 16, Math.max(100, height - 108)) + 'px'
             const size = el.getBoundingClientRect()
             app.style.setProperty('--portrait-space', size.width + 10 + 'px')
             app.style.setProperty('--portrait-height', box.bottom - bounds.top + size.height + 6 + 'px')
@@ -29,10 +30,13 @@ function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | nul
             el.style.top = Math.max(y + 5, Math.min(top, limit)) + 'px'
         }
         position()
+        const observer = new MutationObserver(position)
+        observer.observe(app, { subtree: true, attributes: true, attributeFilter: ['data-universe'] })
         window.addEventListener('resize', position)
         viewport?.addEventListener('resize', position)
         viewport?.addEventListener('scroll', position)
         return () => {
+            observer.disconnect()
             app.style.removeProperty('--portrait-space')
             app.style.removeProperty('--portrait-height')
             window.removeEventListener('resize', position)

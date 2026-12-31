@@ -641,6 +641,8 @@ test('задание сохраняет ответ и баллы, в режим�
     fireEvent.blur(screen.getByLabelText('Баллы за Р/У'), { target: { value: '2' } })
     fireEvent.blur(screen.getByLabelText('Баллы за ОТВ'), { target: { value: '-1' } })
     fireEvent.click(screen.getByLabelText('Режим обучения'))
+    await screen.findByRole('progressbar')
+    fireEvent.click(screen.getByRole('button', { name: /Задание 1 ·/ }))
     fireEvent.change(screen.getByLabelText('Начислить баллы ученику'), { target: { value: 'Ученик Тест' } })
     expect(screen.getByText('+2')).toBeTruthy()
     expect(screen.getByText('-1')).toBeTruthy()

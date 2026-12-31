@@ -1,6 +1,6 @@
 import { Add, useCatalogMenu } from '../catalog/Catalog'
 import { frozen } from '../../freeze'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { averages } from '../../averages'
 import { hasControlWork } from '../../controlWork'
 import { schoolYear } from '../../journalSelectors'
@@ -15,6 +15,7 @@ import { ColumnActions, TableColumn } from './TableColumn'
 import './Table.css'
 
 interface TableProps extends Omit<ColumnActions, 'save'> {
+    only?: Pk
     year: number
     setYear: (year: number) => void
     period: string
@@ -38,7 +39,7 @@ function useCurrentDay() {
 }
 
 export default function Table({
-    year, setYear, period, subject, students, lessons, warnings, subjectPk, classPk, quarter, setDialog,
+    only, year, setYear, period, subject, students, lessons, warnings, subjectPk, classPk, quarter, setDialog,
 }: TableProps) {
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
     const { hints, handled, createColumn, applying, pending, checked } = useDiary()
@@ -46,6 +47,18 @@ export default function Table({
         ? [...lessons, ...pending].sort((a, b) => a.fields.date.getTime() - b.fields.date.getTime())
         : lessons, [lessons, pending])
     const ref = useRef<HTMLDivElement>(null)
+
+    const priorScroll = useRef<number | undefined>(undefined)
+    useLayoutEffect(() => {
+        const table = ref.current
+        if (!table) return
+        if (only) {
+            table.scrollLeft = 0
+        } else if (priorScroll.current !== undefined) {
+            table.scrollLeft = priorScroll.current
+            priorScroll.current = undefined
+        }
+    }, [only])
 
     const [creating, setCreating] = useState(false)
     const semester = period.startsWith('s')
@@ -120,16 +133,20 @@ export default function Table({
         return applied
     }, [setAllGraphs, createColumn, handled])
 
+    const visible = only ? lessons.filter(row => row.pk === only) : displayed
     const stripeRows = students.map(({ pk }) => <div key={pk} aria-hidden="true" className="tail-row" data-student={pk} data-frozen={paused.has(pk) || undefined}
         data-wait={highlight.has(pk) || undefined} />)
 
     return <section className="sheet" inert={applying}>
-        <div id="table" ref={ref} onContextMenu={event => {
+        {only && <div className="orbit-caption">Журнал</div>}
+        <div id="table" ref={ref} onScroll={event => {
+            if (!only) priorScroll.current = event.currentTarget.scrollLeft
+        }} onContextMenu={event => {
             const row = (event.target as HTMLElement).closest<HTMLElement>('[data-student]')
             if (row) menu(event, 'student', Number(row.dataset.student))
         }}>
             <div id="table_students">
-                <div className="students-heading"><span>№</span>Фамилия и имя<Add kind="student" /></div>
+                <div className="students-heading"><span>№</span>Фамилия и имя{!only && <Add kind="student" />}</div>
                 {students.map(({ pk, fields }, index) =>
                     <div key={pk} className="table-student" data-student={pk} data-frozen={paused.has(pk) || undefined}
                         onClick={event => menu(event, 'student', pk)} data-wait={highlight.has(pk) || undefined}>
@@ -142,7 +159,7 @@ export default function Table({
                 )}
             </div>
             <div id="table_lessons">
-                {displayed.map(lesson => {
+                {visible.map(lesson => {
                     const { pk, fields } = lesson
                     const warning = warnings.get(pk)
                     const proposed = pk < 0
@@ -171,7 +188,7 @@ export default function Table({
                                     setDialog={setDialog}
                                 />,
                             )}
-                            {hints.get(pk)?.filter(column => !column.graph).map(change =>
+                            {!only && hints.get(pk)?.filter(column => !column.graph).map(change =>
                                 <TableColumn key={`new:${change.label}`}
                                     lessonPk={pk}
                                     date={formatDate(fields.date)} group={classPk} day={fields.date}
@@ -188,7 +205,7 @@ export default function Table({
                     </div>
                 })}
             </div>
-            <div className="table-tail">
+            {!only && <><div className="table-tail">
                 <div className="next-lesson">
                     <button type="button" id="table_add" disabled={creating} onClick={addLesson}
                         title="Добавить занятие" aria-label="Добавить занятие">
@@ -209,11 +226,11 @@ export default function Table({
                         <span className={mean?.tone}>{mean?.text}</span>
                     </div>
                 })}
-            </div>
+            </div></>}
         </div>
         <footer className="sheet-status">
             <span>Всего: {students.length}, активных: {students.length - paused.size}</span>
-            <span>Уроков — {lessons.length}</span>
+            {!only && <span>Уроков — {lessons.length}</span>}
         </footer>
     </section>
 }

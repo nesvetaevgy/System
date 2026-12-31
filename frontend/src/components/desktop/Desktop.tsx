@@ -24,6 +24,8 @@ export default function Desktop(props: DesktopProps) {
     const { allStudents, allLessons, allGraphs } = useJournal()
     const [dialog, setDialog] = useState<DialogBigConf>({ type: '' })
 
+    const [running, setRunning] = useState<Pk>()
+    const [pane, setPane] = useState('map')
     const students = useMemo(
         () => selectStudents(allStudents, selectedClassPk, selectedSubjectPk),
         [allStudents, selectedSubjectPk, selectedClassPk],
@@ -55,8 +57,14 @@ export default function Desktop(props: DesktopProps) {
 
     const lesson = lessons.find(item => item.pk === dialog.lessonPk)
 
-    return <div id="desktop">
+    const universe = !!lesson && running === lesson.pk && !dialog.graphPk
+    useEffect(() => {
+        if (!lesson || lesson.pk !== running) setRunning(undefined)
+    }, [lesson, running])
+
+    return <div id="desktop" data-universe={universe || undefined} data-pane={pane}>
         {students.length > 0 ? <Table
+            only={universe ? lesson.pk : undefined}
             year={year}
             setYear={props.setYear}
             period={period}
@@ -73,12 +81,20 @@ export default function Desktop(props: DesktopProps) {
             <span>Нет учеников для выбранного предмета и класса.</span>
         </div>}
         {lesson && (!dialog.graphPk || allGraphs[dialog.graphPk]) && <DialogBig
+            learn={universe}
+            pane={pane}
+            setPane={setPane}
+            toggleLearn={() => {
+                setPane('map')
+                setRunning(universe ? undefined : lesson.pk)
+            }}
             lesson={lesson}
             {...controlNeighbours(yearLessons, allGraphs, lesson.pk)}
             students={students}
             graphPk={dialog.graphPk}
             setSelectedClassPk={props.setSelectedClassPk}
-            setDialog={setDialog}
+            setDialog={next => setDialog(running && dialog.graphPk && !next.type
+                ? { type: 'updateLesson', lessonPk: running } : next)}
         />}
     </div>
 }

@@ -1,7 +1,6 @@
 import {
     ChangeEvent,
     ReactElement,
-    MouseEvent,
     useMemo,
     useRef,
 } from 'react'
@@ -35,12 +34,16 @@ import {
 } from './lessonChecklist'
 import { LessonStakhans, LessonYokes } from './LessonResults'
 
+import { Universe } from './Universe'
+
 export function DialogBigLesson(props: {
     students: Student[]
     lesson: Lesson
     nextControlWork?: Date
     afterControl?: boolean
     learn: boolean
+    pane: string
+    setPane: (value: string) => void
     actions: ReactElement
 }) {
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
@@ -124,107 +127,117 @@ export function DialogBigLesson(props: {
     const steps = [...checklist.start, ...checklist.main, ...checklist.summary, ...checklist.end]
         .map(title => ({ title, checked: checked.has(title) }))
 
-    function lessonPunctOnClick(event: MouseEvent<HTMLButtonElement>) {
-        const selected = event.currentTarget.dataset.text
+    function toggleStep(selected: string) {
         const puncts: Punct[] = steps.map(step => step.title === selected ? { ...step, checked: !step.checked } : step)
         updateFields(() => ({ puncts }))
-        fetchPost('update_lesson_puncts', { lesson_pk: lesson.pk, value: puncts })
+        fetchPost('update_lesson_puncts', { lesson_pk: lesson.pk, value: puncts }).catch(() =>
+            updateFields(fields => fields.puncts === puncts ? { puncts: lesson.fields.puncts } : {}))
     }
 
-    function renderChecks(items: string[]) {
-        return items.map(title =>
-            <InputCheckbox
-                key={title}
-                className="punct"
-                text={title}
-                description={hints[title]}
-                checked={checked.has(title)}
-                onClick={lessonPunctOnClick}
-            />,
-        )
-    }
-
-    return <>
-        {props.learn && <div className="lesson-run">
-            <LessonStakhans puncts={steps} />
-            <LessonYokes students={props.students} results={results} />
+    const info = <>
+        <InputDate
+            defaultValue={lesson.fields.date.toISOString().split('T')[0]}
+            onChange={lessonDateOnChange}
+        />
+        {nextControlWork && <div className="lesson-warning" role="status">
+            <IconWarning />
+            <div>На следующем занятии будет контрольная работа. Рекомендуется провести практическую работу</div>
+            <time>{formatDate(nextControlWork)}</time>
         </div>}
-        <div className="lesson-editor">
-            {confirmation}
-            {props.actions}
-            <InputDate
-                defaultValue={lesson.fields.date.toISOString().split('T')[0]}
-                onChange={lessonDateOnChange}
+        {afterControl && <div className="lesson-warning lesson-review" role="status">
+            <IconCheckedPage />
+            <div>Рекомендуется провести работу над ошибками</div>
+        </div>}
+        <div className="lesson-block">
+            <InputText
+                defaultValue={lesson.fields.theme_fact}
+                placeholder="Фактическая тема"
+                title={true}
+                onBlur={saveText('theme_fact')}
             />
-            {nextControlWork && <div className="lesson-warning" role="status">
-                <IconWarning />
-                <div>На следующем занятии будет контрольная работа. Рекомендуется провести практическую работу</div>
-                <time>{formatDate(nextControlWork)}</time>
-            </div>}
-            {afterControl && <div className="lesson-warning lesson-review" role="status">
-                <IconCheckedPage />
-                <div>Рекомендуется провести работу над ошибками</div>
-            </div>}
-            <div className="lesson-block">
-                <InputText
-                    defaultValue={lesson.fields.theme_fact}
-                    placeholder="Фактическая тема"
-                    title={true}
-                    onBlur={saveText('theme_fact')}
-                />
-                <InputText placeholder="Тема по программе" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
-                <InputText placeholder="Причина переноса" defaultValue={lesson.fields.transfer_reason ?? ''}
-                    onBlur={saveText('transfer_reason')} />
-            </div>
-            <GroupButton element={<>
-                {labels.map(label =>
-                    <Button key={label}
-                        text={label}
-                        selected={columns.has(label)}
-                        onClick={() => toggleGraph(label)}
-                    />,
-                )}
-            </>} />
-            {props.learn && <List element={<>
-                {renderChecks(checklist.start)}
-                {renderChecks(checklist.main)}
-            </>} />}
-            <InputText rows={5} placeholder="Описание занятия" defaultValue={lesson.fields.description} onBlur={saveText('description')} />
-            <LessonWork lesson={lesson} students={props.students} />
-            <TaskEditor lesson={lesson} students={props.students} learn={props.learn} />
-            <div className="lesson-files">
-                <Attachments kind="lesson" pk={lesson.pk} ids={lesson.fields.files_pk}
-                    update={change => updateFields(fields => ({ files_pk: change(fields.files_pk) }))} />
-            </div>
-            {props.learn && <List element={<>{renderChecks(checklist.summary)}</>} />}
-            <InputText placeholder="Домашнее задание" defaultValue={lesson.fields.homework} onBlur={saveText('homework')} />
-            <div className="lesson-files" role="group" aria-label="Файлы домашнего задания">
-                <Attachments kind="homework" pk={lesson.pk} ids={lesson.fields.homework_files_pk ?? []}
-                    update={change => updateFields(fields => ({ homework_files_pk: change(fields.homework_files_pk ?? []) }))} />
-            </div>
-            {props.learn && <List element={<>{renderChecks(checklist.end)}</>} />}
-            {!props.learn && <List element={<>
-                <InputCheckbox
-                    text="Сдаем тетради"
-                    checked={lesson.fields.pick_notebooks}
-                    onClick={toggleFlag('pick_notebooks')}
-                />
-                <InputCheckbox
-                    text="Меняемся тетрадями"
-                    checked={lesson.fields.change_notebooks}
-                    onClick={toggleFlag('change_notebooks')}
-                />
-                <InputCheckbox
-                    text="Первое занятие"
-                    checked={lesson.fields.first_lesson}
-                    onClick={toggleFlag('first_lesson')}
-                />
-                <InputCheckbox
-                    text="Последнее занятие"
-                    checked={lesson.fields.last_lesson}
-                    onClick={toggleFlag('last_lesson')}
-                />
-            </>} />}
+            <InputText placeholder="Тема по программе" defaultValue={lesson.fields.theme} onBlur={saveText('theme')} />
+            <InputText placeholder="Причина переноса" defaultValue={lesson.fields.transfer_reason ?? ''}
+                onBlur={saveText('transfer_reason')} />
         </div>
     </>
+    const graphs = <GroupButton element={<>
+            {labels.map(label =>
+                <Button key={label}
+                    text={label}
+                    selected={columns.has(label)}
+                    onClick={() => toggleGraph(label)}
+                />,
+            )}
+        </>} />
+    const description = <>
+        <InputText rows={5} placeholder="Описание занятия" defaultValue={lesson.fields.description} onBlur={saveText('description')} />
+    </>
+    const materials = <>
+        <div className="lesson-files">
+            <Attachments kind="lesson" pk={lesson.pk} ids={lesson.fields.files_pk}
+                update={change => updateFields(fields => ({ files_pk: change(fields.files_pk) }))} />
+        </div>
+    </>
+    const homework = <>
+        <InputText placeholder="Домашнее задание" defaultValue={lesson.fields.homework} onBlur={saveText('homework')} />
+        <div className="lesson-files" role="group" aria-label="Файлы домашнего задания">
+            <Attachments kind="homework" pk={lesson.pk} ids={lesson.fields.homework_files_pk ?? []}
+                update={change => updateFields(fields => ({ homework_files_pk: change(fields.homework_files_pk ?? []) }))} />
+        </div>
+    </>
+    const settings = <List element={<>
+        <InputCheckbox
+            text="Сдаем тетради"
+            checked={lesson.fields.pick_notebooks}
+            onClick={toggleFlag('pick_notebooks')}
+        />
+        <InputCheckbox
+            text="Меняемся тетрадями"
+            checked={lesson.fields.change_notebooks}
+            onClick={toggleFlag('change_notebooks')}
+        />
+        <InputCheckbox
+            text="Первое занятие"
+            checked={lesson.fields.first_lesson}
+            onClick={toggleFlag('first_lesson')}
+        />
+        <InputCheckbox
+            text="Последнее занятие"
+            checked={lesson.fields.last_lesson}
+            onClick={toggleFlag('last_lesson')}
+        />
+    </>} />
+    const work = <LessonWork lesson={lesson} students={props.students} />
+    if (props.learn) return <>
+        {confirmation}
+        <div className="orbit-toolbar">
+            {props.actions}
+            <LessonStakhans puncts={steps} />
+            <div className="orbit-tabs">
+                {Object.entries({ journal: 'Журнал', map: 'Карта', memo: 'Докладная' }).map(([id, name]) =>
+                    <button className="button" key={id} aria-pressed={props.pane === id}
+                        onClick={() => props.setPane(id)}>{name}</button>)}
+            </div>
+        </div>
+        <TaskEditor lesson={lesson} students={props.students} learn route={(cards, add) =>
+            <Universe lesson={lesson} steps={steps} hints={hints} toggle={toggleStep}
+                {...{ info, graphs, description, materials, homework, settings, cards, add }} />} />
+        <aside className="orbit-memo report-scroll">
+            <div className="orbit-caption">Докладная</div>
+            {work}
+            <LessonYokes students={props.students} results={results} />
+        </aside>
+    </>
+    return <div className="lesson-editor">
+        {confirmation}
+        {props.actions}
+        {info}
+        {graphs}
+        {description}
+        {work}
+        <TaskEditor lesson={lesson} students={props.students} learn={false} />
+        {materials}
+        {homework}
+        {settings}
+    </div>
 }

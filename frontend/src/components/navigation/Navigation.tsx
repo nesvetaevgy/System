@@ -76,6 +76,7 @@ export default function Navigation(props: NavigationProps) {
     return <nav id="navigation" aria-label="Выбор класса и предмета">
         <div className="window-title">
             <div className="brand"><i aria-hidden="true" />Журнал</div>
+            <div id="orbit-title" />
             <Peppa />
             <button type="button" className="help-button" title="Справка" aria-label="Справка"
                 onClick={() => help.current?.showModal()}>?</button>
