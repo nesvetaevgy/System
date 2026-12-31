@@ -9,6 +9,11 @@ export const PeppaDock = createContext<{
 }>({ dock: null })
 
 function Portrait({ dock, anchor, close }: { dock: HTMLDivElement | null, anchor: RefObject<HTMLButtonElement | null>, close: () => void }) {
+    const [sound, setSound] = useState(() => localStorage.getItem('peppa-muted') !== 'true')
+    function toggleSound() {
+        localStorage.setItem('peppa-muted', String(sound))
+        setSound(!sound)
+    }
     const panel = useRef<HTMLElement>(null)
     const canvas = useRef<HTMLCanvasElement>(null)
     useLayoutEffect(() => {
@@ -52,7 +57,17 @@ function Portrait({ dock, anchor, close }: { dock: HTMLDivElement | null, anchor
         return animate(ctx)
     }, [dock])
     return createPortal(<aside ref={panel} className={dock ? "orbit-portrait" : "win98"} aria-label="Пеппа" style={dock ? undefined : { zIndex: 7 }}>
-        <header className={dock ? "orbit-caption" : undefined}>Пеппа<button type="button" aria-label="Закрыть Пеппу" onClick={close}>×</button></header>
+        <header className={dock ? "orbit-caption" : undefined}><span style={{ overflow: 'hidden' }}>Пеппа</span>
+            <button type="button" aria-label="Звук Пеппы" aria-pressed={sound} onClick={toggleSound}
+                style={{ marginLeft: 'auto', marginRight: 4, flexShrink: 0 }} title={sound ? 'Отключить звук' : 'Включить звук'}>
+                <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M1 6h3l4-4v12l-4-4H1Z" />
+                    <path fill="none" stroke="black" strokeWidth="1.5" d={sound ? 'M10 5q3 3 0 6M12 2q6 6 0 12' : 'M10 5l5 6m0-6-5 6'} />
+                </svg>
+            </button>
+            <button type="button" aria-label="Закрыть Пеппу" onClick={close}>×</button></header>
+        {[2, 3, 4, 5].map(grade => <audio key={grade} data-grade={grade} preload="auto" muted={!sound}
+            src={`/static/media/peppa-${grade}.wav`} />)}
         <canvas ref={canvas} width="324" height="312" role="button" aria-label="Танец Пеппы"
             title="Нажмите на Пеппу, чтобы включить или выключить танец" onMouseDown={event => event.preventDefault()}
             style={{ display: 'block', width: '100%', background: 'black' }} />

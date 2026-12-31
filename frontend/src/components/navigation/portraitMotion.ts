@@ -109,9 +109,12 @@ export function portraitMotion(start: number) {
     }
 }
 
-const gazeMs = 390, cycleMs = 1050, returnMs = 510
+export const gazeMs = 390
+const returnMs = 510
+// Voiced intervals at 0.85x speed, one beat per gesture.
+const beats = { '2': 660, '3': 500, '4': 360, '5': 480 }
 function returnAt(grade: Grade) {
-    return gazeMs + (grade === '4' || grade === '5' ? 2 : 1) * cycleMs
+    return gazeMs + (grade === '4' || grade === '5' ? 2 : 1) * beats[grade]
 }
 
 function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
@@ -119,6 +122,7 @@ function gesture(grade: Grade, from: Pose, gaze: Pose, base: Pose, ms: number) {
     if (ms < gazeMs) return interpolate(from, gaze, ease(ms / gazeMs))
     const end = returnAt(grade)
     if (ms >= end) return interpolate(gaze, base, ease((ms - end) / returnMs))
+    const cycleMs = beats[grade]
     const phase = Math.PI * ((ms - gazeMs) % cycleMs) / cycleMs
     const pulse = Math.sin(phase) ** 2
     if (grade === '3') return { ...gaze, roll: 0.32 * pulse }

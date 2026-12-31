@@ -30,8 +30,8 @@ test('после реакции продолжается выбранный та
     const before = motion.sample(450)
     motion.react('5', -2, 1, 450)
     expect(motion.sample(840).yaw).toBeLessThan(-0.5)
-    expect(motion.sample(1365).lift).toBe(14)
-    expect(motion.sample(2415).lift).toBe(14)
+    expect(motion.sample(1080).lift).toBe(14)
+    expect(motion.sample(1560).lift).toBe(14)
     expect(motion.sample(4050)).toEqual(before)
     motion.react('3', -2, 1, 4050)
     motion.toggleDance(4200)
@@ -49,10 +49,11 @@ test('взгляд на ячейку, четыре жеста и возврат 
         expect(gaze.yaw).toBeLessThan(0)
         expect(gaze.pitch).toBeLessThan(0)
         const happy = grade === '4' || grade === '5'
-        for (const start of happy ? [390, 1440] : [390]) {
-            const a = motion.sample(start + 262.5)
-            const middle = motion.sample(start + 525)
-            const b = motion.sample(start + 787.5)
+        const beat = { '2': 660, '3': 500, '4': 360, '5': 480 }[grade]
+        for (const start of happy ? [390, 390 + beat] : [390]) {
+            const a = motion.sample(start + beat / 4)
+            const middle = motion.sample(start + beat / 2)
+            const b = motion.sample(start + 3 * beat / 4)
             expect(a.roll > 0.24 && b.roll < -0.24).toBe(happy)
             expect(a.sway).toBe(happy ? 8 : 0)
             expect(b.sway).toBe(happy ? -8 : 0)
@@ -65,9 +66,9 @@ test('взгляд на ячейку, четыре жеста и возврат 
             expect(middle.roll).toBeCloseTo(grade === '3' ? 0.32 : 0)
             expect(middle.roll > 0.3).toBe(grade === '3')
             expect(a.yaw < gaze.yaw - 0.35 && b.yaw > gaze.yaw + 0.35).toBe(grade === '2')
-            expect(motion.sample(start + 1050)).toEqual(gaze)
+            expect(motion.sample(start + beat)).toEqual(gaze)
         }
-        const duration = happy ? 3000 : 1950
+        const duration = 900 + (happy ? 2 : 1) * beat
         const halfway = duration - 255
         expect(motion.sample(halfway).yaw).toBeCloseTo((gaze.yaw + rotation(halfway / 1000).yaw) / 2)
         expect(motion.sample(duration)).toEqual(rotation(duration / 1000))
@@ -78,9 +79,10 @@ test('между двумя покачиваниями голова проход
     for (const grade of ['4', '5'] as const) {
         const motion = portraitMotion(0)
         motion.react(grade, 0, 0, 0)
-        const before = motion.sample(1420)
-        const centre = motion.sample(1440)
-        const after = motion.sample(1460)
+        const split = grade === '4' ? 750 : 870
+        const before = motion.sample(split - 20)
+        const centre = motion.sample(split)
+        const after = motion.sample(split + 20)
         expect(before.roll).toBeLessThan(-0.025)
         expect(centre.roll).toBe(0)
         expect(after.roll).toBeCloseTo(-before.roll, 5)
@@ -90,9 +92,9 @@ test('между двумя покачиваниями голова проход
 test('новый жест начинается с текущей позы, затем снова виден поворот к мыши', () => {
     const motion = portraitMotion(0)
     motion.react('5', 1, 0, 0)
-    const jumping = motion.sample(915)
-    motion.react('3', -1, 0, 915)
-    const next = motion.sample(915)
+    const jumping = motion.sample(630)
+    motion.react('3', -1, 0, 630)
+    const next = motion.sample(630)
     for (const key of ['yaw', 'pitch', 'roll', 'lift'] as const) {
         expect(next[key]).toBeCloseTo(jumping[key], 10)
     }

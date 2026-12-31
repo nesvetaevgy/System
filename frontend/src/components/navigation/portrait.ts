@@ -1,4 +1,4 @@
-import { portraitMotion, rotation, watchGrades } from './portraitMotion'
+import { gazeMs, portraitMotion, rotation, watchGrades } from './portraitMotion'
 
 // Orthographic portrait. Model coordinates are in logical pixels, +Z faces the viewer.
 type Vec = [number, number, number]
@@ -214,10 +214,28 @@ export function animate(ctx: CanvasRenderingContext2D) {
         if (!width || !height) return
         motion.move((event.clientX - left) / width - 0.5, (event.clientY - top) / height - 0.5, performance.now())
     }
+    let voice: HTMLAudioElement | null = null
+    let playAt = Infinity
+    function silence() {
+        playAt = Infinity
+        voice?.pause()
+        voice = null
+    }
     let frame = 0, last = -Infinity
     let unwatch: (() => void) | undefined
     function paint(now: number) {
         if (now - last >= 32) {
+            if (voice && now >= playAt) {
+                const late = now - playAt
+                playAt = Infinity
+                if (!voice.muted && late < 150) {
+                    voice.currentTime = 0
+                    voice.volume = 0.28
+                    voice.playbackRate = 0.85
+                    // Playback permission must never interrupt the animation or grade entry.
+                    void voice.play().catch(() => {})
+                }
+            }
             draw(motion.sample(now))
             last = now
         }
@@ -227,6 +245,7 @@ export function animate(ctx: CanvasRenderingContext2D) {
         canvas.removeEventListener('click', toggle)
         canvas.removeEventListener('keydown', toggle)
         canvas.setAttribute('aria-pressed', 'false')
+        silence()
         unwatch?.()
         unwatch = undefined
         cancelAnimationFrame(frame)
@@ -248,7 +267,11 @@ export function animate(ctx: CanvasRenderingContext2D) {
             if (!view.width || !box.width) return
             const x = box.left + box.width / 2 - view.left - view.width / 2
             const y = box.top + box.height / 2 - view.top - view.height / 2
-            motion.react(grade, x / view.width, y / view.width, performance.now())
+            const start = performance.now()
+            motion.react(grade, x / view.width, y / view.width, start)
+            silence()
+            voice = canvas.parentElement!.querySelector<HTMLAudioElement>(`audio[data-grade="${grade}"]`)
+            if (voice && !voice.muted) playAt = start + gazeMs
         })
         last = -Infinity
         paint(now)

@@ -481,8 +481,22 @@ for grade in '45545':
             editor.get_by_role('button', name='Графы журнала').click()
             editor.get_by_role('button', name='ОТВ', exact=True).click()
             score = page.locator('#table .table-score').first
-            score.fill('4')
+            page.evaluate('''() => {
+                window.voices = []
+                document.addEventListener('playing', e => voices.push(e.target.dataset.grade), true)
+            }''')
+            sound = page.get_by_label('Звук Пеппы')
+            sound.click()
+            score.fill('5')
             score.press('Enter')
+            page.wait_for_timeout(850)
+            self.assertEqual(page.evaluate('voices'), [])
+            sound.click()
+            for index, grade in enumerate('2354', 1):
+                score.fill(grade)
+                score.press('Enter')
+                page.wait_for_function('n => voices.length >= n', arg=index, timeout=4000)
+                self.assertEqual(page.evaluate('voices.join("")'), '2354'[:index])
             expect(editor.get_by_role('link', name='demo.txt')).to_be_visible()
             choices.last.click()
             expect(choices.last).to_be_checked()
@@ -1026,24 +1040,33 @@ for grade in '45545':
             portrait.click()
             expect(cell).to_be_focused()
             expect(portrait).to_have_attribute('aria-pressed', 'true')
-            for grade in '2345':
+            page.evaluate('''() => {
+                window.sounds = []
+                document.addEventListener('playing', ({target}) => {
+                    sounds.push([target.src.split('/').pop(), target.muted, target.volume,
+                                 Array.from(document.querySelectorAll('audio')).filter(a => !a.paused).length])
+                }, true)
+            }''')
+            for index, grade in enumerate('2345', 1):
                 cell.fill(grade)
                 cell.press('Enter')
                 expect(table.locator('.mean').first).to_have_text(grade + ',00')
+                page.wait_for_function('n => sounds.length >= n', arg=index, timeout=4000)
+                self.assertEqual(page.evaluate('sounds.at(-1)'), [f'peppa-{grade}.wav', False, 0.28, 1])
                 expect(portrait).to_be_visible()
                 expect(portrait).to_have_attribute('aria-pressed', 'true')
             portrait.tap()
             expect(portrait).to_have_attribute('aria-pressed', 'false')
             portrait.click()
             expect(portrait).to_have_attribute('aria-pressed', 'true')
-            page.locator('aside.win98 header button').click()
+            page.get_by_label('Закрыть Пеппу').click()
             page.locator('.peppa-button').click()
             expect(portrait).to_have_attribute('aria-pressed', 'false')
             page.emulate_media(reduced_motion='reduce')
             expect(portrait).to_have_attribute('aria-disabled', 'true')
             page.emulate_media(reduced_motion='no-preference')
             expect(portrait).to_have_attribute('aria-disabled', 'false')
-            page.locator('aside.win98 header button').click()
+            page.get_by_label('Закрыть Пеппу').click()
             expect(portrait).to_have_count(0)
             page.locator('.diary-sync').click()
             expect(table.locator('.score-hint')).to_have_text('4')
