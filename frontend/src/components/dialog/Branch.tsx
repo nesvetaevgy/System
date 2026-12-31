@@ -6,6 +6,7 @@ import { isCancelledLesson } from '../../participation'
 import { schoolYear, selectYearLessons } from '../../journalSelectors'
 import { frozen } from '../../freeze'
 import { fullName } from './lessonYokes'
+import { stepTitle } from './lessonChecklist'
 import { WorkPanel } from './LessonWork'
 
 const labels: Record<string, string> = {
@@ -105,7 +106,7 @@ export function Branch({ lesson, students, step, complete, task }: {
             const removeMinus = kind === 'new_remark' && penalty && !penalty.in_memo && penalty.note === e.note
             if (kind === 'task' || (reverted && !['director', 'memo'].includes(kind) && !(remark && penalty))) return null
             return <div className="orbit-hint" key={e.pk}>
-                {reverted ? 'Запись отменена' : '✓'} · {e.step} · {labels[kind]}
+                {reverted ? 'Запись отменена' : '✓'} · {stepTitle(e.step)} · {labels[kind]}
                 {pupil && ' · ' + fullName(pupil)}
                 {remark ? (penalty ? ' · −1 Р/У · ' + penalty.note : ' · снято') : e.note && ' · ' + e.note}
                 {reverted ? <div>Документы и фактические действия сохранены</div> :
@@ -123,9 +124,10 @@ export function Branch({ lesson, students, step, complete, task }: {
         {undo === undefined && (stopped ? <div className="orbit-hint">Ход занятия остановлен</div> :
         <fieldset className="branch-question" disabled={busy}>
             {!fork && <>
-                <strong>Как продолжим занятие?</strong>
-                {task ? <button onClick={() => save('task', task)}>Выполнено</button> :
-                    complete ? <button onClick={complete}>Выполнено</button> : <span>Все пункты пройдены</span>}
+                <strong>Что делать?</strong>
+                {task || complete ? <button className="branch-done" onClick={task ? () => save('task', task) : complete}>
+                    Выполнено
+                </button> : <span>Все пункты пройдены</span>}
                 <div className="branch-forks">
                     {!started && <>
                         <button onClick={() => choose('missed')}>Отмена по неуважительной причине</button>

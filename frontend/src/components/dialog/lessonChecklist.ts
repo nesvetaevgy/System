@@ -9,7 +9,7 @@ export interface LessonChecklist {
 
 export const LESSON_HINTS: Record<string, string> = {
     'Становимся по рассадке': 'В файле на моем рабочем столе или распечатано на доске',
-    'Достаем нужное': 'Тетради и пеналы, телефоны убираем',
+    'Отмечаем присутствие': 'Если не отмечены с утра',
     'Меняемся тетрадями': 'Сначала собирают двое, потом раздают двое',
     'Напомнить о тетрадях': '4 клетки отступа от предыдущей работы, красную строку не занимаем, пишем всё и аккуратно',
     'Получаем к/р': 'Двое раздают тетради, я раздаю варианты',
@@ -69,9 +69,22 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
     }
 }
 
-export function checklistHints(lesson: Lesson): Record<string, string> {
+// Keep persisted checklist keys independent of the wording on the map.
+export function stepTitle(key: string) {
+    switch (key) {
+        case 'Задаём домашнее задание':
+        case 'Задаем д/з':
+        case 'Задаём д/з': return 'Получаем д/з'
+        case 'Проверка парт': return 'Проверяем парты'
+        case 'Выставляем оценки': return 'Проверяем работы и выставляем по ним оценки'
+        default: return key
+    }
+}
+
+export function checklistHints(lesson: Lesson, control: boolean): Record<string, string> {
     return {
         ...LESSON_HINTS,
-        'Достаем нужное': `${lesson.fields.subject_pk === 4 ? 'Учебники, тетради' : 'Тетради'} и пеналы, телефоны убираем`,
+        'Достаем нужное': control ? 'Только ручки, все остальное убираем, а портфели закрываем' :
+            `${lesson.fields.subject_pk === 4 ? 'Учебники, тетради' : 'Тетради'} и пеналы, телефоны убираем`,
     }
 }

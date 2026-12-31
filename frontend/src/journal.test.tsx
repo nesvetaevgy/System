@@ -652,8 +652,8 @@ test('задание сохраняет ответ и баллы, в режим�
     await screen.findByRole('button', { name: 'Танец Пеппы' })
     canvas.mockRestore()
     expect(screen.getAllByLabelText('Прикрепить файл')).toHaveLength(1)
-    expect(screen.getByText('Как продолжим занятие?')).toBeTruthy()
-    expect(screen.queryByText('Выставляем оценки')).toBeNull()
+    expect(screen.getByText('Что делать?')).toBeTruthy()
+    expect(screen.queryByText('Проверяем работы и выставляем по ним оценки')).toBeNull()
     let count = 0
     while (!screen.queryByRole('button', { name: /Задание 1 ·/ }) && count < 20) {
         fireEvent.click(screen.getByRole('button', { name: 'Выполнено' }))

@@ -178,7 +178,7 @@
     display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px;
     font: 13px/1.35 var(--font-ui); overflow-wrap: anywhere;
 }
-.branch-question { width: min(96%, 410px); margin: 0 auto; text-align: center; }
+.branch-question { width: min(96%, 410px); margin: 10px auto 0; text-align: center; }
 .branch .work-select { background: var(--face); box-shadow: var(--raised); text-align: left; }
 .branch :is(select, textarea, input:not([type=checkbox])) { padding: 6px; min-width: 0; font: inherit; }
 #app #dialog-big .branch button {
@@ -189,5 +189,12 @@
 #app #dialog-big .branch button:disabled { color: #646464; }
 .branch-forks {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 7px;
-    border-top: 2px dashed #8398b9; padding-top: 10px;
+    padding-top: 10px;
 }
+
+.orbit-map .orbit-node[data-merged] b { background: #ffdf71; color: navy; }
+.orbit-node > span { display: block; }
+.orbit-node span span { display: inline; padding: 0; }
+#app #dialog-big .branch .branch-done:enabled { background: var(--title-bar); color: white; }
+#app #dialog-big .branch .branch-done:disabled { color: #444; }
+#app #dialog-big .branch .branch-done:focus-visible { outline: 1px dotted white; outline-offset: -5px; }

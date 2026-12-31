@@ -5,6 +5,7 @@ import {
     useMemo,
     useRef,
 } from 'react'
+import { hasControlWork } from '../../controlWork'
 import { fetchPost, formatDate } from '../../utils'
 import {
     Graph,
@@ -31,6 +32,7 @@ import { useConfirmation } from './Window98'
 import {
     canonicalLabel,
     checklistHints,
+    stepTitle,
     lessonChecklist,
 } from './lessonChecklist'
 import { LessonStakhans, LessonYokes } from './LessonResults'
@@ -124,15 +126,17 @@ export function DialogBigLesson(props: {
     }
 
     const checklist = lessonChecklist(lesson, columns.has('К/Р'))
-    const hints = checklistHints(lesson)
-    const checked = new Set(lesson.fields.puncts.filter(punct => punct.checked).map(punct => punct.title))
+    const hints = checklistHints(lesson, hasControlWork(allGraphs, lesson))
+    const checked = new Set(lesson.fields.puncts.filter(punct => punct.checked).map(punct => stepTitle(punct.title)))
 
-    if (checked.has('Получаем д/з')) checked.add('Задаём домашнее задание')
     const steps = [...checklist.start, ...checklist.main, ...checklist.summary, ...checklist.end]
-        .map(title => ({ title, checked: checked.has(title) }))
+        .map(title => ({ title, checked: checked.has(stepTitle(title)) }))
 
     function toggleStep(selected: string) {
-        const puncts: Punct[] = steps.map(step => step.title === selected ? { ...step, checked: !step.checked } : step)
+        const value = !checked.has(stepTitle(selected))
+        const puncts: Punct[] = lesson.fields.puncts.map(punct => stepTitle(punct.title) === stepTitle(selected)
+            ? { ...punct, checked: value } : punct)
+        if (!puncts.some(punct => stepTitle(punct.title) === stepTitle(selected))) puncts.push({ title: selected, checked: value })
         updateFields(() => ({ puncts }))
         fetchPost('update_lesson_puncts', { lesson_pk: lesson.pk, value: puncts }).catch(() =>
             updateFields(fields => fields.puncts === puncts ? { puncts: lesson.fields.puncts } : {}))
