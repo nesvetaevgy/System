@@ -9,7 +9,7 @@ import { fullName } from './lessonYokes'
 import { WorkPanel } from './LessonWork'
 
 const labels: Record<string, string> = {
-    cancel: 'Уважительная отмена', missed: 'Неуважительная отмена',
+    cancel: 'Отмена по уважительной причине', missed: 'Отмена по неуважительной причине', new_remark: 'Замечание',
     taken: 'Отмена · классный руководитель', interrupt: 'Прервано', left: 'Уход с классным руководителем',
     warn: 'Устное предупреждение', remark: 'Замечание', memo: 'Докладная', director: 'Передача директору',
 }
@@ -46,7 +46,9 @@ export function Branch({ lesson, students, step, complete, task }: {
 }) {
     const { allGraphs, setAllLessons } = useJournal()
     const { fields } = lesson
-    const events = fields.events ?? []
+    const records = fields.events ?? []
+    const events = records.filter(e => !e.kind.startsWith('undo_'))
+    const [undo, ask] = useState<number>()
     const [fork, choose] = useState('')
     const [id, select] = useState(0)
     const [notes, edit] = useState<Record<number, string>>({})
@@ -63,6 +65,7 @@ export function Branch({ lesson, students, step, complete, task }: {
         fields.graphs_pk.some(pk => Object.values(allGraphs[pk].scores).some(c => /^[1-5]$/.test(c.score)))
     const stopped = isCancelledLesson(lesson) || events.some(e => ['interrupt', 'cancel', 'missed', 'taken'].includes(e.kind))
     function reset() {
+        ask(undefined)
         choose('')
         select(0)
         explain('')
@@ -73,41 +76,61 @@ export function Branch({ lesson, students, step, complete, task }: {
     async function save(kind: string, note = '') {
         saving(true)
         try {
-            const { event, penalty, ...patch } = await fetchPost<{
-                event: LessonEvent, penalty?: LessonPenalty, theme_fact?: string, description?: string
-            }>('lesson_event', { lesson_pk: lesson.pk, version: events.length, kind, step, note, student_id: id || null, adult })
+            const { event, penalty, undone, cancelled, ...patch } = await fetchPost<{
+                event?: LessonEvent, penalty?: LessonPenalty, undone?: number, cancelled?: number,
+                theme_fact?: string, description?: string
+            }>('lesson_event', { lesson_pk: lesson.pk, version: 2 * records.length - events.length,
+                kind, step, note, student_id: id || null, adult, target: undo, confirmed: kind === 'undo' })
             setAllLessons(rows => rows.map(row => {
                 if (row.pk !== lesson.pk) return row
-                const penalties = row.fields.penalties ?? []
-                return { ...row, fields: { ...row.fields, ...patch, events: [...events, event],
-                    penalties: penalty && !penalties.some(p => p.pk === penalty.pk) ? [...penalties, penalty] : penalties } }
+                let penalties = row.fields.penalties ?? []
+                if (penalty && !penalties.some(p => p.pk === penalty.pk)) penalties = [...penalties, penalty]
+                if (cancelled) penalties = penalties.map(p => p.pk === cancelled ? { ...p, cancelled: true } : p)
+                const updated = event ? [...records, event] : records.map(e =>
+                    e.pk === undone ? { ...e, kind: 'undo_' + e.kind } : e)
+                return { ...row, fields: { ...row.fields, ...patch, events: updated, penalties } }
             }))
             reset()
         } catch { fail(true) } finally { saving(false) }
     }
     const reasonText = (existing?.note ?? notes[id] ?? '').trim()
-    const taken = 'Классный руководитель забрал класс по уважительной причине'
     return <div className="branch">
-        {events.filter(e => e.kind !== 'task').map((e, i) => {
+        {records.map(e => {
             const pupil = students.find(s => s.pk === e.student_id)
             const penalty = fields.penalties?.find(p => p.pk === e.penalty_id && !p.cancelled && p.student_id === e.student_id)
-            return <div className="orbit-hint" key={i}>✓ {e.step} · {labels[e.kind]}
+            const reverted = e.kind.startsWith('undo_')
+            const kind = e.kind.replace(/^undo_/, '')
+            const remark = kind === 'remark' || kind === 'new_remark'
+            const dependent = e.student_id && events.some(other => other.student_id === e.student_id && other.pk > e.pk)
+            const removeMinus = kind === 'new_remark' && penalty && !penalty.in_memo && penalty.note === e.note
+            if (kind === 'task' || (reverted && !['director', 'memo'].includes(kind) && !(remark && penalty))) return null
+            return <div className="orbit-hint" key={e.pk}>
+                {reverted ? 'Запись отменена' : '✓'} · {e.step} · {labels[kind]}
                 {pupil && ' · ' + fullName(pupil)}
-                {e.kind === 'remark' ? (penalty ? ' · −1 Р/У · ' + penalty.note : ' · снято') : e.note && ' · ' + e.note}
+                {remark ? (penalty ? ' · −1 Р/У · ' + penalty.note : ' · снято') : e.note && ' · ' + e.note}
+                {reverted ? <div>Документы и фактические действия сохранены</div> :
+                    dependent ? <div>Сначала отмените последующее решение по этому ученику</div> :
+                    undo === e.pk ? <>
+                        <div>Отменить запись? Документы и действия вне журнала останутся в силе.
+                            {remark && penalty && (removeMinus ? ' Связанный минус будет снят.' : ' Замечание и минус сохранятся.')}
+                            {['missed', 'taken'].includes(kind) && ' Напоминание будет снято.'}</div>
+                        <button disabled={busy} onClick={() => save('undo')}>Подтвердить отмену решения</button>
+                        <button disabled={busy} onClick={reset}>Оставить</button>
+                    </> : <button disabled={busy} onClick={() => { reset(); ask(e.pk) }}>Отменить решение</button>}
             </div>
         })}
-        {stopped ? <div className="orbit-hint">Ход занятия остановлен</div> :
+        {error && <span role="alert">Не сохранено. Проверьте отмену, оценки и замечания. Обновите журнал перед повтором.</span>}
+        {undo === undefined && (stopped ? <div className="orbit-hint">Ход занятия остановлен</div> :
         <fieldset className="branch-question" disabled={busy}>
             {!fork && <>
                 <strong>Как продолжим занятие?</strong>
-                {task ? <button onClick={() => save('task', task)}>Задание выполнено</button> :
-                    complete ? <button onClick={complete}>Выполнено · {step}</button> : <span>Все пункты пройдены</span>}
+                {task ? <button onClick={() => save('task', task)}>Выполнено</button> :
+                    complete ? <button onClick={complete}>Выполнено</button> : <span>Все пункты пройдены</span>}
                 <div className="branch-forks">
                     {!started && <>
                         <button onClick={() => choose('missed')}>Отмена по неуважительной причине</button>
                         <button onClick={() => choose('cancel')}>Отмена по уважительной причине</button>
                     </>}
-                    <button onClick={() => choose('teacher')}>Забирает классный руководитель</button>
                     <button disabled={!active.length} onClick={() => choose('discipline')}>Нарушение дисциплины</button>
                 </div>
             </>}
@@ -117,16 +140,6 @@ export function Branch({ lesson, students, step, complete, task }: {
                     value={reason} onChange={e => explain(e.target.value)} />
                 {fork === 'missed' && <span>Следующее занятие получит напоминание о восполнении.</span>}
                 <button disabled={!reason.trim()} onClick={() => save(fork, reason)}>Подтвердить отмену</button>
-            </>}
-            {fork === 'teacher' && <>
-                <strong>Кто уходит по уважительной причине?</strong>
-                <select aria-label="Кто уходит" value={id} onChange={e => select(Number(e.target.value))}>
-                    <option value={0}>Весь оставшийся класс</option>
-                    {active.length > 1 && active.map(p => <option key={p.pk} value={p.pk}>{fullName(p)} №{p.pk}</option>)}
-                </select>
-                <button onClick={() => save(id ? 'left' : started ? 'interrupt' : 'taken', id ? '' : taken)}>
-                    {id ? 'Подтвердить уход ученика' : started ? 'Прервать занятие' : 'Отменить и напомнить о восполнении'}
-                </button>
             </>}
             {fork === 'discipline' && <>
                 <strong>Кому требуется следующая мера?</strong>
@@ -152,7 +165,6 @@ export function Branch({ lesson, students, step, complete, task }: {
                     </> }} />
             </>}
             {fork && <button onClick={reset}>Вернуться к узлу</button>}
-            {error && <span role="alert">Не сохранено. Проверьте отмену, оценки и замечания. Обновите журнал перед повтором.</span>}
-        </fieldset>}
+        </fieldset>)}
     </div>
 }

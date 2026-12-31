@@ -63,7 +63,7 @@ test('несколько контрольных подряд предупреж�
 
 test('одно напоминание после цепочки отмен и смены четверти', () => {
     const source = lesson(1, '2026-10-25', { theme_fact: 'Отмена: причина', events: [
-        { kind: 'missed', note: 'причина', step: 'Начало', student_id: null, penalty_id: null },
+        { pk: 1, kind: 'missed', note: 'причина', step: 'Начало', student_id: null, penalty_id: null },
     ] })
     const cancelled = lesson(2, '2026-10-26', { description: 'Отменено' })
     const target = lesson(3, '2026-11-02', { quarter: 2 })

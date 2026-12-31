@@ -37,6 +37,7 @@ export interface LessonPenalty {
     cancelled: boolean
 }
 export interface LessonEvent {
+    pk: number
     kind: string
     step: string
     student_id: number | null

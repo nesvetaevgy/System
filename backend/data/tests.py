@@ -164,3 +164,32 @@ class JournalTests(TestCase):
         self.assertEqual(other.theme_fact, 'Отмена: Причина')
         with self.assertRaises(ValidationError):
             send('missed', 1, note='Причина')
+
+        def undo(target, version):
+            return send('undo', version, target=target, confirmed=True)
+        event = lesson_records()[-1]['fields']['events'][0]
+        undo(event['pk'], 1)
+        other.refresh_from_db()
+        self.assertEqual(other.theme_fact, '')
+        other.theme_fact = 'Тема'
+        other.description = 'Исходный текст'
+        other.save()
+        target = send('cancel', 2, note='Перенос')['event']['pk']
+        undo(target, 3)
+        other.refresh_from_db()
+        self.assertEqual(other.description, 'Исходный текст')
+        with self.assertRaises(ValidationError):
+            undo(target, 4)
+        params['student_id'] = pupil.pk
+        warning = send('warn', 4)['event']['pk']
+        remark = send('remark', 5, note='Пример')['event']['pk']
+        with self.assertRaises(ValidationError):
+            undo(warning, 6)
+        undo(remark, 6)
+        self.assertTrue(LessonPenalty.objects.get(lesson=other).cancelled)
+        self.assertFalse(LessonPenalty.objects.get(lesson=lesson).cancelled)
+        prior = LessonPenalty.objects.create(lesson=other, student=pupil, note='Ранее')
+        linked = send('remark', 7, note='Ранее')['event']['pk']
+        undo(linked, 8)
+        prior.refresh_from_db()
+        self.assertFalse(prior.cancelled)

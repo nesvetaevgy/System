@@ -318,9 +318,38 @@ def lesson_event(params):
     require(isinstance(step, str) and 0 < len(step) <= 180 and isinstance(note, str) and len(note) <= 2000)
     note = note.strip()
     lesson = Lesson.objects.select_for_update().filter(pk=pk).first()
-    require(lesson and not cancellation_fields(lesson))
+    require(lesson is not None)
     previous = list(LessonEvent.objects.filter(lesson=lesson).order_by('pk'))
-    require(type(params.get('version')) is int and len(previous) == params['version'])
+    active = [e for e in previous if not e.kind.startswith('undo_')]
+    require(type(params.get('version')) is int and 2 * len(previous) - len(active) == params['version'])
+    previous = active
+    if kind == 'undo':
+        target = params.get('target')
+        require(type(target) is int and params.get('confirmed') is True)
+        decision = next((e for e in previous if e.pk == target), None)
+        require(decision is not None and decision.kind != 'task')
+        result = {}
+        if decision.student_id:
+            require(not any(e.student_id == decision.student_id and e.pk > target for e in previous))
+        if decision.kind in ('cancel', 'missed', 'taken'):
+            marker = 'Отмена: ' + decision.note
+            matches = [name for name in ('theme_fact', 'description')
+                       if getattr(lesson, name).partition('\n')[0] == marker]
+            require(len(matches) == 1)
+            field = matches[0]
+            result[field] = getattr(lesson, field).partition('\n')[2]
+            Lesson.objects.filter(pk=pk).update(**result)
+        if decision.kind == 'new_remark':
+            penalty = LessonPenalty.objects.filter(pk=decision.penalty_id, lesson=lesson,
+                student_id=decision.student_id, cancelled=False, note=decision.note, in_memo=False).first()
+            if penalty:
+                penalty.cancelled = True
+                penalty.save(update_fields=['cancelled'])
+                result['cancelled'] = penalty.pk
+        decision.kind = 'undo_' + decision.kind
+        decision.save(update_fields=['kind'])
+        return dict(result, undone=target)
+    require(not cancellation_fields(lesson))
     require(not any(e.kind in ('interrupt', 'cancel', 'missed', 'taken') for e in previous))
     result = {}
     penalty = None
@@ -357,6 +386,7 @@ def lesson_event(params):
                     require(penalty.note.strip() == note)
                 else:
                     penalty = LessonPenalty.objects.create(lesson=lesson, student_id=student, note=note)
+                    kind = 'new_remark'
                 result['penalty'] = dict(pk=penalty.pk, student_id=student, note=penalty.note,
                                          cancelled=False, in_memo=penalty.in_memo)
             else:
@@ -364,5 +394,5 @@ def lesson_event(params):
                 require(penalty.in_memo if kind == 'memo' else params.get('adult') is True)
     event = LessonEvent.objects.create(lesson=lesson, kind=kind, step=step, student_id=student,
                                        penalty=penalty, note=note)
-    result['event'] = dict(kind=kind, step=step, student_id=student, note=note, penalty_id=event.penalty_id)
+    result['event'] = dict(pk=event.pk, kind=kind, step=step, student_id=student, note=note, penalty_id=event.penalty_id)
     return result

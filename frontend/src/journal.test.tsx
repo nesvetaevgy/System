@@ -656,7 +656,7 @@ test('задание сохраняет ответ и баллы, в режим�
     expect(screen.queryByText('Выставляем оценки')).toBeNull()
     let count = 0
     while (!screen.queryByRole('button', { name: /Задание 1 ·/ }) && count < 20) {
-        fireEvent.click(screen.getByRole('button', { name: /^Выполнено ·/ }))
+        fireEvent.click(screen.getByRole('button', { name: 'Выполнено' }))
         count++
     }
     fireEvent.click(screen.getByRole('button', { name: /Задание 1 ·/ }))
@@ -669,7 +669,7 @@ test('задание сохраняет ответ и баллы, в режим�
             yokes: { 'Р/У': '+2', 'ОТВ': '-1' } }],
     }))
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe(String(count))
-    expect(screen.getByText('Задание выполнено')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Выполнено' })).toBeTruthy()
     fireEvent.click(screen.getByText('Ученик Тест ×'))
     expect(screen.queryByText('+2')).toBeNull()
 })

@@ -58,7 +58,7 @@ def lesson_records():
         lessons[pk] = fields
     if not lessons:
         return []
-    for event in LessonEvent.objects.order_by('pk').values('lesson_id', 'kind', 'step', 'student_id', 'note', 'penalty_id').iterator():
+    for event in LessonEvent.objects.order_by('pk').values('lesson_id', 'pk', 'kind', 'step', 'student_id', 'note', 'penalty_id').iterator():
         lessons[event.pop('lesson_id')].setdefault('events', []).append(event)
     for entry in LessonPenalty.objects.order_by('pk').values('lesson_id', 'pk', 'student_id', 'note', 'cancelled', 'in_memo').iterator():
         lessons[entry.pop('lesson_id')]['penalties'].append(entry)
