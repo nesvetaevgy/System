@@ -707,8 +707,15 @@ for grade in '45545':
         errors, writes = [], []
         homework_only = False
 
+        columns = {'ОТВ': 101, 'П/Р': 102, 'Р/Т': 103, 'Д/Р': 104}
+
         def intercept(route):
             request = route.request
+            if request.url in (ORIGIN + '/interface/create_lesson_graph', ORIGIN + '/interface/delete_lesson_graph'):
+                label = request.post_data_json['graph_label']
+                pk = columns[label]
+                result = dict(pk=pk, fields=dict(label=label, scores={}, weight=1, files_pk=[]))
+                return route.fulfill(json={'ok': True, 'result': pk if 'delete_' in request.url else result})
             if request.url == ORIGIN + '/interface/delete_lesson_file':
                 self.assertEqual(request.post_data_json, {'file_pk': 74, 'lesson_pk': 1})
                 return route.fulfill(json={'ok': True, 'result': None})
@@ -1055,6 +1062,37 @@ for grade in '45545':
                 self.assertLessEqual(max(box['right'] for box in boxes) + 8, scroll_edge)
                 for first, second in zip(boxes, boxes[1:]):
                     self.assertLess(first['bottom'], second['top'])
+            sheet = page.locator('.sheet')
+            points = page.locator('.orbit-points')
+            def check_pair():
+                expect(points).to_be_in_viewport(ratio=1)
+                self.assertLess(sheet.evaluate('el => el.getBoundingClientRect().bottom'), points.bounding_box()['y'])
+                expect(points.locator('.points-total')).to_have_text(['+2', '-1'])
+            check_pair()
+            page.set_viewport_size({'width': 1440, 'height': 820})
+            page.get_by_role('button', name='Графы журнала').click()
+            initial = sheet.bounding_box()['width']
+            for count, label in enumerate(columns, 2):
+                page.locator('.orbit-detail').get_by_role('button', name=label, exact=True).click()
+                expect(table.locator('.table-graph')).to_have_count(count)
+                self.assertGreater(sheet.bounding_box()['width'], initial + 35 * (count - 1))
+                self.assertEqual(table.evaluate('el => el.scrollWidth - el.clientWidth'), 0)
+                check_pair()
+            page.set_viewport_size({'width': 320, 'height': 640})
+            page.locator('.orbit-tabs').get_by_text('Журнал').click()
+            check_pair()
+            table.evaluate('el => el.scrollLeft = el.scrollWidth')
+            self.assertGreater(table.evaluate('el => el.scrollLeft'), 0)
+            expect(table.locator('.table-graph_label').last).to_be_in_viewport()
+            self.assertGreaterEqual(table.locator('.table-lesson_date span').bounding_box()['x'],
+                                    table.locator('#table_students').evaluate('el => el.getBoundingClientRect().right'))
+            page.locator('.orbit-tabs').get_by_text('Карта').click()
+            page.set_viewport_size({'width': 1024, 'height': 600})
+            for count, label in enumerate(reversed(columns)):
+                page.locator('.orbit-detail').get_by_role('button', name=label, exact=True).click()
+                expect(table.locator('.table-graph')).to_have_count(len(columns) - count)
+            self.assertEqual(sheet.bounding_box()['width'], initial)
+            check_pair()
             portrait.click()
             expect(portrait).to_have_attribute('aria-pressed', 'true')
             cell.fill('4')
@@ -1072,16 +1110,16 @@ for grade in '45545':
             self.assertLessEqual(portrait.evaluate('el => el.getBoundingClientRect().bottom'),
                                  table.evaluate('el => el.getBoundingClientRect().top'))
             expect(cell).to_be_in_viewport()
+            header = page.locator('.lesson-yokes > .points-row')
+            self.assertLess(header.evaluate('el => el.clientHeight'), 36)
+            expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
+            check_contrast(page.locator('.points-total'), 2)
             tabs.get_by_text('Файлы').click()
             expect(materials.get_by_role('link', name='lesson.pdf')).to_be_in_viewport()
             materials.get_by_label('Удалить файл lesson.pdf').click()
             expect(materials.get_by_role('link', name='lesson.pdf')).to_have_count(0)
             tabs.get_by_text('Докладная').click()
             expect(page.get_by_label('Ученик №1')).to_be_in_viewport()
-            header = page.locator('.lesson-yokes > .points-row')
-            self.assertLess(header.evaluate('el => el.clientHeight'), 36)
-            expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
-            check_contrast(page.locator('.points-total'), 2)
             tabs.get_by_text('Карта').click()
             expect(page.locator('.orbit-map')).to_be_in_viewport()
             expect(link).to_be_visible()

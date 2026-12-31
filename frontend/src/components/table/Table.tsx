@@ -170,7 +170,7 @@ export default function Table({
                             disabled={proposed}
                             title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}
                             onClick={() => setDialog({ type: 'updateLesson', lessonPk: pk })}>
-                            {formatDate(fields.date)}
+                            {only ? <span>{formatDate(fields.date)}</span> : formatDate(fields.date)}
                         </button>
                         <div className="table-graphs" inert={proposed}>
                             {!fields.graphs_pk.length && !hints.get(pk)?.length &&

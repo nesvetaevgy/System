@@ -225,6 +225,10 @@ export function DialogBigLesson(props: {
         <TaskEditor lesson={lesson} students={props.students} learn route={(cards, add) =>
             <Universe lesson={lesson} steps={steps} hints={hints} toggle={toggleStep}
                 {...{ info, graphs, description, homework, settings, cards, add }} />} />
+        <aside className="orbit-points" aria-label="Баллы за занятие">
+            <div className="orbit-caption">Баллы за занятие</div>
+            <LessonYokes students={props.students} results={results} />
+        </aside>
         <div className="orbit-side">
             <div className="orbit-dock" ref={setDock} />
             <aside className="orbit-files" aria-label="Файлы занятия">
@@ -235,7 +239,6 @@ export function DialogBigLesson(props: {
                 <div className="orbit-caption">Докладная</div>
                 <div className="report-scroll">
                     {work}
-                    <LessonYokes students={props.students} results={results} />
                 </div>
             </aside>
         </div>
