@@ -29,7 +29,6 @@ export function LessonWork({ lesson, students }: {
     const blocked = new Set(students.filter(row => frozen(row.fields, lesson.fields.class_pk, lesson.fields.date))
         .map(row => row.pk))
     const entries = (lesson.fields.penalties ?? []).filter(e => !e.cancelled && roster.has(e.student_id))
-    const chosen = new Set(entries.map(e => e.student_id))
 
     const selected = entries.filter(entry => entry.in_memo)
 
@@ -72,13 +71,37 @@ export function LessonWork({ lesson, students }: {
         } finally { setLoading(false) }
     }
 
+    return <WorkPanel {...{ students, entries, blocked, loading, change, notes, setNotes, section, focusRow }}>
+        {error && <p role="alert">{error}</p>}
+        <div className="work-memo">
+            <button type="button" className="button" disabled={loading || !selected.length}
+                onClick={preview}>Написать докладную</button>
+        </div>
+        {draft && <Memo lessonPk={lesson.pk} initial={draft} close={() => setDraft(undefined)} />}
+    </WorkPanel>
+}
+
+export function WorkPanel({ students, entries, blocked, loading, change, notes, setNotes, section, focusRow, children, demo }: {
+    students: Student[]
+    entries: LessonPenalty[]
+    blocked: Set<number>
+    loading?: boolean
+    change: (action: string, id: number, pk?: number, value?: number | string | boolean) => void
+    notes: Record<number, string>
+    setNotes: (notes: Record<number, string>) => void
+    section?: React.Ref<HTMLElement>
+    focusRow?: { current: number | null }
+    children?: React.ReactNode
+    demo?: { stages: Record<number, number>, action: (entry: LessonPenalty) => React.ReactNode }
+}) {
+    const chosen = new Set(entries.map(e => e.student_id))
     return <section className="lesson-work" ref={section} aria-label="Замечания">
         <div className="work-heading">Замечания</div>
         {[...entries, ...(students.some(row => !blocked.has(row.pk) && !chosen.has(row.pk)) ? [undefined] : [])].map((entry, index) =>
             <div key={entry?.pk ?? 'new'} className="work-select">
-                <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && blocked.has(entry.student_id))}
+                <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && (blocked.has(entry.student_id) || !!demo))}
                     onChange={event => {
-                        focusRow.current = index
+                        if (focusRow) focusRow.current = index
                         const id = Number(event.target.value)
                         if (entry) change('replace', entry.student_id, entry.pk, id)
                         else change('select', id)
@@ -91,30 +114,26 @@ export function LessonWork({ lesson, students }: {
                     </option>)}
                 </select>
                 {entry && <>
-                    <textarea rows={1} className="input-text" maxLength={2000}
+                    {(!demo || demo.stages[entry.student_id] === 1) && <textarea rows={1} className="input-text" maxLength={2000}
                         aria-label={'Причина №' + (index + 1)} placeholder="Причина"
                         value={notes[entry.pk] ?? entry.note} disabled={loading || (!!entry && blocked.has(entry.student_id))}
                         onChange={event => setNotes({ ...notes, [entry.pk]: event.target.value })}
                         onBlur={event => {
                             const value = event.currentTarget.value
                             if (value !== entry.note) change('note', entry.student_id, entry.pk, value)
-                        }} />
-                    <button type="button" className="button" disabled={loading || (!!entry && blocked.has(entry.student_id))}
+                        }} />}
+                    {!demo && <button type="button" className="button" disabled={loading || (!!entry && blocked.has(entry.student_id))}
                         aria-label={'Удалить строку №' + (index + 1)}
-                        onClick={() => change('cancel', entry.student_id, entry.pk)}>×</button>
-                    <label className="memo-choice">
+                        onClick={() => change('cancel', entry.student_id, entry.pk)}>×</button>}
+                    {(!demo || demo.stages[entry.student_id] === 2) && <label className="memo-choice">
                         <input type="checkbox" checked={!!entry.in_memo}
                             disabled={loading || blocked.has(entry.student_id)}
                             onChange={event => change('memo', entry.student_id, entry.pk, event.target.checked)} />
                         Включить в докладную
-                    </label>
+                    </label>}
+                    {demo?.action(entry)}
                 </>}
             </div>)}
-        {error && <p role="alert">{error}</p>}
-        <div className="work-memo">
-            <button type="button" className="button" disabled={loading || !selected.length}
-                onClick={preview}>Написать докладную</button>
-        </div>
-        {draft && <Memo lessonPk={lesson.pk} initial={draft} close={() => setDraft(undefined)} />}
+        {children}
     </section>
 }

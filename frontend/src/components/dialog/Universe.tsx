@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Lesson, Punct } from '../../types'
 import { useJournal } from '../../useJournal'
 import { formatDate } from '../../utils'
+import { BranchDemo } from './BranchDemo'
 import './Universe.css'
 
 interface Stop {
@@ -81,6 +82,7 @@ export function Universe(props: UniverseProps) {
             Юниверс <span title={summary}>{summary}</span>
         </>, title)}
         <section className="orbit-map report-scroll" aria-label="Карта занятия">
+            <BranchDemo />
             {stops.map(({ id, title, checked, hint, content, symbol }, i) => {
                 const x = point(i), end = point(i + 1)
                 const open = !!content && !!expanded[id]
