@@ -78,7 +78,7 @@ export function Universe(props: UniverseProps) {
                 <ellipse cx="12" cy="12" rx="12" ry="3" transform="rotate(-32 12 12)" stroke="#ffed58" fill="none" strokeWidth="2" />
                 <path d="M4 1v6M1 4h6" stroke="white" />
             </svg>
-            Universe <span title={summary}>{summary}</span>
+            Юниверс <span title={summary}>{summary}</span>
         </>, title)}
         <section className="orbit-map report-scroll" aria-label="Карта занятия">
             {stops.map(({ id, title, checked, hint, content, symbol }, i) => {

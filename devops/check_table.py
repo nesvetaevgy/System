@@ -1023,7 +1023,7 @@ for grade in '45545':
             expect(page.locator('#dialog-big')).to_have_css('background-image', 'none')
             expect(page.locator('.task-add')).to_have_css('background-image', 'none')
             page.locator('.learn-toggle').click()
-            expect(page.locator('#orbit-title')).to_contain_text('Universe')
+            expect(page.locator('#orbit-title')).to_contain_text('Юниверс')
             expect(table.locator('.table-lesson')).to_have_count(1)
             expect(page.locator('.orbit-map')).to_be_in_viewport()
             page.set_viewport_size({'width': 1440, 'height': 820})
