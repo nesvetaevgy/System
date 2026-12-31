@@ -47,8 +47,9 @@ def probe(port, path, status, scheme='https'):
 def setUpModule():
     tmp = tempfile.TemporaryDirectory()
     addModuleCleanup(tmp.cleanup)
-    base = Path(tmp.name)
-    programs = base / 'programs'
+    base = Path(tmp.name) / 'state'
+    base.mkdir()
+    programs = base.parent / 'programs'
     programs.mkdir()
     doc = Document()
     table = doc.add_table(rows=6, cols=5)
@@ -63,7 +64,10 @@ def setUpModule():
     (base / '.django-secret-key').write_text(secrets.token_urlsafe(64))
     (base / '.journal-password').write_text(make_password(PASSWORD))
     (base / 'db.sqlite3').touch()
-    image = build('dev')
+    branch = subprocess.check_output(['git', 'branch', '--show-current'], cwd=ROOT, text=True).strip()
+    if branch not in ('dev', 'main'):
+        raise RuntimeError('Для проверки нужна ветка dev или main.')
+    image = build(branch)
     # This directory is temporary and never points at the working journal.
     subprocess.run(['docker', 'run', '--rm', '-i', '--network', 'none',
                     '--mount', f'type=bind,source={base},target=/state', image,
@@ -79,7 +83,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
         ident = subprocess.check_output([
             'docker', 'run', '--rm', '-d', '--init', '-p', f'127.0.0.1:{port}:{target}',
             '--mount', f'type=bind,source={base},target=/state' + (',readonly' if mode == 'main' else ''),
-            '--mount', f'type=bind,source={programs},target=/programs,readonly',
+            *(['--mount', f'type=bind,source={programs},target=/programs,readonly'] if mode == 'dev' else []),
             '-e', 'JOURNAL_MODE=' + mode, image,
         ], text=True).strip()
         addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)

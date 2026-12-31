@@ -39,9 +39,20 @@ class LauncherTests(unittest.TestCase):
             launcher.tunnel(None)
         self.spawn.assert_not_called()
 
-    def test_main_refuses_local_launch(self):
-        self.command.return_value = 'main'
-        with self.assertRaisesRegex(RuntimeError, 'dev'):
+    @patch('run.build', return_value='image')
+    def test_main_local_uses_readonly_programs_without_gateway(self, build):
+        self.command.side_effect = ['main', '', '', 'id']
+        launcher.start_local()
+        build.assert_called_once_with('main')
+        args = self.command.call_args.args
+        self.assertIn('JOURNAL_MODE=dev', args)
+        self.assertIn('127.0.0.1:80:80', args)
+        self.assertNotIn('127.0.0.1:8088:8088', args)
+        self.assertTrue(any(arg.endswith('target=/programs,readonly') for arg in args))
+
+    def test_dirty_main_refuses_local_launch(self):
+        self.command.side_effect = ['main', 'main', ' M run.py']
+        with self.assertRaisesRegex(RuntimeError, 'чистая'):
             launcher.launch()
         self.open_url.assert_not_called()
 
@@ -59,7 +70,7 @@ class LauncherTests(unittest.TestCase):
 
     @patch('run.build', return_value='image')
     def test_start_then_reuse(self, build):
-        self.command.side_effect = ['', '', 'id', '', 'id', 'image true dev']
+        self.command.side_effect = ['dev', '', '', 'id', 'dev', '', 'id', 'image true dev']
         launcher.launch()
         self.assertIn('interface.desktop_reader', self.reader.call_args.args[0])
         launch = self.command.call_args.args
@@ -127,7 +138,7 @@ class LauncherTests(unittest.TestCase):
     @patch('run.time.monotonic', side_effect=[0, 60])
     @patch('run.build', return_value='image')
     def test_wrong_proxy_does_not_open_browser(self, build, clock):
-        self.command.side_effect = ['', '', 'id']
+        self.command.side_effect = ['dev', '', '', 'id']
         self.response.getheader.return_value = None
         with self.assertRaisesRegex(RuntimeError, 'не готов'):
             launcher.launch()

@@ -31,7 +31,7 @@ def require_branch(mode):
     if command('git', 'branch', '--show-current') != mode:
         raise RuntimeError(f'Для этого запуска нужна ветка {mode}.')
     if mode == 'main' and command('git', 'status', '--porcelain'):
-        raise RuntimeError('Для ngrok нужна чистая ветка main.')
+        raise RuntimeError('Для запуска из main нужна чистая ветка main.')
 
 
 def build(mode):
@@ -78,7 +78,11 @@ def start_services(mode='dev'):
     for path in ('db.sqlite3', '.journal-password', '.django-secret-key'):
         if not (WEB / path).is_file():
             raise RuntimeError('Проверьте базу, ключ и пароль журнала. Отсутствует ' + path)
-    image = build(mode)
+    # Local networking is independent of the source branch. The gateway still requires main.
+    branch = command('git', 'branch', '--show-current') if mode == 'dev' else 'main'
+    if branch not in ('dev', 'main'):
+        raise RuntimeError('Для локального запуска нужна ветка dev или main.')
+    image = build(branch)
     if owned(TUNNEL):
         raise RuntimeError('Сначала закройте туннель командой run.py stop-tunnel.')
     current = owned(APP)
