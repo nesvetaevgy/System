@@ -60,6 +60,8 @@
 }
 .orbit-portrait canvas { object-fit: contain; min-height: 0; flex: 1; }
 .orbit-side .report-scroll { min-height: 0; flex: 1; }
+.orbit-files { align-self: center; height: fit-content; max-height: 100%; }
+.orbit-files .report-scroll { flex: 0 1 auto; }
 .orbit-files .lesson-files { padding: 6px; }
 .orbit-files .input-files-file a { overflow-wrap: anywhere; }
 .orbit-files .input-files_add { position: sticky; bottom: 0; background-color: var(--face); }
@@ -98,13 +100,16 @@
 }
 .orbit-detail .task-points { flex-wrap: wrap; }
 .orbit-points { grid-area: 3 / 1; width: clamp(282px, 23cqw, 360px); margin: 0 0 1dvh 8px; }
-.orbit-points .lesson-yokes { margin-top: 4px; }
-.orbit-points .points-list { max-height: min(15dvh, 132px); }
+.orbit-points .lesson-yokes { margin-top: 4px; max-height: calc(30px + min(15dvh, 132px)); }
+.orbit-points .lesson-yokes > .points-row { position: sticky; top: 0; }
+.orbit-points .points-list { max-height: none; overflow: visible; }
+.orbit-points .points-list .points-row > :first-child { font-size: 13px; }
 @container (width > 960px) {
     .orbit-toolbar {
-        grid-column: 1 / 3; margin: 8px 8% 0 5%;
+        grid-column: 1 / 3; margin: 0 8% 0 5%;
     }
     #app #desktop[data-universe] .sheet {
+        align-self: start;
         max-width: calc(100cqw - var(--tools-zone) - 370px);
     }
     .orbit-side {
@@ -137,7 +142,7 @@
     .orbit-side, .orbit-toolbar { display: contents; }
     #desktop[data-universe]:not([data-pane=journal]) .orbit-points { display: none; }
     .orbit-points { grid-area: 4 / 1 / 5 / -1; justify-self: center; width: min(100%, 380px); margin: 0; }
-    .orbit-points .points-list { max-height: 10dvh; }
+    .orbit-points .lesson-yokes { max-height: calc(30px + 10dvh); }
     .orbit-dock { grid-area: 1 / 2; width: 86px; height: 106px; }
     .orbit-portrait .orbit-caption { padding: 2px; font-size: 11px; }
     .orbit-portrait button { width: 24px; height: 24px; }

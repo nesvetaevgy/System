@@ -21,7 +21,7 @@ export function LessonYokes({ students, results }: {
     students: Student[]
     results: ReturnType<typeof computeLessonYokes>
 }) {
-    return <div className="lesson-yokes">
+    return <div className="lesson-yokes report-scroll">
         <div className="points-row"><span>Баллы</span><span>Р/У</span><span>ОТВ</span><span>Штраф</span><span>Итого</span></div>
         <div className="points-list">
             {students.map(student => {

@@ -704,6 +704,8 @@ for grade in '45545':
             puncts=[{'title': 'Становимся по рассадке', 'checked': True}],
         )
         data['allGraphs'][1]['scores'] = {2: {'score': '+2', 'note': ''}, 3: {'score': '-1', 'note': ''}}
+        data['allGraphs'][1]['scores'].update({pk: {'score': '+2', 'note': ''} for pk in range(4, 16)})
+        expected_points = ['+2', '-1'] + ['+2'] * 12
         errors, writes = [], []
         homework_only = False
 
@@ -720,6 +722,9 @@ for grade in '45545':
                 self.assertEqual(request.post_data_json, {'file_pk': 74, 'lesson_pk': 1})
                 return route.fulfill(json={'ok': True, 'result': None})
             if request.url == ORIGIN + '/interface/upload_lesson_files':
+                if b'extra-material' in request.post_data_buffer:
+                    return route.fulfill(json={'ok': True, 'result': [
+                        {'pk': 80 + i, 'fields': {'file': f'extra-{i}.pdf'}} for i in range(12)]})
                 if b'lesson-material' in request.post_data_buffer:
                     return route.fulfill(json={'ok': True, 'result': [{'pk': 74, 'fields': {'file': 'lesson.pdf'}}]})
                 self.assertIn(b'word/document.xml', request.post_data_buffer)
@@ -1044,6 +1049,12 @@ for grade in '45545':
             with page.expect_download() as download:
                 materials.get_by_role('link', name='lesson.pdf').click()
             self.assertEqual(download.value.path().read_bytes(), b'lesson-material')
+            short_height = materials.bounding_box()['height']
+            materials.get_by_label('Прикрепить файл').set_input_files([
+                {'name': f'extra-{i}.pdf', 'mimeType': 'application/pdf', 'buffer': b'extra-material'}
+                for i in range(12)])
+            expect(materials.get_by_role('link')).to_have_count(13)
+            self.assertGreater(materials.bounding_box()['height'], short_height)
             panels = page.locator('.orbit-side > *')
             expect(page.locator('#app')).to_have_css('background-color', 'rgb(255, 255, 255)')
             expect(page.locator('.orbit-map')).to_have_css('box-shadow', 'none')
@@ -1067,7 +1078,15 @@ for grade in '45545':
             def check_pair():
                 expect(points).to_be_in_viewport(ratio=1)
                 self.assertLess(sheet.evaluate('el => el.getBoundingClientRect().bottom'), points.bounding_box()['y'])
-                expect(points.locator('.points-total')).to_have_text(['+2', '-1'])
+                expect(points.locator('.points-total')).to_have_text(expected_points)
+                names = points.locator('.points-list .points-row > span:first-child')
+                expect(names.first).to_have_css('font-size', table.locator('.table-student_fullname').first.evaluate(
+                    'el => getComputedStyle(el).fontSize'))
+                scroll = points.locator('.lesson-yokes')
+                scroll.evaluate('el => el.scrollTop = el.scrollHeight')
+                self.assertGreater(scroll.evaluate('el => el.scrollTop'), 0)
+                expect(names.last).to_be_in_viewport()
+                expect(scroll.locator(':scope > .points-row')).to_be_in_viewport()
             check_pair()
             page.set_viewport_size({'width': 1440, 'height': 820})
             page.get_by_role('button', name='Графы журнала').click()
@@ -1112,9 +1131,14 @@ for grade in '45545':
             expect(cell).to_be_in_viewport()
             header = page.locator('.lesson-yokes > .points-row')
             self.assertLess(header.evaluate('el => el.clientHeight'), 36)
-            expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
+            expect(page.locator('.points-total')).to_have_text(expected_points)
             check_contrast(page.locator('.points-total'), 2)
             tabs.get_by_text('Файлы').click()
+            scroll = materials.locator('.report-scroll')
+            scroll.evaluate('el => el.scrollTop = el.scrollHeight')
+            expect(materials.get_by_role('link', name='extra-11.pdf')).to_be_in_viewport()
+            expect(materials.get_by_label('Прикрепить файл')).to_be_in_viewport()
+            scroll.evaluate('el => el.scrollTop = 0')
             expect(materials.get_by_role('link', name='lesson.pdf')).to_be_in_viewport()
             materials.get_by_label('Удалить файл lesson.pdf').click()
             expect(materials.get_by_role('link', name='lesson.pdf')).to_have_count(0)
