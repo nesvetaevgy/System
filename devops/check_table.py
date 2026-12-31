@@ -460,14 +460,58 @@ for grade in '45545':
                 reason = editor.get_by_label(f'Причина №{i}')
                 reason.fill(f'Тестовая причина {i}')
                 reason.blur()
+            choices = editor.get_by_label('Включить в докладную')
+            expect(choices).to_have_count(2)
+            expect(editor.get_by_text('Написать докладную')).to_be_disabled()
+            choices.first.click()
+            expect(choices.first).to_be_checked()
+            editor.get_by_label('Режим обучения').click()
+            expect(page.locator('#orbit-title')).to_contain_text('Юниверс')
+            expect(choices.first).to_be_checked()
+            expect(choices.last).not_to_be_checked()
+            progress = editor.get_by_role('progressbar')
+            editor.get_by_role('checkbox', name='Садимся', exact=True).click()
+            expect(progress).to_have_attribute('aria-valuenow', '1')
+            editor.get_by_role('button', name='Задания', exact=True).click()
+            editor.get_by_text('+ Добавить задание').click()
+            editor.get_by_role('button', name='Задание 1 · Открыть').click()
+            task = editor.get_by_placeholder('Задание', exact=True)
+            task.fill('Пример задания')
+            task.blur()
+            editor.get_by_role('button', name='Графы журнала').click()
+            editor.get_by_role('button', name='ОТВ', exact=True).click()
+            score = page.locator('#table .table-score').first
+            score.fill('4')
+            score.press('Enter')
+            expect(editor.get_by_role('link', name='demo.txt')).to_be_visible()
+            choices.last.click()
+            expect(choices.last).to_be_checked()
+            choices.last.click()
+            expect(choices.last).not_to_be_checked()
+            editor.get_by_label('Причина №1').fill('Уточнение 1')
+            editor.get_by_label('Причина №1').blur()
+            editor.get_by_text('← К редактору').click()
+            editor.get_by_label('Закрыть').click()
+            page.reload()
+            page.locator('.table-lesson_date').last.click()
+            expect(editor.get_by_label('Причина №1')).to_have_value('Уточнение 1')
+            expect(task).to_have_value('Пример задания')
+            expect(score).to_have_value('4')
+            expect(choices.first).to_be_checked()
+            expect(choices.last).not_to_be_checked()
+            editor.get_by_label('Режим обучения').click()
+            expect(progress).to_have_attribute('aria-valuenow', '1')
             editor.get_by_text('Написать докладную').click()
             memo = page.get_by_role('dialog', name='Черновик докладной')
             expect(memo).to_be_visible()
+            expect(memo.locator('textarea')).to_have_count(1)
+            expect(memo.locator('textarea')).to_have_value('Уточнение 1')
             expect(editor.locator('a[href$=".docx"]')).to_have_count(0)
             with page.expect_download() as document:
                 memo.get_by_text('Скачать DOCX').click()
             memo.get_by_text('Закрыть').click()
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
+            editor.get_by_text('← К редактору').click()
             editor.get_by_label('Закрыть').click()
             click('Выгрузить материалы')
             semester = page.get_by_role('combobox', name='Семестр', exact=True)
@@ -504,9 +548,11 @@ for grade in '45545':
                 self.assertIn('Материалы тестового урока', text)
                 with ZipFile(document.value.path()) as doc:
                     body = ''.join(ElementTree.fromstring(doc.read('word/document.xml')).itertext())
-                for i, name in enumerate(('Пример Новый', 'Участник Тест'), 1):
-                    self.assertIn(f'{name} — Тестовая причина {i}', text)
-                    self.assertIn(name, body)
+                self.assertIn('Пример Новый — Уточнение 1', text)
+                self.assertIn('Участник Тест — Тестовая причина 2', text)
+                self.assertIn('Пример Новый — Уточнение 1', body)
+                self.assertNotIn('Участник Тест', body)
+                self.assertNotIn('Тестовая причина 2', body)
                 self.assertNotIn('Сторонний', text + body)
                 memo_name = next(p for p in materials.namelist() if p.endswith('.docx')).split('/')[-1]
                 self.assertIn('Докладная: сформирована\n' + memo_name, text)
@@ -633,6 +679,10 @@ for grade in '45545':
             expect(editor.get_by_label(f'Ученик №{i}')).to_be_focused()
             note.fill(f'Причина {i}')
             note.blur()
+        choices = editor.get_by_label('Включить в докладную')
+        for choice in (choices.first, choices.last):
+            choice.click()
+            expect(choice).to_be_checked()
         editor.get_by_text('Написать докладную').click()
         memo = page.get_by_role('dialog', name='Черновик докладной')
         expect(memo.locator('textarea')).to_have_count(2)
@@ -709,6 +759,7 @@ for grade in '45545':
         errors, writes = [], []
         homework_only = False
 
+        remarks = {}
         columns = {'ОТВ': 101, 'П/Р': 102, 'Р/Т': 103, 'Д/Р': 104}
 
         def intercept(route):
@@ -740,8 +791,10 @@ for grade in '45545':
             if request.url == ORIGIN + '/interface/change_penalty':
                 params = request.post_data_json
                 pk = params['student_pk']
-                return route.fulfill(json={'ok': True, 'result': dict(pk=pk, student_id=pk, cancelled=False,
-                                                                      note=params.get('value', ''))})
+                entry = remarks.setdefault(pk, dict(pk=pk, student_id=pk, cancelled=False, note='', in_memo=False))
+                if params['action'] in ('memo', 'note'):
+                    entry['in_memo' if params['action'] == 'memo' else 'note'] = params['value']
+                return route.fulfill(json={'ok': True, 'result': entry})
             if request.url == ORIGIN + '/interface/graph_analysis':
                 return route.fulfill(json={'ok': True, 'result': dict(included=False, topics=[], selected=[])})
             if request.url in (ORIGIN + '/interface/update_lesson_description', ORIGIN + '/interface/update_graph_label'):
@@ -1142,7 +1195,7 @@ for grade in '45545':
             expect(materials.get_by_role('link', name='lesson.pdf')).to_be_in_viewport()
             materials.get_by_label('Удалить файл lesson.pdf').click()
             expect(materials.get_by_role('link', name='lesson.pdf')).to_have_count(0)
-            tabs.get_by_text('Докладная').click()
+            tabs.get_by_text('Замечания').click()
             expect(page.get_by_label('Ученик №1')).to_be_in_viewport()
             tabs.get_by_text('Карта').click()
             expect(page.locator('.orbit-map')).to_be_in_viewport()

@@ -217,7 +217,7 @@ export function DialogBigLesson(props: {
             {props.actions}
             <LessonStakhans puncts={steps} />
             <div className="orbit-tabs">
-                {Object.entries({ journal: 'Журнал', map: 'Карта', files: 'Файлы', memo: 'Докладная' }).map(([id, name]) =>
+                {Object.entries({ journal: 'Журнал', map: 'Карта', files: 'Файлы', memo: 'Замечания' }).map(([id, name]) =>
                     <button className="button" key={id} aria-pressed={props.pane === id}
                         onClick={() => props.setPane(id)}>{name}</button>)}
             </div>
@@ -235,8 +235,8 @@ export function DialogBigLesson(props: {
                 <div className="orbit-caption">Файлы занятия</div>
                 <div className="report-scroll">{materials}</div>
             </aside>
-            <aside className="orbit-memo" aria-label="Докладная">
-                <div className="orbit-caption">Докладная</div>
+            <aside className="orbit-memo" aria-label="Замечания">
+                <div className="orbit-caption">Замечания</div>
                 <div className="report-scroll">
                     {work}
                 </div>

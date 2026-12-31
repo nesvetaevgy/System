@@ -203,7 +203,7 @@ def add_penalties(lesson_pk, rows):
                 or len(row['note']) > 2000):
             raise ValidationError('Проверьте ученика и примечание.')
         entries.append(LessonPenalty(lesson=lesson, student_id=row['student_pk'], note=row['note'].strip()))
-    return [dict(pk=e.pk, student_id=e.student_id, note=e.note, cancelled=False)
+    return [dict(pk=e.pk, student_id=e.student_id, note=e.note, cancelled=False, in_memo=e.in_memo)
             for e in LessonPenalty.objects.bulk_create(entries)]
 
 
@@ -225,18 +225,23 @@ def change_penalty(lesson_pk, student_pk, action, entry_pk=None, value=None):
         if action == 'note' and isinstance(value, str) and len(value) <= 2000:
             entry.note = value
             entry.save(update_fields=['note'])
+        elif action == 'memo' and type(value) is bool and not entry.cancelled:
+            entry.in_memo = value
+            entry.save(update_fields=['in_memo'])
         elif action == 'replace' and type(value) is int and 0 < value < 2**63:
             if (entry.cancelled or not Student.roster(lesson.class_pk_id, lesson.subject_pk_id, lesson.date).filter(pk=value).exists()
                     or LessonPenalty.objects.filter(lesson=lesson, student_id=value, cancelled=False).exists()):
                 raise ValidationError('Проверьте выбранного ученика.')
             entry.student_id = student_pk = value
-            entry.save(update_fields=['student'])
+            entry.in_memo = False
+            entry.save(update_fields=['student', 'in_memo'])
         elif action in ('cancel', 'restore'):
             entry.cancelled = action == 'cancel'
-            entry.save(update_fields=['cancelled'])
+            entry.in_memo = False
+            entry.save(update_fields=['cancelled', 'in_memo'])
         else:
             raise ValidationError('Проверьте действие и длину примечания.')
-    return dict(pk=entry.pk, student_id=student_pk, note=entry.note, cancelled=entry.cancelled)
+    return dict(pk=entry.pk, student_id=student_pk, note=entry.note, cancelled=entry.cancelled, in_memo=entry.in_memo)
 
 
 def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):

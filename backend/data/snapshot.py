@@ -58,7 +58,7 @@ def lesson_records():
         lessons[pk] = fields
     if not lessons:
         return []
-    for entry in LessonPenalty.objects.order_by('pk').values('lesson_id', 'pk', 'student_id', 'note', 'cancelled').iterator():
+    for entry in LessonPenalty.objects.order_by('pk').values('lesson_id', 'pk', 'student_id', 'note', 'cancelled', 'in_memo').iterator():
         lessons[entry.pop('lesson_id')]['penalties'].append(entry)
     for pk, graph_pk in Lesson.graphs_pk.through.objects.order_by('pk').values_list('lesson_id', 'graph_id').iterator():
         lessons[pk]['graphs_pk'].append(graph_pk)

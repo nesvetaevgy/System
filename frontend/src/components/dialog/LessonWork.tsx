@@ -31,7 +31,9 @@ export function LessonWork({ lesson, students }: {
     const entries = (lesson.fields.penalties ?? []).filter(e => !e.cancelled && roster.has(e.student_id))
     const chosen = new Set(entries.map(e => e.student_id))
 
-    async function change(action: string, student_pk: number, entry_pk?: number, value?: number | string) {
+    const selected = entries.filter(entry => entry.in_memo)
+
+    async function change(action: string, student_pk: number, entry_pk?: number, value?: number | string | boolean) {
         if (action !== 'note') setLoading(true)
         setError('')
         try {
@@ -60,8 +62,8 @@ export function LessonWork({ lesson, students }: {
             if (!profile.teacher || !profile.school || !profile.director || !profile.signature) throw Error()
             const group = allClasses.find(item => item.pk === lesson.fields.class_pk)?.fields.title ?? ''
             const subject = allSubjects.find(item => item.pk === lesson.fields.subject_pk)?.fields.title ?? ''
-            const pupils = Array.from(chosen, id => roster.get(id)!)
-            const reasons = pupils.map(pupil => entries.filter(e => e.student_id === pupil.pk)
+            const pupils = Array.from(new Set(selected.map(e => e.student_id)), id => roster.get(id)!)
+            const reasons = pupils.map(pupil => selected.filter(e => e.student_id === pupil.pk)
                 .map(e => (notes[e.pk] ?? e.note).trim()).filter(Boolean).join('\n'))
             setDraft(memoDraft({ ...defaultTemplate, ...profile }, pupils,
                 group, subject, lesson.fields.date, reasons))
@@ -70,8 +72,8 @@ export function LessonWork({ lesson, students }: {
         } finally { setLoading(false) }
     }
 
-    return <section className="lesson-work" ref={section} aria-label="Плохая работа на уроке">
-        <div className="work-heading">Плохая работа на уроке</div>
+    return <section className="lesson-work" ref={section} aria-label="Замечания">
+        <div className="work-heading">Замечания</div>
         {[...entries, ...(students.some(row => !blocked.has(row.pk) && !chosen.has(row.pk)) ? [undefined] : [])].map((entry, index) =>
             <div key={entry?.pk ?? 'new'} className="work-select">
                 <select aria-label={'Ученик №' + (index + 1)} value={entry?.student_id ?? 0} disabled={loading || (!!entry && blocked.has(entry.student_id))}
@@ -100,11 +102,17 @@ export function LessonWork({ lesson, students }: {
                     <button type="button" className="button" disabled={loading || (!!entry && blocked.has(entry.student_id))}
                         aria-label={'Удалить строку №' + (index + 1)}
                         onClick={() => change('cancel', entry.student_id, entry.pk)}>×</button>
+                    <label className="memo-choice">
+                        <input type="checkbox" checked={!!entry.in_memo}
+                            disabled={loading || blocked.has(entry.student_id)}
+                            onChange={event => change('memo', entry.student_id, entry.pk, event.target.checked)} />
+                        Включить в докладную
+                    </label>
                 </>}
             </div>)}
         {error && <p role="alert">{error}</p>}
         <div className="work-memo">
-            <button type="button" className="button" disabled={loading || !entries.length}
+            <button type="button" className="button" disabled={loading || !selected.length}
                 onClick={preview}>Написать докладную</button>
         </div>
         {draft && <Memo lessonPk={lesson.pk} initial={draft} close={() => setDraft(undefined)} />}

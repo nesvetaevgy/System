@@ -30,6 +30,7 @@ export interface Student {
     }
 }
 export interface LessonPenalty {
+    in_memo?: boolean
     pk: Pk
     student_id: Pk
     note: string

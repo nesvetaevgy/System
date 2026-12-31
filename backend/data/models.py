@@ -300,6 +300,7 @@ class LessonPenalty(models.Model):
     student = models.ForeignKey(Student, on_delete=models.CASCADE)
     note = models.TextField(blank=True, max_length=2000)
     cancelled = models.BooleanField(default=False)
+    in_memo = models.BooleanField(default=False, db_default=False, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

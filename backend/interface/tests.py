@@ -37,7 +37,11 @@ class JournalApiTests(SignedInJournal, TestCase):
         ids = [change('add')['pk'] for _ in range(3)]
         for i, pk in enumerate(ids):
             change('note', entry_pk=pk, value=f'Note {i}')
-        change('note', entry_pk=ids[1], value='Edited')
+        self.assertFalse(change('note', entry_pk=ids[1], value='Edited')['in_memo'])
+        for pk in ids[:2]:
+            self.assertTrue(change('memo', entry_pk=pk, value=True)['in_memo'])
+        self.assertEqual(self.client.post('/interface/change_penalty',
+            dict(params, action='memo', entry_pk=ids[0], value='false'), content_type='application/json').status_code, 400)
         change('cancel', entry_pk=ids[1])
         copy = self.post('create_lesson', subject_pk=self.subject.pk, class_pk=self.group.pk,
                          quarter=1, copy_lesson_pk=self.lesson.pk)
@@ -51,6 +55,8 @@ class JournalApiTests(SignedInJournal, TestCase):
         lessons = self.client.get('/interface/get_journal').json()['result']['allLessons']
         entries = {row['pk']: row['fields']['penalties'] for row in lessons}
         self.assertEqual(entries[copy['pk']], [])
+        self.assertEqual([e['in_memo'] for e in entries[self.lesson.pk]], [True, False, False])
+        self.assertFalse(change('replace', entry_pk=ids[0], value=other.pk)['in_memo'])
         self.assertEqual([(e['note'], e['cancelled']) for e in entries[self.lesson.pk]],
                          [('Note 0', False), ('Edited', True), ('Note 2', False)])
         self.assertFalse(change('restore', entry_pk=ids[1])['cancelled'])

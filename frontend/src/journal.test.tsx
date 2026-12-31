@@ -60,7 +60,7 @@ test('returning from admin refreshes subject-specific classes', async () => {
     expect(screen.queryByText('7А')).toBeNull()
 })
 
-test('draft includes active pupils and reasons only, without confirmation', async () => {
+test('memo includes only checked remarks and drops cancelled entries', async () => {
     const second = { pk: 2, fields: { ...journal.allStudents[0].fields, lastname: 'Другой' } }
     jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: {
         ...journal, allStudents: [...journal.allStudents, second],
@@ -70,7 +70,7 @@ test('draft includes active pupils and reasons only, without confirmation', asyn
     jest.mocked(axios.post).mockImplementation(async (_, payload) => {
         const data = payload as { student_pk: number, value?: string, action: string }
         return { data: { result: { pk: data.student_pk, student_id: data.student_pk,
-            note: data.value ?? '', cancelled: data.action === 'cancel' } } }
+            note: data.action === 'note' ? data.value : '', in_memo: data.action === 'memo' && !!data.value, cancelled: data.action === 'cancel' } } }
     })
     render(<JournalProvider><App /></JournalProvider>)
     fireEvent.click(await screen.findByText('10.09'))
@@ -79,6 +79,13 @@ test('draft includes active pupils and reasons only, without confirmation', asyn
         const note = await screen.findByLabelText('Причина №' + id)
         fireEvent.change(note, { target: { value: 'Случай ' + id } })
         fireEvent.blur(note)
+    }
+    const choices = screen.getAllByLabelText('Включить в докладную') as HTMLInputElement[]
+    expect(choices.every(choice => !choice.checked)).toBe(true)
+    expect((screen.getByText('Написать докладную') as HTMLButtonElement).disabled).toBe(true)
+    for (const choice of choices) {
+        fireEvent.click(choice)
+        await waitFor(() => expect(choice.checked).toBe(true))
     }
     fireEvent.click(screen.getByText('Написать докладную'))
     const memo = within(await screen.findByLabelText('Черновик докладной'))
