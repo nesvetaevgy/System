@@ -1038,6 +1038,8 @@ for grade in '45545':
                 materials.get_by_role('link', name='lesson.pdf').click()
             self.assertEqual(download.value.path().read_bytes(), b'lesson-material')
             panels = page.locator('.orbit-side > *')
+            expect(page.locator('#app')).to_have_css('background-color', 'rgb(255, 255, 255)')
+            expect(page.locator('.orbit-map')).to_have_css('box-shadow', 'none')
             for width, height in ((1440, 820), (1024, 600)):
                 page.set_viewport_size({'width': width, 'height': height})
                 boxes = panels.evaluate_all('els => els.map(el => el.getBoundingClientRect().toJSON())')
@@ -1045,8 +1047,12 @@ for grade in '45545':
                 for box in boxes:
                     self.assertGreater(box['height'], 60)
                     self.assertLessEqual(box['bottom'], height)
-                    self.assertGreaterEqual(box['left'], page.locator('.orbit-map').bounding_box()['x'] +
-                                            page.locator('.orbit-map').bounding_box()['width'])
+                    self.assertLessEqual(box['right'], width)
+                route = page.locator('.orbit-stop').first.bounding_box()
+                self.assertGreaterEqual(min(box['left'] for box in boxes), route['x'] + route['width'])
+                self.assertLessEqual(table.evaluate('el => el.getBoundingClientRect().right'), route['x'])
+                scroll_edge = page.locator('.orbit-map').evaluate('el => el.getBoundingClientRect().left + el.clientWidth')
+                self.assertLessEqual(max(box['right'] for box in boxes) + 8, scroll_edge)
                 for first, second in zip(boxes, boxes[1:]):
                     self.assertLess(first['bottom'], second['top'])
             portrait.click()
@@ -1058,6 +1064,7 @@ for grade in '45545':
             page.get_by_role('button', name='ДЗ и файлы · 1').click()
             expect(page.get_by_placeholder('Домашнее задание')).to_have_value('Решить')
             expect(link).to_be_visible()
+            self.assertEqual(boxes, panels.evaluate_all('els => els.map(el => el.getBoundingClientRect().toJSON())'))
             expect(files.get_by_role('link')).to_have_count(1)
             page.set_viewport_size({'width': 320, 'height': 640})
             tabs = page.locator('.orbit-tabs')

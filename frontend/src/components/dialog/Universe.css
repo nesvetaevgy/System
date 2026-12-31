@@ -10,9 +10,11 @@
 #app:has([data-universe]) #app-wrapper { container-type: inline-size; }
 #desktop[data-universe] {
     display: grid; width: 100%; padding: clamp(6px, 1.2vw, 20px);
-    grid-template-columns: clamp(286px, 25%, 380px) minmax(0, 1fr) clamp(248px, 21%, 330px);
+    --journal-zone: clamp(286px, 25cqw, 380px);
+    --tools-zone: clamp(286px, 23cqw, 350px);
+    grid-template-columns: var(--journal-zone) minmax(0, 1fr) var(--tools-zone);
     grid-template-rows: auto minmax(0, 1fr); gap: clamp(8px, 1vw, 18px);
-    align-items: center; background: var(--canvas);
+    align-items: center;
 }
 @media (prefers-reduced-motion: no-preference) {
     #desktop[data-universe] { animation: enter-orbit .32s ease-out; }
@@ -65,8 +67,7 @@
 .orbit-memo .points-row { font-size: 11px; grid-template-columns: minmax(0, 1fr) 32px 32px 46px 40px; }
 .orbit-map {
     grid-area: 2 / 2; align-self: stretch; min-height: 0; overflow: auto; overscroll-behavior: contain;
-    padding: 22px 4px; box-shadow: var(--inset);
-    background: radial-gradient(circle, #dee7ee 1px, transparent 1px) 0 0 / 18px 18px white;
+    padding: 22px 4px;
 }
 .orbit-stop { position: relative; padding-bottom: 12px; isolation: isolate; }
 .orbit-stop:nth-child(3n) { padding-bottom: 28px; }
@@ -93,6 +94,30 @@
     box-shadow: var(--raised); gap: 8px;
 }
 .orbit-detail .task-points { flex-wrap: wrap; }
+@container (width > 960px) {
+    .orbit-toolbar {
+        grid-column: 1 / 3; margin: 8px 8% 0 5%;
+    }
+    #app #desktop[data-universe] .sheet {
+        margin-left: 1.4cqw; max-height: 87%; align-self: center;
+    }
+    .orbit-side {
+        grid-row: 1 / 3; margin: 2px 20px 1.5dvh 0;
+        gap: clamp(14px, 2.8dvh, 30px);
+    }
+    .orbit-dock { justify-self: end; margin-right: 5%; width: min(81%, 236px); }
+    .orbit-files { margin-right: 10%; }
+    .orbit-memo { margin-left: 7%; }
+    .orbit-toolbar, .orbit-files, .orbit-portrait, .orbit-memo, #app #desktop[data-universe] .sheet {
+        box-shadow: var(--raised), 3px 4px 0 #0002;
+    }
+    /* Scroll the route across the desk, reserving room for both floating window groups. */
+    .orbit-map {
+        grid-column: 1 / -1; margin-right: max(-1vw, -16px);
+        padding-inline: calc(var(--journal-zone) + 10px) calc(var(--tools-zone) + 10px);
+    }
+    #desktop[data-universe] :is(.sheet, .empty, .orbit-side) { z-index: 1; }
+}
 @container (max-width: 960px) {
     #app #desktop[data-universe] {
         grid-template-columns: minmax(0, 1fr) auto;
@@ -117,7 +142,7 @@
     .orbit-toolbar .button { min-height: 44px; }
     .orbit-files, .orbit-memo { width: min(100%, 440px); justify-self: center; }
 }
-#app:has([data-universe]) { background: var(--canvas); }
+#app:has([data-universe]) { background: white; }
 #desktop[data-universe] .sheet-status span { flex: 1; }
 #desktop[data-universe] .empty { grid-area: 2 / 1; background: var(--face); box-shadow: var(--raised); }
 .orbit-memo .lesson-yokes { margin-top: 12px; }
