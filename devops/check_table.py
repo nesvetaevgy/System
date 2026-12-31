@@ -558,15 +558,12 @@ for grade in '45545':
             for completed in range(20):
                 if editor.get_by_role('button', name='Задания', exact=True).count():
                     break
-                if editor.locator('[aria-current=step]').inner_text().endswith('Получаем д/з'):
-                    expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_be_visible()
-                    expect(editor.get_by_placeholder('Домашнее задание')).to_have_count(0)
-                    expect(editor.get_by_role('group', name='Файлы домашнего задания')).to_have_count(0)
                 if editor.locator('[aria-current=step]').inner_text().endswith('Отмечаем присутствие'):
                     expect(editor.get_by_text('Если не отмечены с утра', exact=True)).to_be_visible()
                 area.evaluate('el => el.scrollTop = 0')
                 done.evaluate('el => el.click()')
                 expect(progress).to_have_attribute('aria-valuenow', str(completed + 1))
+            expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_have_count(0)
             expect(editor.get_by_placeholder('Описание занятия')).to_be_in_viewport(ratio=0.95)
             self.assertGreater(area.evaluate('el => el.scrollTop'), 0)
             self.assertEqual(page.evaluate('window.scrollY'), 0)
@@ -661,6 +658,20 @@ for grade in '45545':
             expect(editor.locator('a[href$=".docx"]')).to_have_count(1)
             expect(branch).to_contain_text('Запись отменена')
             expect(score).to_have_value('4')
+            reports = editor.get_by_role('checkbox', name='Пишем докладные', exact=True)
+            review = editor.get_by_role('checkbox', name='Проверяем сданные работы', exact=True)
+            for _ in range(12):
+                expect(review).to_have_count(0)
+                if reports.count():
+                    break
+                done.click()
+            expect(reports).to_have_attribute('aria-current', 'step')
+            expect(editor.get_by_role('checkbox', name='Прощаемся', exact=True)).to_be_checked()
+            done.click()
+            expect(review).to_be_in_viewport()
+            done.click()
+            expect(review).to_be_checked()
+            expect(branch).to_contain_text('Все пункты пройдены')
             editor.get_by_text('← К редактору').click()
             editor.get_by_label('Закрыть').click()
             click('Выгрузить материалы')
@@ -923,10 +934,10 @@ for grade in '45545':
             page.set_viewport_size({'width': width, 'height': 640})
             page.get_by_role('button', name='03.09', exact=True).click()
             editor.get_by_label('Режим обучения').click()
-            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '12')
-            expect(editor.get_by_text('Проверяем работы и выставляем по ним оценки', exact=True)).to_have_count(1)
+            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '11')
+            expect(editor.get_by_role('checkbox', name='Проверяем сданные работы', exact=True)).to_be_checked()
             expect(editor.get_by_text('Проверяем парты', exact=True)).to_have_count(1)
-            expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_be_checked()
+            expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_have_count(0)
             expect(editor.get_by_role('button', name='Задаем д/з', exact=True)).to_have_count(1)
             expect(editor.get_by_placeholder('Домашнее задание')).to_be_in_viewport(ratio=0.95)
             expect(editor.get_by_role('group', name='Файлы домашнего задания')).to_be_in_viewport()

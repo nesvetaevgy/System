@@ -653,15 +653,13 @@ test('задание сохраняет ответ и баллы, в режим�
     canvas.mockRestore()
     expect(screen.getAllByLabelText('Прикрепить файл')).toHaveLength(1)
     expect(screen.getByText('Как продолжим занятие?')).toBeTruthy()
-    expect(screen.queryByText('Проверяем работы и выставляем по ним оценки')).toBeNull()
+    expect(screen.queryByText('Проверяем сданные работы')).toBeNull()
     let count = 0
-    let received = false
     while (!screen.queryByRole('button', { name: /Задание 1 ·/ }) && count < 20) {
-        if (screen.queryByRole('checkbox', { name: 'Получаем д/з' })) received = true
         fireEvent.click(screen.getByRole('button', { name: 'Выполнено' }))
         count++
     }
-    expect(received).toBe(true)
+    expect(screen.queryByRole('checkbox', { name: 'Получаем д/з' })).toBeNull()
     expect(screen.queryByPlaceholderText('Домашнее задание')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /Задание 1 ·/ }))
     fireEvent.change(screen.getByLabelText('Начислить баллы ученику'), { target: { value: 'Ученик Тест' } })

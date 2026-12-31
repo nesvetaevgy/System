@@ -41,7 +41,6 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
             'Садимся',
             lesson.fields.change_notebooks && 'Меняемся тетрадями',
             'Отмечаем присутствие',
-            'Получаем предыдущее д/з',
             subjectPk === 3 && 'Проверяем д/з',
         ]),
         main: active([
@@ -58,7 +57,6 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
             hasControlWork && 'Сдаем к/р',
             lesson.fields.pick_notebooks && 'Сдаем тетради',
             'Подводим итоги',
-            'Выставляем оценки',
             'Задаём домашнее задание',
         ]),
         end: active([
@@ -66,6 +64,7 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
             lesson.fields.last_lesson && 'Поднимаем все стулья',
             'Прощаемся',
             'Пишем докладные при необходимости',
+            'Выставляем оценки',
         ]),
     }
 }
@@ -80,7 +79,8 @@ export function stepTitle(key: string) {
         case 'Задаем д/з':
         case 'Задаём д/з': return 'Задаем д/з'
         case 'Проверка парт': return 'Проверяем парты'
-        case 'Выставляем оценки': return 'Проверяем работы и выставляем по ним оценки'
+        case 'Пишем докладные при необходимости': return 'Пишем докладные'
+        case 'Выставляем оценки': return 'Проверяем сданные работы'
         default: return key
     }
 }
