@@ -564,6 +564,7 @@ for grade in '45545':
                 done.evaluate('el => el.click()')
                 expect(progress).to_have_attribute('aria-valuenow', str(completed + 1))
             expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_have_count(0)
+            expect(area.locator('[data-stop="graphs"] + [data-stop="Проверяем д/з"]')).to_have_count(1)
             expect(editor.get_by_placeholder('Описание занятия')).to_be_in_viewport(ratio=0.95)
             self.assertGreater(area.evaluate('el => el.scrollTop'), 0)
             self.assertEqual(page.evaluate('window.scrollY'), 0)
@@ -893,7 +894,7 @@ for grade in '45545':
             lesson['fields']['puncts'] = [{'title': 'Становимся по рассадке', 'checked': True}]
         lessons[2]['fields']['puncts'] = [{'title': title, 'checked': True} for title in (
             'Становимся по рассадке', 'Достаем нужное', 'Садимся', 'Отмечаем присутствие',
-            'Получаем предыдущее д/з', 'Записываем дату и тему', 'Напомнить о тетрадях', 'Момент информации', 'Проводим занятие',
+            'Получаем предыдущее д/з', 'Проверяем д/з', 'Записываем дату и тему', 'Напомнить о тетрадях', 'Момент информации', 'Проводим занятие',
             'Подводим итоги', 'Выставляем оценки', 'Проверка парт')]
         lessons[2]['fields']['homework'] = 'Задача 1'
         lessons[4]['fields']['theme_fact'] = 'Урок отменён'
@@ -934,7 +935,8 @@ for grade in '45545':
             page.set_viewport_size({'width': width, 'height': 640})
             page.get_by_role('button', name='03.09', exact=True).click()
             editor.get_by_label('Режим обучения').click()
-            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '11')
+            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '12')
+            expect(editor.get_by_role('checkbox', name='Проверяем д/з', exact=True)).to_be_checked()
             expect(editor.get_by_role('checkbox', name='Проверяем сданные работы', exact=True)).to_be_checked()
             expect(editor.get_by_text('Проверяем парты', exact=True)).to_have_count(1)
             expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_have_count(0)

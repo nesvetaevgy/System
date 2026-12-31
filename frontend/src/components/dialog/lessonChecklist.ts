@@ -41,7 +41,7 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
             'Садимся',
             lesson.fields.change_notebooks && 'Меняемся тетрадями',
             'Отмечаем присутствие',
-            subjectPk === 3 && 'Проверяем д/з',
+            'Проверяем д/з',
         ]),
         main: active([
             ...(hasControlWork
