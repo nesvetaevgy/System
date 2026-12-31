@@ -26,5 +26,5 @@ export function memoDraft(template: Template, students: Student[], group: string
 
 export function memoText(draft: ReturnType<typeof memoDraft>, reasons: string[]) {
     return [draft.intro, draft.context, ...draft.pupils.map(({ name }, i) =>
-        [name, reasons[i].trim()].filter(Boolean).join(' — '))].join('\n')
+        [name, reasons[i].trim()].filter(Boolean).join(': '))].join('\n')
 }
