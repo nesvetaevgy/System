@@ -709,7 +709,12 @@ for grade in '45545':
 
         def intercept(route):
             request = route.request
+            if request.url == ORIGIN + '/interface/delete_lesson_file':
+                self.assertEqual(request.post_data_json, {'file_pk': 74, 'lesson_pk': 1})
+                return route.fulfill(json={'ok': True, 'result': None})
             if request.url == ORIGIN + '/interface/upload_lesson_files':
+                if b'lesson-material' in request.post_data_buffer:
+                    return route.fulfill(json={'ok': True, 'result': [{'pk': 74, 'fields': {'file': 'lesson.pdf'}}]})
                 self.assertIn(b'word/document.xml', request.post_data_buffer)
                 return route.fulfill(json={'ok': True, 'result': [{'pk': 73, 'fields': {'file': 'Докладная.docx'}}]})
             if request.url == ORIGIN + '/interface/upload_homework_files':
@@ -756,6 +761,9 @@ for grade in '45545':
                         assignment=dict(token='example', text='Решить', names=['example.pdf']))]
                 return route.fulfill(json={'ok': True, 'result': result if action == 'sync' else {}})
             if request.method == 'GET':
+                if request.url == ORIGIN + '/mediafiles/lesson.pdf':
+                    return route.fulfill(body=b'lesson-material', content_type='application/pdf',
+                                         headers={'Content-Disposition': 'attachment; filename=lesson.pdf'})
                 if request.url == ORIGIN + '/mediafiles/example.pdf':
                     return route.fulfill(body=b'%PDF-test', content_type='application/pdf',
                                          headers={'Content-Disposition': 'attachment; filename=example.pdf'})
@@ -1019,31 +1027,61 @@ for grade in '45545':
             expect(table.locator('.table-lesson')).to_have_count(1)
             expect(page.locator('.orbit-map')).to_be_in_viewport()
             page.set_viewport_size({'width': 1440, 'height': 820})
-            page.locator('.peppa-button').click()
+            portrait = page.locator('.orbit-portrait canvas')
             expect(portrait).to_be_visible()
-            expect(page.locator('.orbit-memo')).to_be_in_viewport()
+            expect(page.locator('canvas')).to_have_count(1)
+            materials = page.locator('.orbit-files')
+            expect(materials.get_by_role('link', name='example.pdf')).to_have_count(0)
+            materials.get_by_label('Прикрепить файл').set_input_files(
+                {'name': 'lesson.pdf', 'mimeType': 'application/pdf', 'buffer': b'lesson-material'})
+            with page.expect_download() as download:
+                materials.get_by_role('link', name='lesson.pdf').click()
+            self.assertEqual(download.value.path().read_bytes(), b'lesson-material')
+            panels = page.locator('.orbit-side > *')
+            for width, height in ((1440, 820), (1024, 600)):
+                page.set_viewport_size({'width': width, 'height': height})
+                boxes = panels.evaluate_all('els => els.map(el => el.getBoundingClientRect().toJSON())')
+                self.assertEqual(len(boxes), 3)
+                for box in boxes:
+                    self.assertGreater(box['height'], 60)
+                    self.assertLessEqual(box['bottom'], height)
+                    self.assertGreaterEqual(box['left'], page.locator('.orbit-map').bounding_box()['x'] +
+                                            page.locator('.orbit-map').bounding_box()['width'])
+                for first, second in zip(boxes, boxes[1:]):
+                    self.assertLess(first['bottom'], second['top'])
+            portrait.click()
+            expect(portrait).to_have_attribute('aria-pressed', 'true')
             cell.fill('4')
             cell.press('Enter')
             expect(cell).to_have_value('4')
-            page.locator('aside.win98 header button').click()
+            expect(portrait).to_have_attribute('aria-pressed', 'true')
             page.get_by_role('button', name='ДЗ и файлы · 1').click()
             expect(page.get_by_placeholder('Домашнее задание')).to_have_value('Решить')
             expect(link).to_be_visible()
+            expect(files.get_by_role('link')).to_have_count(1)
             page.set_viewport_size({'width': 320, 'height': 640})
-            page.locator('.peppa-button').click()
-            page.locator('.orbit-tabs').get_by_text('Журнал').click()
+            tabs = page.locator('.orbit-tabs')
+            tabs.get_by_text('Журнал').click()
             self.assertLessEqual(portrait.evaluate('el => el.getBoundingClientRect().bottom'),
                                  table.evaluate('el => el.getBoundingClientRect().top'))
-            page.locator('aside.win98 header button').click()
             expect(cell).to_be_in_viewport()
-            page.locator('.orbit-tabs').get_by_text('Докладная').click()
+            tabs.get_by_text('Файлы').click()
+            expect(materials.get_by_role('link', name='lesson.pdf')).to_be_in_viewport()
+            materials.get_by_label('Удалить файл lesson.pdf').click()
+            expect(materials.get_by_role('link', name='lesson.pdf')).to_have_count(0)
+            tabs.get_by_text('Докладная').click()
             expect(page.get_by_label('Ученик №1')).to_be_in_viewport()
             header = page.locator('.lesson-yokes > .points-row')
             self.assertLess(header.evaluate('el => el.clientHeight'), 36)
             expect(page.locator('.points-total')).to_have_text(['+2', '-1'])
             check_contrast(page.locator('.points-total'), 2)
-            page.locator('.orbit-tabs').get_by_text('Карта').click()
+            tabs.get_by_text('Карта').click()
             expect(page.locator('.orbit-map')).to_be_in_viewport()
+            expect(link).to_be_visible()
+            page.get_by_label('Закрыть Пеппу').click()
+            expect(portrait).to_have_count(0)
+            page.locator('.peppa-button').click()
+            expect(portrait).to_be_visible()
             progress = page.locator('.lesson-track > span')
             expect(progress).to_be_visible()
             self.assertIn('linear-gradient', progress.evaluate('el => getComputedStyle(el).backgroundImage'))

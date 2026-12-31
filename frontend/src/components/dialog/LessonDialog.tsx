@@ -1,6 +1,7 @@
 import {
     ChangeEvent,
     ReactElement,
+    useContext,
     useMemo,
     useRef,
 } from 'react'
@@ -34,6 +35,7 @@ import {
 } from './lessonChecklist'
 import { LessonStakhans, LessonYokes } from './LessonResults'
 
+import { PeppaDock } from '../navigation/Peppa'
 import { Universe } from './Universe'
 
 export function DialogBigLesson(props: {
@@ -46,6 +48,7 @@ export function DialogBigLesson(props: {
     setPane: (value: string) => void
     actions: ReactElement
 }) {
+    const { setDock } = useContext(PeppaDock)
     const { allGraphs, setAllGraphs, setAllLessons } = useJournal()
     const { lesson, nextControlWork, afterControl } = props
     const { ask, confirmation } = useConfirmation()
@@ -214,19 +217,28 @@ export function DialogBigLesson(props: {
             {props.actions}
             <LessonStakhans puncts={steps} />
             <div className="orbit-tabs">
-                {Object.entries({ journal: 'Журнал', map: 'Карта', memo: 'Докладная' }).map(([id, name]) =>
+                {Object.entries({ journal: 'Журнал', map: 'Карта', files: 'Файлы', memo: 'Докладная' }).map(([id, name]) =>
                     <button className="button" key={id} aria-pressed={props.pane === id}
                         onClick={() => props.setPane(id)}>{name}</button>)}
             </div>
         </div>
         <TaskEditor lesson={lesson} students={props.students} learn route={(cards, add) =>
             <Universe lesson={lesson} steps={steps} hints={hints} toggle={toggleStep}
-                {...{ info, graphs, description, materials, homework, settings, cards, add }} />} />
-        <aside className="orbit-memo report-scroll">
-            <div className="orbit-caption">Докладная</div>
-            {work}
-            <LessonYokes students={props.students} results={results} />
-        </aside>
+                {...{ info, graphs, description, homework, settings, cards, add }} />} />
+        <div className="orbit-side">
+            <div className="orbit-dock" ref={setDock} />
+            <aside className="orbit-files" aria-label="Файлы занятия">
+                <div className="orbit-caption">Файлы занятия</div>
+                <div className="report-scroll">{materials}</div>
+            </aside>
+            <aside className="orbit-memo" aria-label="Докладная">
+                <div className="orbit-caption">Докладная</div>
+                <div className="report-scroll">
+                    {work}
+                    <LessonYokes students={props.students} results={results} />
+                </div>
+            </aside>
+        </div>
     </>
     return <div className="lesson-editor">
         {confirmation}

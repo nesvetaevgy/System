@@ -22,7 +22,6 @@ interface UniverseProps {
     info: ReactElement
     graphs: ReactElement
     description: ReactElement
-    materials: ReactElement
     homework: ReactElement
     settings: ReactElement
     cards: ReactElement[]
@@ -58,7 +57,6 @@ export function Universe(props: UniverseProps) {
         if (step.title === 'Проводим занятие') {
             stops.push(
                 { id: 'description', title: 'Описание занятия', symbol: '≡', content: props.description },
-                { id: 'files', title: 'Материалы · ' + fields.files_pk.length, symbol: '▤', content: props.materials },
             )
             props.cards.forEach((card, index) => {
                 const task = fields.tasks[index]

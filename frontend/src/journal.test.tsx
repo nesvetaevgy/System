@@ -640,8 +640,11 @@ test('задание сохраняет ответ и баллы, в режим�
     }
     fireEvent.blur(screen.getByLabelText('Баллы за Р/У'), { target: { value: '2' } })
     fireEvent.blur(screen.getByLabelText('Баллы за ОТВ'), { target: { value: '-1' } })
+    const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     fireEvent.click(screen.getByLabelText('Режим обучения'))
-    await screen.findByRole('progressbar')
+    await screen.findByRole('button', { name: 'Танец Пеппы' })
+    canvas.mockRestore()
+    expect(screen.getAllByLabelText('Прикрепить файл')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: /Задание 1 ·/ }))
     fireEvent.change(screen.getByLabelText('Начислить баллы ученику'), { target: { value: 'Ученик Тест' } })
     expect(screen.getByText('+2')).toBeTruthy()

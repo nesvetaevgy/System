@@ -1,12 +1,18 @@
-import { RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { animate } from './portrait'
 import '../dialog/Window98.css'
 
-function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | null>, close: () => void }) {
+export const PeppaDock = createContext<{
+    dock: HTMLDivElement | null
+    setDock?: (element: HTMLDivElement | null) => void
+}>({ dock: null })
+
+function Portrait({ dock, anchor, close }: { dock: HTMLDivElement | null, anchor: RefObject<HTMLButtonElement | null>, close: () => void }) {
     const panel = useRef<HTMLElement>(null)
     const canvas = useRef<HTMLCanvasElement>(null)
     useLayoutEffect(() => {
+        if (dock) return
         const viewport = window.visualViewport
         const app = anchor.current!.closest<HTMLElement>('#app')!
         const navigation = anchor.current!.closest('nav')!
@@ -17,8 +23,7 @@ function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | nul
             const x = viewport?.offsetLeft ?? 0, y = viewport?.offsetTop ?? 0
             const width = viewport?.width ?? window.innerWidth
             const height = viewport?.height ?? window.innerHeight
-            const compact = app.querySelector('[data-universe]') && width < 640
-            el.style.width = Math.min(compact ? 104 : 228, width * 0.42, bounds.width - 16, Math.max(100, height - 108)) + 'px'
+            el.style.width = Math.min(228, width * 0.42, bounds.width - 16, Math.max(100, height - 108)) + 'px'
             const size = el.getBoundingClientRect()
             app.style.setProperty('--portrait-space', size.width + 10 + 'px')
             app.style.setProperty('--portrait-height', box.bottom - bounds.top + size.height + 6 + 'px')
@@ -30,35 +35,39 @@ function Portrait({ anchor, close }: { anchor: RefObject<HTMLButtonElement | nul
             el.style.top = Math.max(y + 5, Math.min(top, limit)) + 'px'
         }
         position()
-        const observer = new MutationObserver(position)
-        observer.observe(app, { subtree: true, attributes: true, attributeFilter: ['data-universe'] })
         window.addEventListener('resize', position)
         viewport?.addEventListener('resize', position)
         viewport?.addEventListener('scroll', position)
         return () => {
-            observer.disconnect()
             app.style.removeProperty('--portrait-space')
             app.style.removeProperty('--portrait-height')
             window.removeEventListener('resize', position)
             viewport?.removeEventListener('resize', position)
             viewport?.removeEventListener('scroll', position)
         }
-    }, [anchor])
+    }, [anchor, dock])
     useEffect(() => {
         const ctx = canvas.current!.getContext('2d')
         if (!ctx) return
         return animate(ctx)
-    }, [])
-    return createPortal(<aside ref={panel} className="win98" aria-label="Пеппа" style={{ zIndex: 7 }}>
-        <header>Пеппа<button type="button" aria-label="Закрыть Пеппу" onClick={close}>×</button></header>
+    }, [dock])
+    return createPortal(<aside ref={panel} className={dock ? "orbit-portrait" : "win98"} aria-label="Пеппа" style={dock ? undefined : { zIndex: 7 }}>
+        <header className={dock ? "orbit-caption" : undefined}>Пеппа<button type="button" aria-label="Закрыть Пеппу" onClick={close}>×</button></header>
         <canvas ref={canvas} width="324" height="312" role="button" aria-label="Танец Пеппы"
             title="Нажмите на Пеппу, чтобы включить или выключить танец" onMouseDown={event => event.preventDefault()}
             style={{ display: 'block', width: '100%', background: 'black' }} />
-    </aside>, document.body)
+    </aside>, dock ?? document.body)
 }
 
 export default function Peppa() {
-    const [open, setOpen] = useState(false)
+    const { dock } = useContext(PeppaDock)
+    const [floating, setFloating] = useState(false)
+    const [hidden, setHidden] = useState<HTMLDivElement | null>(null)
+    const open = dock ? hidden !== dock : floating
+    function setOpen(value: boolean) {
+        if (dock) setHidden(value ? null : dock)
+        else setFloating(value)
+    }
     const anchor = useRef<HTMLButtonElement>(null)
     return <>
         <button ref={anchor} type="button" className="peppa-button" title="Пеппа" aria-label="Пеппа"
@@ -72,6 +81,6 @@ export default function Peppa() {
                 <path fill="white" d="M4 8h1v1H4zm5 0h1v1H9z" />
             </svg>
         </button>
-        {open && <Portrait anchor={anchor} close={() => setOpen(false)} />}
+        {open && <Portrait dock={dock} anchor={anchor} close={() => setOpen(false)} />}
     </>
 }

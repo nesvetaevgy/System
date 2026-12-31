@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { PeppaDock } from './components/navigation/Peppa'
+import { useMemo, useState } from 'react'
 import Navigation from './components/navigation/Navigation'
 import Desktop from './components/desktop/Desktop'
 import { DiaryProvider, Review } from './components/dnevnik/Dnevnik'
@@ -9,6 +10,7 @@ import './App.css'
 import { CatalogProvider } from './components/catalog/Catalog'
 
 export default function App() {
+    const [dock, setDock] = useState<HTMLDivElement | null>(null)
     const { allSubjects, allClasses, allLessons } = useJournal()
     const [selectedSubjectPk, setSelectedSubjectPk] = useStoredSelection(
         'selectedSubjectPk',
@@ -34,6 +36,7 @@ export default function App() {
     return <DiaryProvider subjectPk={selectedSubjectPk} classPk={selectedClassPk} year={year} period={period}>
         <CatalogProvider group={selectedClassPk} subject={selectedSubjectPk}
             selectGroup={setSelectedClassPk} selectSubject={setSelectedSubjectPk}>
+        <PeppaDock.Provider value={{ dock, setDock }}>
         <div id="app">
             <Navigation
                 year={year}
@@ -63,6 +66,7 @@ export default function App() {
                 />
             </main>
         </div>
+        </PeppaDock.Provider>
         </CatalogProvider>
     </DiaryProvider>
 }
