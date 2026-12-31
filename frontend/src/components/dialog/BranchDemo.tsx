@@ -1,7 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { LessonPenalty } from '../../types'
 import { WorkPanel } from './LessonWork'
-import { Window98 } from './Window98'
 
 const pupils = ['Астра', 'Вега', 'Лира'].map((firstname, pk) => ({
     pk: pk + 1, fields: { firstname, lastname: 'Демо', class_pk: 1, subjects_pk: [1] },
@@ -17,17 +16,19 @@ const schedule = [
 const next = schedule.find(slot => !slot.cancelled && slot.group === 1 && slot.subject === 1)
 const sanctions = ['Устное предупреждение', 'Замечание · −1 Р/У', 'Докладная', 'Передача директору']
 
-export function BranchDemo() {
-    const [open, show] = useState(false)
-    return <>
-        <button className="button branch-open" onClick={() => show(true)}>⚑ Развилки · демо</button>
-        {open && <Window98 title="Развилки · демо" cancel={() => show(false)}>
-            <Scenario />
-        </Window98>}
-    </>
+type MapProps = { point: (index: number) => number }
+
+export function BranchDemo({ point }: MapProps) {
+    const [round, reset] = useState(0)
+    return <div className="branch-demo">
+        <div className="branch-info">Демо карты · 6Д · Математика · 10.10<br />
+            На карте данные вымышленные. Боковые окна работают с журналом.</div>
+        <Scenario key={round} point={point} reset={() => reset(round + 1)} />
+    </div>
 }
 
-function Scenario() {
+function Scenario({ point, reset }: MapProps & { reset: () => void }) {
+    const current = useRef<HTMLDivElement>(null)
     const [step, move] = useState(0)
     const [fork, choose] = useState(-1)
     const [reason, explain] = useState('')
@@ -39,8 +40,11 @@ function Scenario() {
     const [stages, advance] = useState<Record<number, number>>({})
     const [adult, acknowledge] = useState<Record<number, boolean>>({})
     const active = pupils.filter(p => !away.includes(p.pk))
-    function record(text: string) {
-        log([...events, route[step] + ' · ' + text])
+    useLayoutEffect(() => {
+        if (events.length || fork >= 0) current.current?.scrollIntoView({ block: 'nearest' })
+    }, [events, fork, entries.length])
+    function record(text?: string) {
+        log([...events, text ? route[step] + ' · ' + text : route[step]])
         choose(-1)
         explain('')
     }
@@ -69,23 +73,37 @@ function Scenario() {
                 }}>Подтвердить · {sanctions[stage]}</button>
         </>
     }
-    return <div className="branch-demo report-scroll">
-        <div>6Д · Математика · 10.10. Вымышленные данные. Без записи и отправки. Закрытие сбросит пример.</div>
-        <div className="branch-route">
-            {route.map((name, i) => <span key={name} aria-current={i === step ? 'step' : undefined}>
-                {i <= step ? '●' : '○'} {name}</span>)}
-        </div>
-        {!end && <>
-            <div className="branch-forks">
-                {forks.map((title, i) => <button key={title} aria-pressed={i === fork}
-                    disabled={(step > 0 && i < 2) || !active.length}
-                    onClick={() => choose(i)}>{i < 2 ? 'Отмена · ' : ''}{title}</button>)}
+    const questions = ['Как начнём занятие?', 'Работа выполнена?', 'Проверка завершена?', 'Подвести итоги?']
+    const answers = ['Продолжить занятие', 'Проверить работу и поставить 5 (демо)', 'К итогам', 'Завершить занятие']
+    const prompts = ['Почему отменяем занятие?', 'Почему отменяем занятие?', 'Кто уходит?', 'Кому требуется предупреждение или следующая мера?']
+    return <>
+        {events.map((event, i) => <div key={i} className="orbit-stop">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path d={`M${point(i)} 0 C${point(i)} 60 ${point(i + 1)} 32 ${point(i + 1)} 100`}
+                    stroke="teal" fill="none" strokeWidth="2" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <div className="orbit-node" style={{ left: point(i) + '%' }}>
+                <b>✓</b><span>{event}</span>
             </div>
-            {fork < 0 && <button onClick={() => {
-                if (step === route.length - 1) return finish('Занятие завершено')
-                if (step === 1) record('Оценка · ' + active[0].fields.firstname + ' — 5')
-                move(step + 1)
-            }} disabled={!active.length}>{['Продолжить занятие', 'Проверить работу и поставить 5 (демо)', 'К итогам', 'Завершить занятие'][step]}</button>}
+        </div>)}
+        <div className="orbit-stop" ref={current}>
+            <div className="orbit-node" aria-current="step" style={{ left: point(events.length) + '%' }}>
+                <b>{end ? '⚑' : '?'}</b><span>{route[step]}</span>
+            </div>
+            <div className="branch-question" aria-live="polite">
+            {end || (!active.length ? 'В классе никого не осталось' : <>
+            <strong>{fork < 0 ? questions[step] : prompts[fork]}</strong>
+            {fork < 0 && <>
+                <button onClick={() => {
+                    record(step === 1 ? 'Оценка · ' + active[0].fields.firstname + ' — 5' : undefined)
+                    if (step === route.length - 1) finish('Занятие завершено')
+                    else move(step + 1)
+                }}>{answers[step]}</button>
+                <div className="branch-forks">
+                    {forks.map((title, i) => (step === 0 || i >= 2) &&
+                        <button key={title} onClick={() => choose(i)}>{i < 2 ? 'Отмена · ' : ''}{title}</button>)}
+                </div>
+            </>}
             {(fork === 0 || fork === 1) && <>
                 <input placeholder="Причина отмены" aria-label="Причина отмены" value={reason} onChange={e => explain(e.target.value)} />
                 <button disabled={!reason.trim()} onClick={() => cancel(reason.trim(), fork === 1)}>Показать отмену</button>
@@ -112,11 +130,9 @@ function Scenario() {
                     if (type === 'memo') update(entries.map(row => row.pk === pk ? { ...row, in_memo: !!value } : row))
                 }} />}
             {fork >= 0 && <button onClick={() => choose(-1)}>Вернуться к узлу</button>}
-        </>}
-        <div className="orbit-caption">Предпросмотр журнала</div>
-        <div aria-live="polite">
-            {events.map((event, i) => <div key={i}>{event}</div>)}
-            {end || (!active.length ? 'В классе никого не осталось' : 'Текущий узел · ' + route[step])}
+            </>)}
+            <button className="branch-reset" onClick={reset}>Начать демо заново</button>
+            </div>
         </div>
-    </div>
+    </>
 }

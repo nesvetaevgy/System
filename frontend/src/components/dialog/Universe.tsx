@@ -37,6 +37,7 @@ export function Universe(props: UniverseProps) {
     const { lesson, steps, hints, toggle } = props
     const { fields } = lesson
     const { allClasses, allSubjects } = useJournal()
+    const [demo, setDemo] = useState(true)
     const [expanded, setExpanded] = useState<Record<string, boolean>>({})
     const title = document.getElementById('orbit-title')
     const summary = [
@@ -82,8 +83,11 @@ export function Universe(props: UniverseProps) {
             Юниверс <span title={summary}>{summary}</span>
         </>, title)}
         <section className="orbit-map report-scroll" aria-label="Карта занятия">
-            <BranchDemo />
-            {stops.map(({ id, title, checked, hint, content, symbol }, i) => {
+            <button className="button branch-open" onClick={event => {
+                event.currentTarget.parentElement?.scrollTo(0, 0)
+                setDemo(!demo)
+            }}>{demo ? 'К рабочей карте' : 'К демо развилок'}</button>
+            {demo ? <BranchDemo point={point} /> : stops.map(({ id, title, checked, hint, content, symbol }, i) => {
                 const x = point(i), end = point(i + 1)
                 const open = !!content && !!expanded[id]
                 return <div key={id} className="orbit-stop">
