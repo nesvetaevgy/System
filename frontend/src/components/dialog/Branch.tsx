@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { Lesson, LessonEvent, LessonPenalty, Student } from '../../types'
 import { useJournal } from '../../useJournal'
 import { fetchPost, formatDate } from '../../utils'
@@ -6,6 +6,7 @@ import { isCancelledLesson } from '../../participation'
 import { schoolYear, selectYearLessons } from '../../journalSelectors'
 import { frozen } from '../../freeze'
 import { fullName } from './lessonYokes'
+import { revealOnMap } from './mapScroll'
 import { stepTitle } from './lessonChecklist'
 import { WorkPanel } from './LessonWork'
 
@@ -65,6 +66,16 @@ export function Branch({ lesson, students, step, complete, task }: {
     const started = fields.puncts.some(p => p.checked) || events.some(e => e.kind === 'task') ||
         fields.graphs_pk.some(pk => Object.values(allGraphs[pk].scores).some(c => /^[1-5]$/.test(c.score)))
     const stopped = isCancelledLesson(lesson) || events.some(e => ['interrupt', 'cancel', 'missed', 'taken'].includes(e.kind))
+    const panel = useRef<HTMLDivElement>(null)
+    const mounted = useRef(false)
+    useLayoutEffect(() => {
+        if (mounted.current) {
+            const selector = undo !== undefined ? '[data-confirm]' : stopped ? '.orbit-hint:last-child' : '.branch-question'
+            revealOnMap(panel.current?.querySelector(selector))
+        }
+        mounted.current = true
+    }, [fork, id, undo, stopped])
+
     function reset() {
         ask(undefined)
         choose('')
@@ -95,7 +106,7 @@ export function Branch({ lesson, students, step, complete, task }: {
         } catch { fail(true) } finally { saving(false) }
     }
     const reasonText = (existing?.note ?? notes[id] ?? '').trim()
-    return <div className="branch">
+    return <div ref={panel} className="branch">
         {records.map(e => {
             const pupil = students.find(s => s.pk === e.student_id)
             const penalty = fields.penalties?.find(p => p.pk === e.penalty_id && !p.cancelled && p.student_id === e.student_id)
@@ -105,7 +116,7 @@ export function Branch({ lesson, students, step, complete, task }: {
             const dependent = e.student_id && events.some(other => other.student_id === e.student_id && other.pk > e.pk)
             const removeMinus = kind === 'new_remark' && penalty && !penalty.in_memo && penalty.note === e.note
             if (kind === 'task' || (reverted && !['director', 'memo'].includes(kind) && !(remark && penalty))) return null
-            return <div className="orbit-hint" key={e.pk}>
+            return <div className="orbit-hint" key={e.pk} data-confirm={undo === e.pk || undefined}>
                 {reverted ? 'Запись отменена' : '✓'} · {stepTitle(e.step)} · {labels[kind]}
                 {pupil && ' · ' + fullName(pupil)}
                 {remark ? (penalty ? ' · −1 Р/У · ' + penalty.note : ' · снято') : e.note && ' · ' + e.note}
@@ -124,14 +135,14 @@ export function Branch({ lesson, students, step, complete, task }: {
         {undo === undefined && (stopped ? <div className="orbit-hint">Ход занятия остановлен</div> :
         <fieldset className="branch-question" disabled={busy}>
             {!fork && <>
-                <strong>Что делать?</strong>
+                <strong>Как продолжим занятие?</strong>
                 {task || complete ? <button className="branch-done" onClick={task ? () => save('task', task) : complete}>
                     Выполнено
                 </button> : <span>Все пункты пройдены</span>}
                 <div className="branch-forks">
                     {!started && <>
-                        <button onClick={() => choose('missed')}>Отмена по неуважительной причине</button>
                         <button onClick={() => choose('cancel')}>Отмена по уважительной причине</button>
+                        <button onClick={() => choose('missed')}>Отмена по неуважительной причине</button>
                     </>}
                     <button disabled={!active.length} onClick={() => choose('discipline')}>Нарушение дисциплины</button>
                 </div>

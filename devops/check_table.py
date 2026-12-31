@@ -482,16 +482,23 @@ for grade in '45545':
                 with page.expect_response('**/interface/lesson_event') as event:
                     press(label)
                 self.assertTrue(event.value.ok)
-                expect(branch.get_by_text('Что делать?')).to_be_visible()
+                expect(branch.get_by_text('Как продолжим занятие?')).to_be_visible()
 
-            expect(branch.get_by_text('Что делать?')).to_be_visible()
+            expect(branch.get_by_text('Как продолжим занятие?')).to_be_visible()
             expect(editor.get_by_text('Получаем д/з', exact=True)).to_have_count(0)
             buttons = branch.locator('.branch-forks button')
-            expect(buttons).to_have_text(['Отмена по неуважительной причине', 'Отмена по уважительной причине',
+            expect(buttons).to_have_text(['Отмена по уважительной причине', 'Отмена по неуважительной причине',
                                           'Нарушение дисциплины'])
             for width in (320, 1440):
                 page.set_viewport_size({'width': width, 'height': 720})
                 expect(buttons.first).to_be_visible()
+                gaps = branch.evaluate('''el => {
+                    const done = el.querySelector('.branch-done').getBoundingClientRect()
+                    const [first, second, last] = [...el.querySelectorAll('.branch-forks button')].map(b => b.getBoundingClientRect())
+                    const nextRow = second.top > first.top ? second : last
+                    return [first.top - done.bottom, nextRow.top - first.bottom]
+                }''')
+                self.assertEqual(gaps, [7, 7])
                 page.locator('#desktop').evaluate('el => Promise.all(el.getAnimations().map(a => a.finished))')
                 self.assertTrue(buttons.evaluate_all('''els => els.every(el =>
                     el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight &&
@@ -501,11 +508,26 @@ for grade in '45545':
                 branch.locator('.orbit-hint').filter(has_text=text).get_by_text('Отменить решение', exact=True).click()
                 confirm_event('Подтвердить отмену решения')
 
-            press('Нарушение дисциплины')
+            page.set_viewport_size({'width': 320, 'height': 520})
+            area = editor.locator('.orbit-map')
+            def reveal(label, action):
+                area.evaluate('el => el.scrollTop = 0')
+                branch.get_by_role('button', name=label, exact=True).evaluate('el => el.click()')
+                expect(branch.get_by_role('button', name=action, exact=True)).to_be_in_viewport(ratio=1)
+                self.assertEqual(page.evaluate('window.scrollY'), 0)
+
+            reveal('Отмена по неуважительной причине', 'Подтвердить отмену')
+            expect(branch.get_by_text('Вернуться к узлу')).to_be_in_viewport(ratio=1)
+            reveal('Вернуться к узлу', 'Нарушение дисциплины')
+            reveal('Нарушение дисциплины', 'Вернуться к узлу')
             pupil('Сторонний')
+            expect(branch.get_by_text('Подтвердить устное предупреждение')).to_be_in_viewport(ratio=1)
             confirm_event('Подтвердить устное предупреждение')
             press('Нарушение дисциплины')
             pupil('Сторонний')
+            expect(branch.get_by_text('Подтвердить замечание · −1 Р/У')).to_be_in_viewport(ratio=1)
+            expect(branch.get_by_text('Вернуться к узлу')).to_be_in_viewport(ratio=1)
+            page.set_viewport_size({'width': 1440, 'height': 720})
             branch.get_by_placeholder('Причина', exact=True).fill('Проверка отмены')
             confirm_event('Подтвердить замечание · −1 Р/У')
             expect(choices).to_have_count(3)
@@ -526,7 +548,7 @@ for grade in '45545':
             expect(done).to_have_css('color', 'rgb(255, 255, 255)')
             area = editor.locator('.orbit-map')
             expect(branch.locator('.branch-forks')).to_have_css('border-top-style', 'none')
-            expect(branch.locator('.branch-question')).to_have_css('margin-top', '10px')
+            expect(branch.locator('.branch-question')).to_have_css('margin-top', '20px')
             done.hover()
             page.mouse.down()
             expect(done).to_have_css('color', 'rgb(255, 255, 255)')
@@ -536,6 +558,10 @@ for grade in '45545':
             for completed in range(20):
                 if editor.get_by_role('button', name='Задания', exact=True).count():
                     break
+                if editor.locator('[aria-current=step]').inner_text().endswith('Получаем д/з'):
+                    expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_be_visible()
+                    expect(editor.get_by_placeholder('Домашнее задание')).to_have_count(0)
+                    expect(editor.get_by_role('group', name='Файлы домашнего задания')).to_have_count(0)
                 if editor.locator('[aria-current=step]').inner_text().endswith('Отмечаем присутствие'):
                     expect(editor.get_by_text('Если не отмечены с утра', exact=True)).to_be_visible()
                 area.evaluate('el => el.scrollTop = 0')
@@ -856,7 +882,7 @@ for grade in '45545':
             lesson['fields']['puncts'] = [{'title': 'Становимся по рассадке', 'checked': True}]
         lessons[2]['fields']['puncts'] = [{'title': title, 'checked': True} for title in (
             'Становимся по рассадке', 'Достаем нужное', 'Садимся', 'Отмечаем присутствие',
-            'Записываем дату и тему', 'Напомнить о тетрадях', 'Момент информации', 'Проводим занятие',
+            'Получаем предыдущее д/з', 'Записываем дату и тему', 'Напомнить о тетрадях', 'Момент информации', 'Проводим занятие',
             'Подводим итоги', 'Выставляем оценки', 'Проверка парт')]
         lessons[2]['fields']['homework'] = 'Задача 1'
         lessons[4]['fields']['theme_fact'] = 'Урок отменён'
@@ -897,10 +923,11 @@ for grade in '45545':
             page.set_viewport_size({'width': width, 'height': 640})
             page.get_by_role('button', name='03.09', exact=True).click()
             editor.get_by_label('Режим обучения').click()
-            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '11')
+            expect(editor.get_by_role('progressbar')).to_have_attribute('aria-valuenow', '12')
             expect(editor.get_by_text('Проверяем работы и выставляем по ним оценки', exact=True)).to_have_count(1)
             expect(editor.get_by_text('Проверяем парты', exact=True)).to_have_count(1)
-            expect(editor.get_by_role('button', name='Получаем д/з', exact=True)).to_have_count(1)
+            expect(editor.get_by_role('checkbox', name='Получаем д/з', exact=True)).to_be_checked()
+            expect(editor.get_by_role('button', name='Задаем д/з', exact=True)).to_have_count(1)
             expect(editor.get_by_placeholder('Домашнее задание')).to_be_in_viewport(ratio=0.95)
             expect(editor.get_by_role('group', name='Файлы домашнего задания')).to_be_in_viewport()
             self.assertGreater(editor.locator('.orbit-map').evaluate('el => el.scrollTop'), 0)
@@ -1361,7 +1388,7 @@ for grade in '45545':
             cell.press('Enter')
             expect(cell).to_have_value('4')
             expect(portrait).to_have_attribute('aria-pressed', 'true')
-            page.get_by_role('button', name='Получаем д/з').click()
+            page.get_by_role('button', name='Задаем д/з').click()
             expect(page.get_by_placeholder('Домашнее задание')).to_have_value('Решить')
             expect(link).to_be_visible()
             self.assertEqual(boxes, panels.evaluate_all('els => els.map(el => el.getBoundingClientRect().toJSON())'))

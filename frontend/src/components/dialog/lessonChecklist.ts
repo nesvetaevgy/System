@@ -41,6 +41,7 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
             'Садимся',
             lesson.fields.change_notebooks && 'Меняемся тетрадями',
             'Отмечаем присутствие',
+            'Получаем предыдущее д/з',
             subjectPk === 3 && 'Проверяем д/з',
         ]),
         main: active([
@@ -72,9 +73,12 @@ export function lessonChecklist(lesson: Lesson, hasControlWork: boolean): Lesson
 // Keep persisted checklist keys independent of the wording on the map.
 export function stepTitle(key: string) {
     switch (key) {
+        case 'Получаем предыдущее д/з': return 'Получаем д/з'
+        // Older journals stored the assignment step under this name.
+        case 'Получаем д/з':
         case 'Задаём домашнее задание':
         case 'Задаем д/з':
-        case 'Задаём д/з': return 'Получаем д/з'
+        case 'Задаём д/з': return 'Задаем д/з'
         case 'Проверка парт': return 'Проверяем парты'
         case 'Выставляем оценки': return 'Проверяем работы и выставляем по ним оценки'
         default: return key

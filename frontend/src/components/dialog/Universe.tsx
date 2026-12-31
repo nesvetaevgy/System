@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Lesson, Punct, Student } from '../../types'
 import { useJournal } from '../../useJournal'
 import { formatDate } from '../../utils'
+import { revealOnMap } from './mapScroll'
 import { stepTitle } from './lessonChecklist'
 import { Branch, MakeUp } from './Branch'
 import { isCancelledLesson } from '../../participation'
@@ -59,27 +60,20 @@ export function Universe(props: UniverseProps) {
     const map = useRef<HTMLElement>(null)
     const opening = useRef<string | undefined>(undefined)
     const current = pending ? 'task-' + pending.uuid : next
-    const undoCount = fields.events?.filter(e => e.kind.startsWith('undo_')).length ?? 0
     useLayoutEffect(() => {
         const area = map.current
         const target = opening.current || current
         opening.current = undefined
         if (!area || !target || halted) return
         const node = Array.from(area.querySelectorAll<HTMLElement>('.orbit-stop')).find(el => el.dataset.stop === target)
-        if (!node) return
-        const box = node.getBoundingClientRect()
-        const top = box.top - area.getBoundingClientRect().top
-        const bottom = top + box.height - area.clientHeight
-        if (top >= 0 && bottom <= 0) return
-        const delta = top < 0 || box.height >= area.clientHeight - 20 ? top - 8 : bottom + 8
-        area.scrollTo?.({ top: area.scrollTop + delta, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
-    }, [current, halted, undoCount, expanded])
+        revealOnMap(node, target === current ? area.querySelector('.branch-question') : null)
+    }, [current, halted, expanded])
 
     for (const step of steps) {
         if (!step.checked && (step.title !== next || halted)) continue
         const title = stepTitle(step.title)
         const detail = title === 'Проводим занятие' ? { content: props.description, symbol: '≡' }
-            : title === 'Получаем д/з' ? { content: props.homework, symbol: '⌂' } : {}
+            : title === 'Задаем д/з' ? { content: props.homework, symbol: '⌂' } : {}
         stops.push({ ...step, ...detail, title, id: step.title, hint: hints[step.title] })
         if (step.title === 'Отмечаем присутствие') {
             stops.push({ id: 'graphs', title: 'Графы журнала', symbol: '▦', content: props.graphs })
