@@ -1,5 +1,6 @@
 """End-to-end test. Always create a fresh container and synthetic journal."""
 import secrets
+from zipfile import ZipFile
 import subprocess
 import tempfile
 from pathlib import Path
@@ -13,6 +14,38 @@ def check(password):
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
         page.set_default_timeout(7000)
         page.on('pageerror', lambda e: print('js', str(e)[:120]))
+        page.add_init_script("""
+            window.streams = []
+            navigator.mediaDevices.getUserMedia = async ({video, audio}) => {
+                if (window.deny) throw new DOMException('Denied', 'NotAllowedError')
+                if (video.facingMode.ideal !== 'environment' || audio !== false) throw Error()
+                const sheet = document.createElement('canvas')
+                sheet.width = 1100
+                sheet.height = 1450
+                const ctx = sheet.getContext('2d')
+                window.drawSheet = (n) => {
+                    ctx.fillStyle = '#333'
+                    ctx.fillRect(0,0,1100,1450)
+                    ctx.fillStyle = '#ededed'
+                    ctx.fillRect(65,65,970,1320)
+                    ctx.fillStyle = '#000'
+                    ctx.font = '62px Arial'
+                    ;['Mathematics Test','1. 123','2. 45','3. 60','4. 408','5. '+n].forEach(
+                        (text,i) => ctx.fillText(text,125,210+i*120))
+                }
+                const stream = sheet.captureStream(0)
+                window.drawSheet(0)
+                const draw = window.drawSheet
+                window.drawSheet = n => new Promise(resolve => {
+                    const player = document.querySelector('.paper-camera video')
+                    player.requestVideoFrameCallback(() => resolve(true))
+                    draw(n)
+                    stream.getVideoTracks()[0].requestFrame()
+                })
+                window.streams.push(stream)
+                return stream
+            }
+        """)
         page.goto(ORIGIN)
         page.locator('#password').fill(password)
         page.locator('button[type=submit]').click()
@@ -23,91 +56,90 @@ def check(password):
         expect(dlg.get_by_text('Начать')).to_be_visible()
         expect(dlg.get_by_text('Сопряжение телефона')).to_have_count(0)
         expect(dlg.get_by_text('Не подключён', exact=False)).to_have_count(0)
-        from PIL import Image, ImageDraw, ImageFont
-        from io import BytesIO
-        from zipfile import ZipFile
-
         def click(label):
             dlg.get_by_role('button', name=label, exact=True).click()
-
-        def upload(text, turn=0):
-            photo = Image.new('RGB', (1100, 1450), '#272727')
-            draw = ImageDraw.Draw(photo)
-            draw.rectangle((65, 65, 1035, 1385), fill='#ededed')
-            draw.multiline_text((120, 140), text, font=ImageFont.truetype('arial.ttf', 62), fill='black', spacing=60)
-            data = BytesIO()
-            photo.rotate(turn, expand=True).save(data, format='JPEG', quality=95)
-            dlg.locator('input[capture]').set_input_files(dict(name='test.jpg', mimeType='image/jpeg', buffer=data.getvalue()))
 
         def enter():
             page.locator('.table-lesson_date').first.click()
             page.get_by_label('Режим обучения').click()
             page.get_by_text('Проверить работы', exact=True).click()
 
-        def select(name):
-            dlg.locator('select').select_option(label=name)
+        def shoot(number):
+            expect(dlg.get_by_text(f'Стр. {number}', exact=True)).to_be_visible()
+            expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
+            page.evaluate('(n) => window.drawSheet(n)', number)
+            click('Снять страницу')
+            expect(dlg.get_by_text(f'Стр. {number + 1}', exact=True)).to_be_visible(timeout=12000)
 
-        def checkline(text):
-            expect(dlg.get_by_text('Подтвердить текст')).to_be_visible(timeout=35000)
-            dlg.locator('textarea').first.fill(text)
-            click('Подтвердить текст')
-            expect(dlg.get_by_text('Подтвердить текст')).to_have_count(1)
-            expect(dlg.locator('summary').last).to_contain_text('Проверен')
-        if dlg.get_by_text('Удалить снимки и сбросить сессию').count():
-            raise RuntimeError('Expected an empty pilot')
-        for attempt in range(2):
-            if attempt:
-                click('Завершить')
-                page.get_by_text('Проверить работы', exact=True).click()
-            with page.expect_file_chooser() as picker:
-                click('Начать')
-            assert picker.value.element.get_attribute('capture') == 'environment'
-            expect(dlg.get_by_text('Идентификатор ученика')).to_be_visible()
-            expect(dlg.get_by_text('Загрузить фото')).to_be_visible()
+        def review(name, count):
+            dlg.locator('.paper-list button').filter(has_text=name).click()
+            sheets = dlg.locator('.paper-sheet')
+            expect(sheets).to_have_count(count)
+            for i in range(count):
+                sheet = sheets.nth(i)
+                expect(sheet.get_by_text('Подтвердить текст')).to_be_visible(timeout=60000)
+                sheet.locator('textarea').fill('1. 123\n2. 3/4\nПример Тест')
+                sheet.get_by_text('Подтвердить текст').click()
+                expect(sheet.locator('summary')).to_contain_text('Проверен')
+            click('К списку')
+
         assert 'Отсутствует' not in dlg.inner_text()
-        upload('Пример Тест')
-        expect(dlg.locator('select')).to_have_value('1', timeout=15000)
-        click('Подтвердить ученика')
-        expect(dlg.get_by_text('Снять страницу')).to_be_visible()
-        doc = 'Mathematics Test\n1. 123\n2. 45\n3. 60\n4. 408\n5. 567'
-        upload(doc, 90)
-        expect(dlg.locator('.paper-sheet')).to_have_count(1)
-        upload(doc, 90)
+        expect(dlg.get_by_text('К/Р · 15.09.26', exact=False)).to_be_visible()
+        expect(dlg.get_by_text('Нужно проверить')).to_be_visible()
+        click('Начать')
+        expect(dlg.locator('select')).to_have_value('1')
+        click('Сканировать')
+        expect(dlg.get_by_text('Стр. 1')).to_be_visible()
+        shoot(1)
+        click('Снять страницу')
         expect(dlg.get_by_role('status')).to_contain_text('уже загружен')
-        page.context.set_offline(True)
-        click('Обновить')
-        expect(dlg.get_by_role('status')).to_contain_text('Связь потеряна')
-        page.context.set_offline(False)
+        shoot(2)
+        assert page.evaluate('window.streams.length') == 1
         page.reload()
         enter()
-        expect(dlg.locator('.paper-sheet')).to_have_count(1)
-        expect(dlg.get_by_text('Границы и поворот')).to_be_visible(timeout=35000)
-        click('Границы и поворот')
-        click('Применить границы')
-        expect(dlg.get_by_text('Применить границы')).to_have_count(0)
-        checkline('1. 123\n2. 45\nПример Тест')
-        upload(doc + '7', 180)
-        expect(dlg.locator('.paper-sheet')).to_have_count(2)
-        expect(dlg.locator('.paper-sheet').last.get_by_text('Подтвердить текст')).to_be_visible(timeout=35000)
-        dlg.locator('.paper-sheet').last.locator('textarea').fill('3. 7')
-        dlg.locator('.paper-sheet').last.get_by_text('Подтвердить текст').click()
-        expect(dlg.locator('summary').last).to_contain_text('Проверен')
-        click('Следующий ученик')
-        select('Участник Тест')
-        click('Подтвердить ученика')
-        expect(dlg.get_by_text('Снять страницу')).to_be_visible()
-        upload(doc + '9')
-        checkline('1. 6/8')
-        click('Следующий ученик')
-        select('Пропуск Тест')
+        click('Продолжить съёмку')
+        expect(dlg.get_by_text('Стр. 3')).to_be_visible()
+        expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
+        click('Закончить')
+        expect(dlg.locator('select')).to_have_value('2')
+        dlg.locator('select').select_option(label='Пропуск Тест')
+        assert page.evaluate('window.streams.every(s=>!s.active)')
         click('Пропустить')
-        expect(dlg.get_by_text('Пропущены · Пропуск Тест')).to_be_visible()
+        expect(dlg.locator('select')).to_have_value('2')
+        page.evaluate('window.deny=true')
+        click('Сканировать')
+        expect(dlg.get_by_role('status')).to_contain_text('Нет доступа')
+        expect(dlg.get_by_text('Загрузить фото')).to_be_visible()
+        page.evaluate('window.deny=false')
+        click('Повторить подключение')
+        expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
+        page.evaluate('window.drawSheet(9)')
+        page.context.set_offline(True)
+        click('Снять страницу')
+        expect(dlg.get_by_role('status')).to_contain_text('Связь потеряна')
+        expect(dlg.get_by_text('Стр. 1')).to_be_visible()
+        page.context.set_offline(False)
+        click('Повторить загрузку')
+        expect(dlg.get_by_text('Стр. 2')).to_be_visible()
+        click('Закончить')
+        expect(dlg.get_by_text('Готово · 2')).to_be_visible()
+        assert page.evaluate('window.streams.every(s=>!s.active)')
+        review('Пример', 2)
+        review('Участник', 1)
+        click('К архиву')
         dlg.get_by_label('Ключи, критерии и шкала без ФИО').fill('1. 123')
         click('Сформировать архив')
-        expect(dlg.locator('a')).to_be_visible(timeout=18000)
+        expect(dlg.locator('a').first).to_be_visible(timeout=18000)
         assert dlg.evaluate('e=>e.scrollWidth<=e.clientWidth')
+        snapshot = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
+        files = snapshot['allFiles']
+        graph = snapshot['allGraphs']['1']['files_pk']
+        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['jpg']*3 + ['json']*2 + ['pdf']*2
+        assert not snapshot['allGraphs']['2']['files_pk']
+        assert not snapshot['allLessons'][0]['fields']['homework_files_pk']
+        assert len(snapshot['allLessons'][0]['fields']['files_pk']) == 1
         with page.expect_download() as down:
-            dlg.locator('a').click()
+            dlg.locator('a').first.click()
         with ZipFile(down.value.path()) as z:
             assert len(z.namelist()) == 6
             assert sum((z.read(n).startswith(b'%PDF') for n in z.namelist())) == 2
@@ -127,7 +159,7 @@ def check(password):
         enter()
         dlg = page.locator('dialog.papers')
         expect(dlg.get_by_text('Сопряжение телефона')).to_be_visible()
-        dlg.locator('summary').first.click()
+        dlg.get_by_text('Сопряжение телефона').click()
         dlg.get_by_text('Показать QR').click()
         qr = dlg.locator('img[alt="QR для телефона"]')
         expect(qr).to_be_visible()
@@ -143,8 +175,9 @@ def check(password):
         other.locator('#password').fill(password)
         other.locator('button[type=submit]').click()
         expect(other.locator('.papers')).to_be_visible()
-        expect(other.locator('.papers progress')).to_be_visible()
+        expect(other.get_by_text('Архив сохранён в файлах занятия')).to_be_visible()
         expect(other.get_by_text('Сопряжение телефона')).to_have_count(0)
+        dlg.locator('summary').filter(has_text='Сессия').click()
         dlg.get_by_text('Обновить', exact=True).click()
         expect(dlg.get_by_text('Телефон · Подключён', exact=False)).to_be_visible()
         dlg.get_by_text('Отвязать', exact=True).click()

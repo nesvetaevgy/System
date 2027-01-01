@@ -1,8 +1,9 @@
 import axios from 'axios'
-import { createPortal, flushSync } from 'react-dom'
+import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { File as Attachment, Lesson } from '../../types'
 import { useJournal } from '../../useJournal'
+import { PaperCamera } from './PaperCamera'
 import './Papers.css'
 
 type Line = { text: string, uncertain: boolean, confidence?: number, box?: number[], number: string, answer: string }
@@ -116,6 +117,7 @@ function Sheet({ page, index, send, image, archived }: {
                 <button onClick={() => send('adjust', { page: page.id, points: JSON.stringify(bounds), rotation: String(angle) })}>Применить границы</button>
             </>}
             {!edit && !page.problems.length && <>
+                {!page.lines.length && <p>Текст не распознан. Введите ответы вручную или оставьте лист для проверки по скану.</p>}
                 {page.orientation && <p>Проверьте ориентацию листа.</p>}
                 <p>Печатный текст · сверьте рукопись, дроби и схемы по скану. Формат строки — 1. ответ</p>
                 {page.lines.filter(l => l.uncertain && l.box).map((l, i) =>
@@ -147,17 +149,12 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const lastArchive = useRef(0)
     const reading = useRef(false)
     const [started, start] = useState(!!code)
-    const camera = useRef<HTMLInputElement>(null)
+    const [live, setLive] = useState(false)
+    const [packing, setPacking] = useState(false)
     const mobile = window.matchMedia('(pointer: coarse), (max-width: 760px)').matches ||
         /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
-    function begin() {
-        if (!mobile) return start(true)
-        // Keep the native camera picker inside the tap's user activation on iOS.
-        flushSync(() => start(true))
-        camera.current?.click()
-    }
     const title = allGraphs[graph]?.label
-    const date = allLessons.find(l => l.pk === lesson)?.fields.date.toLocaleDateString('ru')
+    const date = allLessons.find(l => l.pk === lesson)?.fields.date.toLocaleDateString('ru-RU', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: '2-digit' })
     const request = (action: string, data: Params = {}) => form(lesson, graph, action, { ...data, version: String(version.current) })
     const binary = async (action: string, params: Params = {}) =>
         (await axios.post<Blob>(url, request(action, params), { responseType: 'blob' })).data
@@ -189,7 +186,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
             }
             if (!quiet) {
                 select('')
-                viewWork('')
+                if (action === 'clear' || (action === 'delete' && !data.works[view])) viewWork('')
                 retryPhoto(undefined)
             }
             return true
@@ -223,100 +220,148 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const pages = works.flatMap(([, w]) => w.pages)
     const archived = !!s?.files.length
     const remaining = Object.keys(s?.roster || {}).filter(k => !s?.works[k] && !s?.skipped.includes(k))
-    const work = s?.works[view || current]
-    async function photo(file: File) {
-        if (current) return send('upload', { student: current, photo: file })
-        wait(true)
-        notify('')
-        try {
-            const { data } = await axios.post<{student: string}>(url, request('identify', { photo: file }))
-            select(data.student)
-            notify(data.student ? 'Сверьте имя и подтвердите привязку.' : 'Нет однозначного совпадения. Выберите вручную.')
-        } catch { notify('Не удалось прочитать. Выберите вручную.') }
-        finally { wait(false) }
+    const completed = works.filter(([id, w]) => id !== current && w.pages.length)
+    const candidates = [...remaining, ...(s?.skipped.filter(id => s.roster[id]) || [])]
+    if (current && !s?.works[current]?.pages.length) candidates.unshift(current)
+    const chosen = candidates.includes(student) ? student : candidates[0]
+    const heading = title + ' · ' + date
+    const shooting = live && current && !archived && !s?.paused && s?.works[current]
+    const problem = shooting ? shooting.pages.findIndex(p => !p.busy && !!p.problems.length) : -1
+    const viewed = s?.works[view]
+    const allDone = !remaining.length && !current && !!completed.length
+    const startScreen = !started && !archived && !completed.length && !s?.skipped.length && !s?.paused && !s?.works[current]?.pages.length
+    async function scan(id: string) {
+        if (current === id || await send('bind', { student: id })) {
+            notify('')
+            viewWork('')
+            setLive(true)
+        }
     }
-    const options = s && Object.entries(s.roster).map(([id, name]) =>
-        <option key={id} value={id}>{name}{s.works[id] ? ' · есть работа' : s.skipped.includes(id) ? ' · пропущен' : ''}</option>)
-    return createPortal(<dialog className="papers" ref={dialog} onCancel={close}>
-        <header>Автоматическая проверка работ<button aria-label="Закрыть сканер" onClick={close}>×</button></header>
-        <div className="paper-body report-scroll">
-            <b>{title} · {date}</b>
-            <p role="status">{notice}</p>
-            {s && <>
-                <p>{!mobile && <>Телефон · {s.connected ? 'Подключён' : 'Не подключён'} · </>}Работ {works.length} · Снимков {pages.length}</p>
-                <progress max={Object.keys(s.roster).length || 1} value={works.filter(([id, w]) => id !== current && w.pages.length).length} />
-                {!mobile && <details><summary>Сопряжение телефона</summary>
-                    <p>Откройте QR на телефоне через локальное подключение к тому же порту и войдите в Журнал. Код действует 2 минуты.</p>
-                    <button onClick={() => binary('qr').then(b => setQR(URL.createObjectURL(b))).catch(() => notify('Не удалось получить код.'))}>Показать QR</button>
-                    <button onClick={() => send('unpair')}>Отвязать</button>
-                    {qr && <img src={qr} alt="QR для телефона" />}
-                </details>}
-                <fieldset disabled={busy}>
-                    {!archived && !started && !current && !s.paused && <button onClick={begin}>Начать</button>}
-                    {!archived && (started || current || s.paused) && <button onClick={() => {
-                        start(true)
-                        send(s.paused ? 'resume' : 'pause')
-                    }}>{s.paused ? 'Продолжить' : 'Приостановить'}</button>}
-                    {!archived && !s.paused && (started || current) && !view && <>
-                        <h3>{current ? 'Работа ученика · ' + s.roster[current] : 'Идентификатор ученика'}</h3>
-                        <label className="paper-shot">Снять {current ? 'страницу' : 'идентификатор'}
-                            <input ref={camera} type="file" accept="image/*" capture="environment" onChange={e => {
-                                if (e.target.files?.[0]) photo(e.target.files[0])
-                                e.target.value = ''
-                            }} />
-                        </label>
-                        <label className="paper-shot">Загрузить фото<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => {
-                            if (e.target.files?.[0]) photo(e.target.files[0])
-                            e.target.value = ''
-                        }} /></label>
-                        {retry && <button onClick={() => send('upload', retry)}>Повторить загрузку</button>}
-                        <select aria-label="Ученик на работе" value={student} onChange={e => select(e.target.value)}>
-                            <option value="">{current ? 'Исправить привязку…' : 'Выберите ученика…'}</option>{options}
-                        </select>
-                        {current ? <>
-                            {student && <button onClick={() => send('move', { student })}>Изменить привязку</button>}
-                            <button disabled={!work?.pages.length} onClick={() => { start(true); send('next') }}>Следующий ученик</button>
-                        </> : <button disabled={!student} onClick={() => send('bind', { student })}>Подтвердить ученика</button>}
-                        <button disabled={current ? !!work?.pages.length : !student || !!s.works[student]}
-                            onClick={() => send('skip', { student: current || student })}>Пропустить</button>
+    async function finish(review = false) {
+        if (await send(s?.works[current]?.pages.length ? 'next' : 'release', { student: current })) {
+            setLive(false)
+            start(true)
+            viewWork(review ? current : '')
+        }
+    }
+    const status = (list: Page[]) => {
+        if (list.some(p => p.problems.length)) return 'Проверить кадр'
+        if (list.some(p => p.busy)) return 'Обработка…'
+        if (list.some(p => !p.reviewed && !p.lines.length)) return 'Текст не распознан'
+        return list.some(p => !p.reviewed) ? 'Сверить текст' : 'Проверено'
+    }
+    const roster = (ids: string[]) => <ul className="paper-list">{ids.map(id => <li key={id}>{s?.roster[id]}</li>)}</ul>
+    return createPortal(<dialog className={'papers' + (shooting ? ' is-live' : '')} ref={dialog}
+        aria-label="Автоматическая проверка работ" onCancel={e => {
+            if (shooting) {
+                e.preventDefault()
+                if (!busy) setLive(false)
+            } else close()
+        }}>
+        {shooting && s ? <PaperCamera title={heading} student={s.roster[current]} count={shooting.pages.length}
+            processing={shooting.pages.filter(p => p.busy).length} notice={notice} busy={busy}
+            warning={problem < 0 ? '' : 'Стр. ' + (problem + 1) + ' · ' + shooting.pages[problem].problems[0]}
+            upload={photo => send('upload', { student: current, photo })}
+            retry={retry && retry.student === current ? () => send('upload', retry) : undefined}
+            finish={() => finish()} review={() => finish(true)} /> : <>
+            <header>{heading}<button aria-label="Закрыть сканер" onClick={close}>×</button></header>
+            <div className="paper-body report-scroll">
+                {notice && <p role="status">{notice}</p>}
+                {!s && <button onClick={() => send('status')}>Обновить</button>}
+                {s && <fieldset disabled={busy}>
+                    {s.paused ? <button onClick={() => { start(true); send('resume') }}>Продолжить</button>
+                        : viewed ? <>
+                            <h3>{s.roster[view]} · {viewed.id}</h3>
+                            {viewed.pages.map((page, i) => <Sheet key={page.id + page.generation + page.busy + page.reviewed}
+                                page={page} index={i} archived={archived} send={send} image={params => binary('image', params)} />)}
+                            {!archived && <>
+                                <button onClick={() => scan(view)}>Доснять страницы</button>
+                                {!!candidates.length && <details><summary>Изменить привязку</summary>
+                                    <select aria-label="Исправить привязку" value={student} onChange={e => select(e.target.value)}>
+                                        <option value="">Выберите ученика</option>
+                                        {candidates.map(id => <option key={id} value={id}>{s.roster[id]}</option>)}
+                                    </select>
+                                    <button disabled={!student} onClick={async () => {
+                                        if (await send('move', { student, from: view })) viewWork(student)
+                                    }}>Изменить привязку</button>
+                                </details>}
+                            </>}
+                            <button onClick={() => viewWork('')}>К списку</button>
+                        </> : startScreen ? <>
+                            <h3>Нужно проверить</h3>
+                            {roster(candidates)}
+                            <button className="paper-primary" disabled={!chosen} onClick={() => start(true)}>Начать</button>
+                        </> : packing || archived ? <>
+                            {!archived ? <>
+                                <h3>Материалы графы</h3>
+                                <p>После формирования архива сканы JPG, PDF и ответы JSON сохранятся в графе {title}. ZIP с именами останется в файлах занятия.</p>
+                                <label>Ключи, критерии и шкала без ФИО
+                                    <textarea rows={4} value={keys} onChange={e => setKeys(e.target.value)} />
+                                </label>
+                                <button disabled={!allDone || pages.some(p => !p.reviewed || p.busy)}
+                                    onClick={() => send('archive', { keys })}>Сформировать архив</button>
+                                <button onClick={() => setPacking(false)}>К списку</button>
+                            </> : <>
+                                <h3>Архив сохранён в файлах занятия</h3>
+                                <a href={'/mediafiles/' + encodeURIComponent(s.files[0].fields.file)} download>Скачать ZIP с PDF и именами · только локально</a>
+                                {completed.map(([id]) => <button key={id} onClick={() => viewWork(id)}>{s.roster[id]}</button>)}
+                                <details><summary>Файлы графы</summary>
+                                    {s.files.slice(1).map(f => <a key={f.pk} href={'/mediafiles/' + encodeURIComponent(f.fields.file)} download>{f.fields.file}</a>)}
+                                </details>
+                                <h3>Запрос для проверки</h3>
+                                <p>Только числовые ответы и критерии. Проверьте отсутствие личных данных.</p>
+                                <pre>{s.keys}{'\n'}{works.map(([, w]) => w.id + '\n' + w.pages.flatMap(p => p.lines.filter(l =>
+                                    l.number && /^[\d\s+*/=().,^%:<>−-]{1,120}$/.test(l.answer)).map(l => l.number + '. ' + l.answer)).join('\n')).join('\n')}</pre>
+                                <textarea readOnly rows={4} value={prompt} />
+                                <label><input type="checkbox" checked={approved} onChange={e => approve(e.target.checked)} /> Проверил ответы и критерии, личных данных нет</label>
+                                <button onClick={() => navigator.clipboard.writeText(prompt).then(() => notify('Запрос скопирован.')).catch(() => notify('Скопируйте текст вручную.'))}>Скопировать запрос</button>
+                                <button disabled={!approved} onClick={() => binary('export').then(download).catch(() => notify('Не удалось скачать ответы.'))}>Скачать ответы и ключи</button>
+                            </>}
+                        </> : <>
+                            {!!completed.length && <>
+                                <h3>Готово · {completed.length}</h3>
+                                <div className="paper-list">{completed.map(([id, w]) =>
+                                    <button key={id} disabled={!!current} onClick={() => viewWork(id)}>
+                                        {s.roster[id]} · {w.pages.length} стр. · {status(w.pages)}
+                                    </button>)}</div>
+                            </>}
+                            {current && s.works[current].pages.length > 0 ? <>
+                                <h3>{s.roster[current]} · {s.works[current].pages.length} стр.</h3>
+                                <button className="paper-primary" onClick={() => scan(current)}>Продолжить съёмку</button>
+                                <button onClick={() => finish(true)}>Закончить</button>
+                            </> : chosen && <>
+                                <h3>Идентификатор</h3>
+                                <select aria-label="Идентификатор" value={chosen} onChange={e => select(e.target.value)}>
+                                    {candidates.map(id => <option key={id} value={id}>{s.roster[id]}{s.skipped.includes(id) ? ' · пропущен' : ''}</option>)}
+                                </select>
+                                <button className="paper-primary" onClick={() => scan(chosen)}>Сканировать</button>
+                                {!s.skipped.includes(chosen) && <button onClick={() => send('skip', { student: chosen })}>Пропустить</button>}
+                            </>}
+                            {allDone && (pages.every(p => p.reviewed && !p.busy) ?
+                                <button onClick={() => setPacking(true)}>К архиву</button> :
+                                <p>Откройте работы в списке «Готово» и сверьте текст каждого листа перед архивированием.</p>)}
+                        </>}
+                    {!viewed && <>
+                        {!mobile && <details><summary>Сопряжение телефона</summary>
+                            <p>Телефон · {s.connected ? 'Подключён' : 'Не подключён'}</p>
+                            <button onClick={() => binary('qr').then(b => setQR(URL.createObjectURL(b))).catch(() => notify('Не удалось получить код.'))}>Показать QR</button>
+                            <button onClick={() => send('unpair')}>Отвязать</button>
+                            {qr && <img src={qr} alt="QR для телефона" />}
+                        </details>}
+                        <details><summary>Сессия · {pages.length} стр.</summary>
+                            <button onClick={() => send('status')}>Обновить</button>
+                            {!archived && !s.paused && <button onClick={() => send('pause')}>Приостановить</button>}
+                            {!!(works.length || s.skipped.length) && <button onClick={async () => {
+                                if (window.confirm('Удалить снимки и черновики этой сессии? Сохранённые вложения останутся.') && await send('clear')) {
+                                    setKeys('')
+                                    start(false)
+                                    setPacking(false)
+                                }
+                            }}>Удалить снимки и сбросить сессию</button>}
+                        </details>
                     </>}
-                    {work && !s.paused && <>
-                        <h3>{s.roster[view || current]} · {work.id}</h3>
-                        {work.pages.map((page, i) => <Sheet key={page.id + page.generation + page.busy + page.reviewed}
-                            page={page} index={i} archived={archived} send={send} image={params => binary('image', params)} />)}
-                        {view && <button onClick={() => viewWork('')}>К списку</button>}
-                    </>}
-                    <h3>Работы</h3>
-                    {works.map(([id, w]) => <button key={id} onClick={() => {
-                        if (archived || current) viewWork(id)
-                        else { start(true); send('bind', { student: id }) }
-                    }}>{s.roster[id]} · {w.pages.length} {w.pages.some(p => p.busy) ? '…' : w.pages.some(p => !p.reviewed) ? '· сверить' : '✓'}</button>)}
-                    <p>Остались · {remaining.map(k => s.roster[k]).join(', ') || '—'}</p>
-                    <p>Пропущены · {s.skipped.map(k => s.roster[k]).join(', ') || '—'}</p>
-                    {!archived && !s.paused && !current && works.length > 0 && <>
-                        <label>Ключи, критерии и шкала без ФИО
-                            <textarea rows={4} value={keys} onChange={e => setKeys(e.target.value)} />
-                        </label>
-                        <button disabled={!!remaining.length || pages.some(p => !p.reviewed || p.busy)}
-                            onClick={() => send('archive', { keys })}>Сформировать архив</button>
-                    </>}
-                    {archived && <>
-                        <h3>Архив сохранён в файлах занятия</h3>
-                        <a href={'/mediafiles/' + encodeURIComponent(s.files[0].fields.file)} download>Скачать ZIP с PDF и именами · только локально</a>
-                        <p>Для ручной проверки выгружаются только числовые ответы и критерии. Проверьте отсутствие личных данных. Остальное сверьте по сканам.</p>
-                        <pre>{s.keys}{'\n'}{works.map(([, w]) => w.id + '\n' + w.pages.flatMap(p => p.lines.filter(l =>
-                            l.number && /^[\d\s+*/=().,^%:<>−-]{1,120}$/.test(l.answer)).map(l => l.number + '. ' + l.answer)).join('\n')).join('\n')}</pre>
-                        <textarea readOnly rows={4} value={prompt} />
-                        <label><input type="checkbox" checked={approved} onChange={e => approve(e.target.checked)} /> Проверил ответы и критерии, личных данных нет</label>
-                        <button onClick={() => navigator.clipboard.writeText(prompt).then(() => notify('Запрос скопирован.')).catch(() => notify('Скопируйте текст вручную.'))}>Скопировать запрос</button>
-                        <button disabled={!approved} onClick={() => binary('export').then(download).catch(() => notify('Не удалось скачать ответы.'))}>Скачать ответы и ключи</button>
-                    </>}
-                    {!!(works.length || s.skipped.length) && <button onClick={async () => {
-                        if (window.confirm('Удалить снимки и черновики этой сессии? Сохранённые вложения останутся.') && await send('clear')) setKeys('')
-                    }}>Удалить снимки и сбросить сессию</button>}
-                </fieldset>
-            </>}
-        </div>
-        <footer><button onClick={() => send('status')}>Обновить</button><button onClick={close}>Завершить</button></footer>
+                </fieldset>}
+            </div>
+        </>}
     </dialog>, document.body)
 }

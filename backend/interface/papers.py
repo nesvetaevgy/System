@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -120,19 +121,23 @@ def build_zip(root, state, roster, anonymous=False):
                              re.fullmatch(r'[\d\s+*/=().,^%:<>−-]{1,120}', line['answer'])]
                 else:
                     lines = page['lines']
-                    scan = ImageReader(str(root / (page['id'] + '.jpg')))
+                    path = root / (page['id'] + '.jpg')
+                    results[f'{key}-{i:03d}.jpg'] = path
+                    scan = ImageReader(str(path))
                     width, height = scan.getSize()
                     scale = 842 / max(width, height)
                     canvas.setPageSize((width * scale, height * scale))
                     canvas.drawImage(scan, 0, 0, width * scale, height * scale)
                     canvas.showPage()
-                pages.append(dict(page=i, lines=lines, manual_review=not lines or len(lines) != len(page['lines'])))
+                pages.append(dict(page=i, lines=lines, manual_review=not lines or len(lines) != len(page['lines'])
+                                  or any(line['uncertain'] for line in lines)))
             name = f'{key}.json'
-            results[name] = json.dumps(dict(work=key, pages=pages), ensure_ascii=False, indent=2)
+            results[name] = json.dumps(dict(work=key, pages=pages), ensure_ascii=False, indent=2).encode()
             archive.writestr(f'{key}/{name}', results[name])
             if not anonymous:
                 canvas.save()
-                archive.writestr(f'{key}/{key}.pdf', pdf.getvalue())
+                results[f'{key}.pdf'] = pdf.getvalue()
+                archive.writestr(f'{key}/{key}.pdf', results[f'{key}.pdf'])
         check(index, 'Нет работ.')
         if not anonymous:
             archive.writestr('Список.json', json.dumps(index, ensure_ascii=False, indent=2))
@@ -147,8 +152,8 @@ def attach(root, state, lesson, graph, roster):
     try:
         with transaction.atomic():
             for owner, name, data in [(lesson, f'Работы-{lesson.pk}-{graph.pk}.zip', content),
-                                      *((graph, n, v.encode()) for n, v in results.items())]:
-                attachment = File.objects.create(file=ContentFile(data, name=name))
+                                      *((graph, n, v) for n, v in results.items())]:
+                attachment = File.objects.create(file=ContentFile(data if isinstance(data, bytes) else data.read_bytes(), name=name))
                 created.append(attachment)
                 owner.files_pk.add(attachment)
             state['files'] = records(created)
@@ -217,12 +222,10 @@ def dispatch(request):
         check(state['files'])
         content, _ = build_zip(root, state, roster, True)
         return HttpResponse(content, content_type='application/zip')
-    if action in ('identify', 'upload'):
+    if action == 'upload':
         photo = request.FILES['photo']
         check(photo.size <= 16*1024*1024, 'Снимок больше 16 МБ.')
         data = photo.read()
-        if action == 'identify':
-            return JsonResponse({'student': paper_vision.identify(data, roster)})
         paper_vision.decode(data)
     works = state['works']
     student = p.get('student', '')
@@ -235,17 +238,29 @@ def dispatch(request):
             if student in state['skipped']:
                 state['skipped'].remove(student)
         if action == 'bind':
-            check(not state['current'])
+            previous = state['current']
+            if previous and previous != student:
+                check(not works[previous]['pages'])
+                del works[previous]
             works.setdefault(student, dict(id=secrets.token_hex(6), pages=[]))
             state['current'] = student
         elif action == 'move':
-            old = state['current']
+            old = p.get('from', state['current'])
+            check(not state['current'] or old == state['current'])
             check(old in works and student not in works, 'У ученика уже есть работа.')
             works[student] = works.pop(old)
-            state['current'] = student
+            if state['current']:
+                state['current'] = student
+        elif action == 'release':
+            old = state['current']
+            check(old and old == student and not works[old]['pages'])
+            del works[old]
+            state['current'] = ''
         elif action in ('skip', 'next'):
             if action == 'skip':
-                check(not state['current'] or student == state['current'])
+                if state['current'] and student != state['current']:
+                    check(not works[state['current']]['pages'])
+                    del works[state['current']]
                 check(not works.get(student, {}).get('pages'))
                 works.pop(student, None)
                 state['skipped'].append(student)
@@ -256,7 +271,7 @@ def dispatch(request):
             check(student == state['current'] and student in roster)
             key = sha256(data).hexdigest()
             check(not (root / key).exists(), 'Этот снимок уже загружен.')
-            check(sum(len(w['pages']) for w in works.values()) < 200, 'Лимит в 200 страниц.')
+            check(shutil.disk_usage(root).free > len(data) + 64 * 1024**2, 'Недостаточно места для снимка.')
             pages = works[student]['pages']
             (root / key).write_bytes(data)
             pages.append(dict(id=key, busy=True, generation=secrets.token_hex(8), lines=[], problems=[]))
@@ -265,6 +280,11 @@ def dispatch(request):
             pages = work['pages']
             if action == 'delete':
                 pages.remove(page)
+                if not pages:
+                    owner = next(k for k, value in works.items() if value is work)
+                    del works[owner]
+                    if state['current'] == owner:
+                        state['current'] = ''
             elif action == 'up':
                 i = pages.index(page)
                 check(i > 0)

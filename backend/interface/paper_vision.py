@@ -119,13 +119,3 @@ def process(data, bounds=None, rotation=None):
     lines = list(text_lines(scan))[:200] if not problems else []
     return jpeg(scan), dict(points=points, rotation=rotation, problems=problems,
                             orientation=uncertain, lines=lines, size=list(scan.shape[1::-1]))
-
-
-def identify(data, roster):
-    image = decode(data)
-    code = cv.QRCodeDetector().detectAndDecode(image)[0]
-    if code.startswith('student:') and code[8:] in roster:
-        return code[8:]
-    words = set(re.findall(r'[а-яёa-z]+', ' '.join(r['text'] for r in text_lines(image)).lower()))
-    candidates = [key for key, name in roster.items() if set(name.lower().split()) <= words]
-    return candidates[0] if len(candidates) == 1 else ''
