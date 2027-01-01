@@ -1,4 +1,4 @@
-import { ReactElement } from 'react'
+import { ReactElement, useState } from 'react'
 import { Lesson, Student, Task } from '../../types'
 import { frozen } from '../../freeze'
 import { useJournal } from '../../useJournal'
@@ -12,7 +12,7 @@ export function TaskEditor({ lesson, students, learn, route }: {
     learn: boolean
     route?: (cards: ReactElement[], add: ReactElement) => ReactElement
 }) {
-    const { setAllLessons } = useJournal()
+    const { setAllLessons, allFiles } = useJournal()
     const { tasks } = lesson.fields
     const active = students.filter(row => !frozen(row.fields, lesson.fields.class_pk, lesson.fields.date))
     const labelFor = (row: Student) => students.some(other => other.pk !== row.pk && fullName(other) === fullName(row))
@@ -31,11 +31,23 @@ export function TaskEditor({ lesson, students, learn, route }: {
             .catch(() => replace(next, tasks))
     }
 
-    function add() {
-        save([...tasks, {
+    const [student, choose] = useState(0)
+    const [showExtra, show] = useState(false)
+    const extra = tasks.find(t => t.optional)
+    const required = tasks.filter(t => !t.optional)
+    const selected = active.find(row => row.pk === student)
+    const [target, selectTask] = useState('')
+    const remaining = required.filter(t => !t.independent?.includes(student))
+    const next = remaining.find(t => t.uuid === target) ?? remaining[0]
+    const file = extra?.fileId && lesson.fields.files_pk.includes(extra.fileId) ? allFiles[extra.fileId]?.file : undefined
+    const available = extra && (extra.text.trim() || file)
+
+    function add(optional = false) {
+        save([...required, {
+            ...(optional ? { optional } : {}),
             uuid: crypto.randomUUID(), text: '', answer: '', student_fullname: '',
             yokes: { 'Р/У': '', 'ОТВ': '' },
-        }])
+        }, ...(extra ? [extra] : [])])
     }
 
     function move(index: number, offset: number) {
@@ -46,6 +58,20 @@ export function TaskEditor({ lesson, students, learn, route }: {
     }
 
     const cards = tasks.map((task, index) => {
+        if (task.optional) return <div key={task.uuid} className="task-card">
+            <strong>Дополнительное задание</strong>
+            <textarea className="input-text" placeholder="Дополнительное задание" defaultValue={task.text}
+                onBlur={e => { if (e.target.value !== task.text) change({ text: e.target.value }) }} />
+            <label>Файл из материалов занятия
+                <select value={file ? task.fileId : ''} onChange={e => change({ fileId: Number(e.target.value) || undefined })}>
+                    <option value="">Без файла</option>
+                    {lesson.fields.files_pk.map(id => <option key={id} value={id}>{allFiles[id]?.file}</option>)}
+                </select>
+            </label>
+            <button className="button" onClick={async () => {
+                if (await ask('Удалить дополнительное задание? Файл останется в материалах занятия.')) save(required)
+            }}>Удалить дополнительное задание</button>
+        </div>
         const names = (task.student_fullname || '').split(',').map(name => name.trim()).filter(Boolean)
         const recipient = (name: string) => students.find(row => task.recipient_ids?.[name]
             ? row.pk === task.recipient_ids[name] : fullName(row) === name)
@@ -61,7 +87,7 @@ export function TaskEditor({ lesson, students, learn, route }: {
                 <span>Задание {index + 1}</span>
                 <button type="button" aria-label="Переместить вверх" disabled={!index}
                     onClick={() => move(index, -1)}>↑</button>
-                <button type="button" aria-label="Переместить вниз" disabled={index === tasks.length - 1}
+                <button type="button" aria-label="Переместить вниз" disabled={index === required.length - 1}
                     onClick={() => move(index, 1)}>↓</button>
                 <button type="button" disabled={names.some(locked)} aria-label="Удалить задание" onClick={async () => {
                     if (await ask('Удалить задание?')) save(tasks.filter(item => item !== task))
@@ -115,11 +141,41 @@ export function TaskEditor({ lesson, students, learn, route }: {
             </div>}
         </div>
     })
-    const addButton = <button className="button task-add" type="button" onClick={add}>+ Добавить задание</button>
-    if (route) return <>{confirmation}{route(cards, addButton)}</>
+    const addButton = <button className="button task-add" type="button" onClick={() => add()}>+ Добавить задание</button>
+    if (route) {
+        const individual = <div className="task-card">
+            {addButton}
+            {!!required.length && <label>Быстрое самостоятельное выполнение задания
+                <select value={selected?.pk ?? 0} onChange={e => { choose(Number(e.target.value)); selectTask(''); show(false) }}>
+                    <option value={0}>Выберите ученика</option>
+                    {active.map(row => <option key={row.pk} value={row.pk}>{labelFor(row)}</option>)}
+                </select>
+            </label>}
+            {selected && (next ? <>
+                {remaining.length > 1 && <label>Обязательное задание
+                    <select value={next.uuid} onChange={e => selectTask(e.target.value)}>
+                        {remaining.map(t => <option key={t.uuid} value={t.uuid}>№{required.indexOf(t) + 1} · {t.text}</option>)}
+                    </select>
+                </label>}
+                <span>{next === required[0] ? 'Задание' : 'Следующее обязательное задание'} №{required.indexOf(next) + 1} · {next.text}</span>
+                <button className="button" onClick={() => {
+                    selectTask('')
+                    save(tasks.map(t => t === next ? { ...t, independent: [...(t.independent ?? []), student] } : t))
+                }}>Подтвердить выполнение</button>
+            </> : <>
+                <span>Обязательные задания выполнены</span>
+                {available && <button className="button" onClick={() => show(!showExtra)}>Дополнительное задание</button>}
+                {available && showExtra && <div>{extra?.text} {file && <a href={'/mediafiles/' + file.split('/').map(encodeURIComponent).join('/')}
+                    target="_blank" rel="noreferrer">{file}</a>}</div>}
+                <button className="button" onClick={() => choose(0)}>Завершить</button>
+            </>)}
+        </div>
+        return <>{confirmation}{route(cards, individual)}</>
+    }
     return <section className="lesson-tasks" aria-label="Задания">
         {confirmation}
         {cards}
         {addButton}
+        {!extra && <button className="button" onClick={() => add(true)}>+ Дополнительное задание</button>}
     </section>
 }

@@ -1,3 +1,4 @@
+import { unfinished } from '../dialog/lessonChecklist'
 import { Add, useCatalogMenu } from '../catalog/Catalog'
 import { frozen } from '../../freeze'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -166,7 +167,7 @@ export default function Table({
                     return <div className={`table-lesson${proposed ? ' pending-lesson' : isToday(fields.date) ? ' today' : ''}`}
                         key={pk} data-control={hasControlWork(allGraphs, lesson) || undefined}
                         data-proposal={proposed ? pk : undefined}>
-                        <button type="button" className="table-lesson_date"
+                        <button type="button" className="table-lesson_date" data-unfinished={(!proposed && unfinished(lesson as Lesson, allGraphs)) || undefined}
                             disabled={proposed}
                             title={warning ? `Контрольная работа · ${formatDate(warning)}` : undefined}
                             onClick={() => setDialog({ type: 'updateLesson', lessonPk: pk })}>

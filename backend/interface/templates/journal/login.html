@@ -36,7 +36,8 @@
       font: inherit; color: black; background: silver; border: 0; border-radius: 0;
       box-shadow: var(--up); min-height: 32px; width: 100px; cursor: pointer;
     }
-    button[type=submit] { outline: 1px solid black }
+    button[type=submit] { outline: 1px solid black; background: linear-gradient(90deg, navy, #1084d0); color: white }
+    button[type=submit]:focus-visible { outline-color: white }
     button:active { box-shadow: var(--down); padding: 3px 4px 1px 6px }
     button:focus-visible { outline: 1px dotted black; outline-offset: -5px }
     [role=alert] { grid-column: 1/-1; color: #800000 }

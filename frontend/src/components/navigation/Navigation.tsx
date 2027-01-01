@@ -1,4 +1,6 @@
-import { Dispatch, SetStateAction, useRef, useSyncExternalStore } from 'react'
+import { unfinished } from '../dialog/lessonChecklist'
+import { useJournal } from '../../useJournal'
+import { Dispatch, SetStateAction, useRef, useMemo, useSyncExternalStore } from 'react'
 import { Class, Pk, Subject } from '../../types'
 import { Button, GroupButton } from '../button/Button'
 import Dnevnik from '../dnevnik/Dnevnik'
@@ -51,7 +53,8 @@ interface NavigationProps {
     setSelectedQuarter: Dispatch<SetStateAction<number>>
 }
 
-function Options({ items, selected, select, kind }: {
+function Options({ items, selected, select, pending, kind }: {
+    pending: Set<Pk>
     kind: 'subject' | 'class'
     items: (Class | Subject)[]
     selected: Pk
@@ -59,12 +62,22 @@ function Options({ items, selected, select, kind }: {
 }) {
     const menu = useCatalogMenu()
     return <GroupButton element={items.map(({ pk, fields }) =>
-        <Button key={pk} text={fields.title} onContextMenu={event => menu(event, kind, pk)} selected={pk === selected} onClick={() => select(pk)} />,
+        <Button key={pk} unfinished={pending.has(pk)} text={fields.title} onContextMenu={event => menu(event, kind, pk)} selected={pk === selected} onClick={() => select(pk)} />,
     )} />
 }
 
 export default function Navigation(props: NavigationProps) {
     const menu = useCatalogMenu()
+    const { allLessons, allGraphs } = useJournal()
+    const { subjects, groups } = useMemo(() => {
+        const subjects = new Set<Pk>(), groups = new Set<Pk>()
+        for (const lesson of allLessons) {
+            if (!unfinished(lesson, allGraphs)) continue
+            subjects.add(lesson.fields.subject_pk)
+            if (lesson.fields.subject_pk === props.selectedSubjectPk) groups.add(lesson.fields.class_pk)
+        }
+        return { subjects, groups }
+    }, [allLessons, allGraphs, props.selectedSubjectPk])
     const help = useRef<HTMLDialogElement>(null)
     const mobile = useSyncExternalStore(subscribe, () => compact?.matches ?? false)
     const senior = props.period.startsWith('s')
@@ -91,7 +104,7 @@ export default function Navigation(props: NavigationProps) {
         </dialog>
         <div className="topbar">
 
-            {!mobile && <Options kind="subject" items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
+            {!mobile && <Options pending={subjects} kind="subject" items={props.allSubjects} selected={props.selectedSubjectPk} select={props.setSelectedSubjectPk} />}
             {!mobile && <Add kind="subject" />}
             <div className="top-actions">
                 {isLocal() && <>
@@ -115,12 +128,12 @@ export default function Navigation(props: NavigationProps) {
             <div className="catalog-select"><select onContextMenu={event => menu(event, 'subject', props.selectedSubjectPk)}
                 aria-label="Предмет" value={props.selectedSubjectPk}
                 onChange={event => props.setSelectedSubjectPk(Number(event.target.value))}>
-                {props.allSubjects.map(item => <option key={item.pk} value={item.pk}>{item.fields.title}</option>)}
+                {props.allSubjects.map(item => <option key={item.pk} value={item.pk}>{subjects.has(item.pk) ? '● ' : ''}{item.fields.title}</option>)}
             </select><Add kind="subject" /></div>
             <div className="catalog-select"><select onContextMenu={event => menu(event, 'class', props.selectedClassPk)}
                 aria-label="Класс" value={props.selectedClassPk}
                 onChange={event => props.setSelectedClassPk(Number(event.target.value))}>
-                {props.allClasses.map(item => <option key={item.pk} value={item.pk}>{item.fields.title}</option>)}
+                {props.allClasses.map(item => <option key={item.pk} value={item.pk}>{groups.has(item.pk) ? '● ' : ''}{item.fields.title}</option>)}
             </select>{!!props.selectedSubjectPk && <Add kind="class" />}</div>
             <select aria-label="Учебный период" value={senior ? first : props.selectedQuarter}
                 onChange={event => props.setSelectedQuarter(Number(event.target.value))}>
@@ -130,7 +143,7 @@ export default function Navigation(props: NavigationProps) {
             </select>
             {year}
         </div> : <div className="filters">
-            <Options kind="class" items={props.allClasses} selected={props.selectedClassPk} select={props.setSelectedClassPk} />
+            <Options pending={groups} kind="class" items={props.allClasses} selected={props.selectedClassPk} select={props.setSelectedClassPk} />
             {!!props.selectedSubjectPk && <Add kind="class" />}
             <div className="quarters" role="group" aria-label="Учебный период">
                 {year}

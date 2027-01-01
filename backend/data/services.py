@@ -251,6 +251,8 @@ def create_lesson(subject_pk, class_pk, quarter, copy_lesson_pk=None):
             'date', 'theme', 'description', 'tasks', 'homework', 'change_notebooks'
         ).get(pk=copy_lesson_pk)
         for task in fields['tasks']:
+            task.pop('independent', None)
+            task.pop('fileId', None)
             task.pop('recipient_ids', None)
             if 'student_fullname' in task:
                 task['student_fullname'] = ''

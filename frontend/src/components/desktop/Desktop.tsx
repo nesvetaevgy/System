@@ -94,6 +94,12 @@ export default function Desktop(props: DesktopProps) {
             setPane={setPane}
             toggleLearn={() => {
                 setPane('map')
+                if (universe && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+                    document.getElementById('desktop')?.animate?.(
+                        [{ transform: 'translateX(-100%)' }, { transform: 'translateX(0)' }],
+                        { duration: 320, easing: 'ease-out' },
+                    )
+                }
                 setRunning(universe ? undefined : lesson.pk)
             }}
             lesson={lesson}

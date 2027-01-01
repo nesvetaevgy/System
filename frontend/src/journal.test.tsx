@@ -719,3 +719,59 @@ test('файлы ДЗ добавляются и удаляются отдель�
     expect(axios.post).toHaveBeenCalledWith('/interface/delete_homework_file', { file_pk: 52, lesson_pk: 10 })
     expect(screen.getByRole('link', { name: 'План.pdf' })).toBeTruthy()
 })
+
+test('последний шаг снимает подсветку даты, класса и предмета', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-09-11'))
+    const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+        jest.mocked(axios.post).mockResolvedValue({ data: { result: null } })
+        render(<JournalProvider><App /></JournalProvider>)
+        const date = await screen.findByText('10.09')
+        const targets = [date, screen.getByText('Предмет'), screen.getByText('7А')]
+        expect(targets.every(el => el.hasAttribute('data-unfinished'))).toBe(true)
+        fireEvent.click(date)
+        fireEvent.click(screen.getByLabelText('Режим обучения'))
+        await screen.findByText('Выполнено')
+        for (let i = 0; i < 25 && screen.queryByText('Выполнено'); i++) {
+            fireEvent.click(screen.getByText('Выполнено'))
+        }
+        expect(screen.getByText('Все пункты пройдены')).toBeTruthy()
+        fireEvent.click(screen.getByText(/К редактору/))
+        await screen.findByLabelText('Режим обучения')
+        fireEvent.click(screen.getByLabelText('Закрыть'))
+        expect([screen.getByText('10.09'), screen.getByText('Предмет'), screen.getByText('7А')]
+            .some(el => el.hasAttribute('data-unfinished'))).toBe(false)
+    } finally {
+        canvas.mockRestore()
+        jest.useRealTimers()
+    }
+})
+
+test('индивидуальное выполнение в другом порядке не продвигает весь класс', async () => {
+    const tasks = ['Первое', 'Второе'].map(text => ({
+        uuid: text, text, answer: '', student_fullname: '', yokes: {}
+    }))
+    const lesson = journal.allLessons[0]
+    const data = { ...journal, allLessons: [{ ...lesson, fields: { ...lesson.fields, tasks } }] }
+    jest.mocked(axios.get).mockResolvedValueOnce({ data: { result: data } })
+    jest.mocked(axios.post).mockResolvedValue({ data: { result: null } })
+    const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    render(<JournalProvider><App /></JournalProvider>)
+    fireEvent.click(await screen.findByText('10.09'))
+    fireEvent.click(screen.getByLabelText('Режим обучения'))
+    await screen.findByText('Выполнено')
+    for (let i = 0; i < 20 && !screen.queryByText('Задания'); i++) fireEvent.click(screen.getByText('Выполнено'))
+    fireEvent.click(screen.getByText('Задания'))
+    const progress = screen.getByRole('progressbar').getAttribute('aria-valuenow')
+    fireEvent.change(screen.getByLabelText(/Быстрое самостоятельное/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(/Обязательное задание/), { target: { value: 'Второе' } })
+    fireEvent.click(screen.getByText('Подтвердить выполнение'))
+    expect(screen.getByText('Задание №1 · Первое')).toBeTruthy()
+    fireEvent.click(screen.getByText('Подтвердить выполнение'))
+    expect(screen.getByText('Обязательные задания выполнены')).toBeTruthy()
+    expect(screen.queryByText('Дополнительное задание')).toBeNull()
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe(progress)
+    await waitFor(() => expect(axios.post).toHaveBeenLastCalledWith('/interface/update_lesson_tasks',
+        { lesson_pk: 10, value: tasks.map(t => ({ ...t, independent: [1] })) }))
+    canvas.mockRestore()
+})

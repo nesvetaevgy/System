@@ -181,3 +181,8 @@
     .mobile-filters { flex: 1; min-width: 0; }
     .logout { background: var(--surface); }
 }
+
+#app button[data-unfinished] {
+    text-decoration: underline 3px #ed7900;
+    text-underline-offset: 2px;
+}

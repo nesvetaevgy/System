@@ -6,7 +6,7 @@ import { formatDate } from '../../utils'
 import { revealOnMap } from './mapScroll'
 import { stepTitle } from './lessonChecklist'
 import { Branch, MakeUp } from './Branch'
-import { isCancelledLesson } from '../../participation'
+import { halted as stopped } from './lessonChecklist'
 import './Universe.css'
 
 interface Stop {
@@ -55,8 +55,8 @@ export function Universe(props: UniverseProps) {
         { id: 'settings', title: 'Организация', symbol: '⚑', content: props.settings },
     ]
     const done = new Set(fields.events?.filter(e => e.kind === 'task').map(e => e.note))
-    const pending = next === 'Проводим занятие' ? fields.tasks.find(t => t.uuid && !done.has(t.uuid)) : undefined
-    const halted = isCancelledLesson(lesson) || fields.events?.some(e => ['cancel', 'missed', 'taken', 'interrupt'].includes(e.kind))
+    const pending = next === 'Проводим занятие' ? fields.tasks.find(t => !t.optional && t.uuid && !done.has(t.uuid)) : undefined
+    const halted = stopped(lesson)
     const map = useRef<HTMLElement>(null)
     const opening = useRef<string | undefined>(undefined)
     const current = pending ? 'task-' + pending.uuid : next
@@ -81,6 +81,7 @@ export function Universe(props: UniverseProps) {
         if (step.title === 'Проводим занятие') {
             props.cards.forEach((card, index) => {
                 const task = fields.tasks[index]
+                if (task.optional) return
                 if (pending && !done.has(task.uuid) && pending !== task) return
                 stops.push({ id: 'task-' + card.key, symbol: done.has(task.uuid) ? '✓' : '★', content: card,
                     title: 'Задание ' + (index + 1) + ' · ' + (task.text || 'Открыть') })

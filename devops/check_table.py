@@ -453,6 +453,11 @@ for grade in '45545':
             editor.get_by_label('Прикрепить файл', exact=True).set_input_files(
                 {'name': 'demo.txt', 'mimeType': 'text/plain', 'buffer': b'example'})
             expect(editor.get_by_role('link', name='demo.txt')).to_be_visible()
+            editor.get_by_text('+ Дополнительное задание', exact=True).click()
+            extra = editor.get_by_placeholder('Дополнительное задание')
+            extra.fill('Дополнительный пример')
+            extra.blur()
+            editor.get_by_label('Файл из материалов занятия').select_option(label='demo.txt')
             page.route('**/interface/memo_profile', lambda route: route.fulfill(json={'ok': True, 'result': {
                 'teacher': 'Тестовый Учитель', 'school': 'Школа', 'director': 'Директор', 'signature': 'Подпись'}}))
             for i, surname in enumerate(('Пример', 'Участник'), 1):
@@ -592,6 +597,15 @@ for grade in '45545':
             task = editor.get_by_placeholder('Задание', exact=True)
             task.fill('Пример задания')
             task.blur()
+            fast = editor.get_by_label('Быстрое самостоятельное выполнение задания')
+            fast.select_option(index=1)
+            bonus = editor.get_by_role('button', name='Дополнительное задание', exact=True)
+            expect(bonus).to_have_count(0)
+            editor.get_by_text('Подтвердить выполнение', exact=True).click()
+            bonus.click()
+            expect(area).to_contain_text('Дополнительный пример')
+            expect(area.get_by_role('link', name='demo.txt')).to_be_visible()
+            editor.get_by_text('Завершить', exact=True).click()
             confirm_event('Выполнено')
             editor.get_by_role('button', name='Графы журнала').click()
             editor.get_by_role('button', name='ОТВ', exact=True).click()

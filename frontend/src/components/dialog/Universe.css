@@ -197,3 +197,10 @@
 #app #dialog-big .branch .branch-done:enabled { background: var(--title-bar); color: white; }
 #app #dialog-big .branch .branch-done:disabled { color: #444; }
 #app #dialog-big .branch .branch-done:focus-visible { outline: 1px dotted white; outline-offset: -5px; }
+
+#app #dialog-big .learn-toggle:enabled { background: var(--title-bar); color: white; }
+#app #dialog-big .learn-toggle:focus-visible { outline: 1px dotted white; outline-offset: -5px; }
+
+#app #dialog-big .learn-toggle .icon.outline { stroke: white; }
+.task-card label select { display: block; max-width: 100%; margin-top: 4px; }
+.task-card { overflow-wrap: anywhere; }

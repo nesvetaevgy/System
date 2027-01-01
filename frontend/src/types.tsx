@@ -103,6 +103,9 @@ export interface Punct {
     checked: boolean
 }
 export interface Task {
+    optional?: boolean
+    fileId?: Pk
+    independent?: Pk[]
     uuid: string
     text: string
     answer: string

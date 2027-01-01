@@ -1,4 +1,5 @@
-import { Lesson } from '../../types'
+import { isCancelledLesson } from '../../participation'
+import { Graphs, Lesson } from '../../types'
 
 export interface LessonChecklist {
     start: string[]
@@ -91,4 +92,23 @@ export function checklistHints(lesson: Lesson, control: boolean): Record<string,
         'Достаем нужное': control ? 'Только ручки, все остальное убираем, а портфели закрываем' :
             `${lesson.fields.subject_pk === 4 ? 'Учебники, тетради' : 'Тетради'} и пеналы, телефоны убираем`,
     }
+}
+
+export function routeSteps(lesson: Lesson, graphs: Graphs) {
+    const control = lesson.fields.graphs_pk.some(pk => graphs[pk]?.label === 'К/Р')
+    const list = lessonChecklist(lesson, control)
+    const checked = new Set((lesson.fields.puncts ?? []).filter(p => p.checked).map(p => stepTitle(p.title)))
+    return [...list.start, ...list.main, ...list.summary, ...list.end]
+        .map(title => ({ title, checked: checked.has(stepTitle(title)) }))
+}
+
+export function halted(lesson: Lesson) {
+    return isCancelledLesson(lesson) || lesson.fields.events?.some(e =>
+        ['cancel', 'missed', 'taken', 'interrupt'].includes(e.kind))
+}
+
+export function unfinished(lesson: Lesson, graphs: Graphs, now = new Date()) {
+    const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+    return lesson.fields.date.getTime() <= today && !halted(lesson) &&
+        routeSteps(lesson, graphs).some(step => !step.checked)
 }

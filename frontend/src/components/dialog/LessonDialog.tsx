@@ -33,7 +33,7 @@ import {
     canonicalLabel,
     checklistHints,
     stepTitle,
-    lessonChecklist,
+    routeSteps,
 } from './lessonChecklist'
 import { LessonStakhans, LessonYokes } from './LessonResults'
 
@@ -125,15 +125,10 @@ export function DialogBigLesson(props: {
         }
     }
 
-    const checklist = lessonChecklist(lesson, columns.has('К/Р'))
+    const steps = routeSteps(lesson, allGraphs)
     const hints = checklistHints(lesson, hasControlWork(allGraphs, lesson))
-    const checked = new Set(lesson.fields.puncts.filter(punct => punct.checked).map(punct => stepTitle(punct.title)))
-
-    const steps = [...checklist.start, ...checklist.main, ...checklist.summary, ...checklist.end]
-        .map(title => ({ title, checked: checked.has(stepTitle(title)) }))
-
     function toggleStep(selected: string) {
-        const value = !checked.has(stepTitle(selected))
+        const value = !steps.find(step => step.title === selected)?.checked
         const puncts: Punct[] = lesson.fields.puncts.map(punct => stepTitle(punct.title) === stepTitle(selected)
             ? { ...punct, checked: value } : punct)
         if (!puncts.some(punct => stepTitle(punct.title) === stepTitle(selected))) puncts.push({ title: selected, checked: value })
