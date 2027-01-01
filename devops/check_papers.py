@@ -1,4 +1,5 @@
 """End-to-end test. Always create a fresh container and synthetic journal."""
+import json
 import secrets
 from zipfile import ZipFile
 import subprocess
@@ -24,7 +25,12 @@ def check(password):
                 sheet.height = 1450
                 const ctx = sheet.getContext('2d')
                 window.drawSheet = (n) => {
-                    ctx.fillStyle = '#333'
+                    ctx.save()
+                    if (n === 2) {
+                        ctx.translate(sheet.width, sheet.height)
+                        ctx.rotate(Math.PI)
+                    }
+                    ctx.fillStyle = n === 2 ? '#ededed' : '#333'
                     ctx.fillRect(0,0,1100,1450)
                     ctx.fillStyle = '#ededed'
                     ctx.fillRect(65,65,970,1320)
@@ -32,6 +38,7 @@ def check(password):
                     ctx.font = '62px Arial'
                     ;['Mathematics Test','1. 123','2. 45','3. 60','4. 408','5. '+n].forEach(
                         (text,i) => ctx.fillText(text,125,210+i*120))
+                    ctx.restore()
                 }
                 const stream = sheet.captureStream(0)
                 window.drawSheet(0)
@@ -71,17 +78,27 @@ def check(password):
             click('Снять страницу')
             expect(dlg.get_by_text(f'Стр. {number + 1}', exact=True)).to_be_visible(timeout=12000)
 
-        def review(name, count):
-            dlg.locator('.paper-list button').filter(has_text=name).click()
-            sheets = dlg.locator('.paper-sheet')
-            expect(sheets).to_have_count(count)
-            for i in range(count):
-                sheet = sheets.nth(i)
-                expect(sheet.get_by_text('Подтвердить текст')).to_be_visible(timeout=60000)
-                sheet.locator('textarea').fill('1. 123\n2. 3/4\nПример Тест')
-                sheet.get_by_text('Подтвердить текст').click()
-                expect(sheet.locator('summary')).to_contain_text('Проверен')
-            click('К списку')
+        def check_camera():
+            expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
+            assert dlg.evaluate("""el => {
+            const video = el.querySelector('video')
+            const frame = video.getBoundingClientRect()
+            const controls = el.querySelector('.camera-controls')
+            const children = [...controls.querySelector('.camera-actions').children]
+            const boxes = children.map(node => node.getBoundingClientRect())
+            const head = el.querySelector('header').getBoundingClientRect()
+            return getComputedStyle(video).objectFit === 'cover' &&
+                getComputedStyle(el).boxShadow === 'none' &&
+                getComputedStyle(controls).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                Math.abs(frame.left) < 1 && Math.abs(frame.top) < 1 &&
+                Math.abs(frame.width - innerWidth) < 1 && Math.abs(frame.height - innerHeight) < 1 &&
+                children.length === 3 && head.top > 0 && head.left >= 0 && head.right <= innerWidth &&
+                boxes.every((b,i) => b.top > head.bottom && b.bottom <= innerHeight &&
+                    b.left >= 0 && b.right <= innerWidth && (!i || b.left >= boxes[i-1].right)) &&
+                Math.abs(boxes[1].width - boxes[1].height) < 1 &&
+                !controls.querySelector('[role=status]') && !controls.querySelector(':scope > button')
+        }""")
+            expect(dlg.get_by_text('Загрузить', exact=True)).to_be_visible()
 
         assert 'Отсутствует' not in dlg.inner_text()
         expect(dlg.get_by_text('К/Р · 15.09.26', exact=False)).to_be_visible()
@@ -90,10 +107,16 @@ def check(password):
         expect(dlg.locator('select')).to_have_value('1')
         click('Сканировать')
         expect(dlg.get_by_text('Стр. 1')).to_be_visible()
+        for width, height in [(320, 568), (844, 390), (390, 844)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            page.wait_for_timeout(250)
+            check_camera()
         shoot(1)
+        check_camera()
         click('Снять страницу')
         expect(dlg.get_by_role('status')).to_contain_text('уже загружен')
         shoot(2)
+        check_camera()
         assert page.evaluate('window.streams.length') == 1
         page.reload()
         enter()
@@ -109,7 +132,7 @@ def check(password):
         page.evaluate('window.deny=true')
         click('Сканировать')
         expect(dlg.get_by_role('status')).to_contain_text('Нет доступа')
-        expect(dlg.get_by_text('Загрузить фото')).to_be_visible()
+        expect(dlg.get_by_text('Загрузить')).to_be_visible()
         page.evaluate('window.deny=false')
         click('Повторить подключение')
         expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
@@ -124,8 +147,7 @@ def check(password):
         click('Закончить')
         expect(dlg.get_by_text('Готово · 2')).to_be_visible()
         assert page.evaluate('window.streams.every(s=>!s.active)')
-        review('Пример', 2)
-        review('Участник', 1)
+        expect(dlg.get_by_text('К архиву')).to_be_visible(timeout=90000)
         click('К архиву')
         dlg.get_by_label('Ключи, критерии и шкала без ФИО').fill('1. 123')
         click('Сформировать архив')
@@ -143,7 +165,11 @@ def check(password):
         with ZipFile(down.value.path()) as z:
             assert len(z.namelist()) == 6
             assert sum((z.read(n).startswith(b'%PDF') for n in z.namelist())) == 2
-            assert any((len(__import__('json').loads(z.read(n))['pages']) == 2 for n in z.namelist() if '/' in n and n.endswith('.json')))
+            pages = next(items for n in z.namelist() if '/' in n and n.endswith('.json')
+                         if len(items := json.loads(z.read(n))['pages']) == 2)
+            assert pages[1]['manual_review'] and pages[1]['warnings']
+            assert any('123' in row['text'] for row in pages[1]['lines'])
+            assert all(row['uncertain'] for row in pages[1]['lines'])
             assert 'Пример' in z.read('Список.json').decode()
         dlg.get_by_label('Проверил ответы и критерии', exact=False).check()
         with page.expect_download() as down:

@@ -87,9 +87,9 @@ function Sheet({ page, index, send, image, archived }: {
         return () => { active = false; URL.revokeObjectURL(local) }
     }, [ready, edit, page.id])
     const size = page.size
-    return <details className="paper-sheet" open={!page.reviewed && !page.busy}>
-        <summary>Лист {index + 1} · {page.busy ? 'Обработка…' : page.reviewed ? 'Проверен' : 'Нужна сверка'}</summary>
-        {page.problems.map(p => <p role="alert" key={p}>{p}. При необходимости переснимите.</p>)}
+    return <details className="paper-sheet" open={!page.busy && !archived}>
+        <summary>Лист {index + 1} · {page.busy ? 'Обработка…' : page.reviewed ? 'Исправлен' : 'Сохранён'}</summary>
+        {page.problems.map(p => <p role="alert" key={p}>{p}.</p>)}
         {failed && <p>Откройте страницу повторно после подключения.</p>}
         {src && <div className="paper-preview">
             <img src={src} alt={edit ? 'Исходный кадр' : 'Скан'} />
@@ -116,15 +116,15 @@ function Sheet({ page, index, send, image, archived }: {
                 <button onClick={() => setAngle((angle + 1) % 4)}>↻ Поворот · {angle * 90}°</button>
                 <button onClick={() => send('adjust', { page: page.id, points: JSON.stringify(bounds), rotation: String(angle) })}>Применить границы</button>
             </>}
-            {!edit && !page.problems.length && <>
+            {!edit && <>
                 {!page.lines.length && <p>Текст не распознан. Введите ответы вручную или оставьте лист для проверки по скану.</p>}
-                {page.orientation && <p>Проверьте ориентацию листа.</p>}
+                {page.orientation && <p>Ориентация определена неточно.</p>}
                 <p>Печатный текст · сверьте рукопись, дроби и схемы по скану. Формат строки — 1. ответ</p>
                 {page.lines.filter(l => l.uncertain && l.box).map((l, i) =>
                     <button key={i} onClick={() => setBox(l.box)}>Сверить {l.confidence}% · {l.text}</button>)}
                 <textarea readOnly={archived} aria-label={'Ответы листа ' + (index + 1)} rows={5}
                     value={text} onChange={e => setText(e.target.value)} />
-                {!archived && <button onClick={() => send('review', { page: page.id, text })}>Подтвердить текст</button>}
+                {!archived && text !== page.lines.map(line => line.text).join('\n') && <button onClick={() => send('review', { page: page.id, text })}>Сохранить правки</button>}
             </>}
         </>}
         {!archived && index > 0 && <button onClick={() => send('up', { page: page.id })}>Выше</button>}
@@ -226,7 +226,6 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const chosen = candidates.includes(student) ? student : candidates[0]
     const heading = title + ' · ' + date
     const shooting = live && current && !archived && !s?.paused && s?.works[current]
-    const problem = shooting ? shooting.pages.findIndex(p => !p.busy && !!p.problems.length) : -1
     const viewed = s?.works[view]
     const allDone = !remaining.length && !current && !!completed.length
     const startScreen = !started && !archived && !completed.length && !s?.skipped.length && !s?.paused && !s?.works[current]?.pages.length
@@ -245,10 +244,10 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
         }
     }
     const status = (list: Page[]) => {
-        if (list.some(p => p.problems.length)) return 'Проверить кадр'
         if (list.some(p => p.busy)) return 'Обработка…'
         if (list.some(p => !p.reviewed && !p.lines.length)) return 'Текст не распознан'
-        return list.some(p => !p.reviewed) ? 'Сверить текст' : 'Проверено'
+        return list.some(p => p.problems.length || p.orientation || p.lines.some(l => l.uncertain))
+            ? 'Есть неточности' : 'Сохранено'
     }
     const roster = (ids: string[]) => <ul className="paper-list">{ids.map(id => <li key={id}>{s?.roster[id]}</li>)}</ul>
     return createPortal(<dialog className={'papers' + (shooting ? ' is-live' : '')} ref={dialog}
@@ -259,11 +258,10 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
             } else close()
         }}>
         {shooting && s ? <PaperCamera title={heading} student={s.roster[current]} count={shooting.pages.length}
-            processing={shooting.pages.filter(p => p.busy).length} notice={notice} busy={busy}
-            warning={problem < 0 ? '' : 'Стр. ' + (problem + 1) + ' · ' + shooting.pages[problem].problems[0]}
+            notice={notice} busy={busy}
             upload={photo => send('upload', { student: current, photo })}
             retry={retry && retry.student === current ? () => send('upload', retry) : undefined}
-            finish={() => finish()} review={() => finish(true)} /> : <>
+            finish={() => finish()} /> : <>
             <header>{heading}<button aria-label="Закрыть сканер" onClick={close}>×</button></header>
             <div className="paper-body report-scroll">
                 {notice && <p role="status">{notice}</p>}
@@ -298,7 +296,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                                 <label>Ключи, критерии и шкала без ФИО
                                     <textarea rows={4} value={keys} onChange={e => setKeys(e.target.value)} />
                                 </label>
-                                <button disabled={!allDone || pages.some(p => !p.reviewed || p.busy)}
+                                <button disabled={!allDone || pages.some(p => p.busy)}
                                     onClick={() => send('archive', { keys })}>Сформировать архив</button>
                                 <button onClick={() => setPacking(false)}>К списку</button>
                             </> : <>
@@ -337,9 +335,9 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                                 <button className="paper-primary" onClick={() => scan(chosen)}>Сканировать</button>
                                 {!s.skipped.includes(chosen) && <button onClick={() => send('skip', { student: chosen })}>Пропустить</button>}
                             </>}
-                            {allDone && (pages.every(p => p.reviewed && !p.busy) ?
+                            {allDone && (pages.every(p => !p.busy) ?
                                 <button onClick={() => setPacking(true)}>К архиву</button> :
-                                <p>Откройте работы в списке «Готово» и сверьте текст каждого листа перед архивированием.</p>)}
+                                <p>Идёт обработка страниц…</p>)}
                         </>}
                     {!viewed && <>
                         {!mobile && <details><summary>Сопряжение телефона</summary>

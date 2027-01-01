@@ -74,7 +74,11 @@ def process(root, key, generation, points, rotation):
         try:
             photo, result = paper_vision.process((root / key).read_bytes(), points, rotation)
         except Exception:
-            photo, result = None, dict(problems=['Не удалось обработать. Переснимите лист.'], lines=[])
+            original = paper_vision.decode((root / key).read_bytes())
+            photo = paper_vision.jpeg(original)
+            result = dict(problems=['Сохранён полный кадр без распознавания'], lines=[], automatic=True,
+                          rotation=0, orientation=True, points=[[0, 0], [1, 0], [1, 1], [0, 1]],
+                          size=list(original.shape[1::-1]))
         with lock:
             state = load(root)
             try:
@@ -92,12 +96,20 @@ def process(root, key, generation, points, rotation):
 
 
 def resume(root, state):
+    # Earlier versions skipped OCR on edge-to-edge photos. Retry these drafts once.
+    changed = False
     for work in state['works'].values():
         for page in work['pages']:
+            if (not state['files'] and not page['busy'] and page['problems']
+                    and not page.get('automatic') and not page.get('reviewed')):
+                page.update(busy=True, generation=secrets.token_hex(8), points=None, rotation=None)
+                changed = True
             job = (root, page['id'], page['generation'])
             if page['busy'] and job not in jobs:
                 jobs.add(job)
                 worker.submit(process, *job, page.get('points'), page.get('rotation'))
+    if changed:
+        save(root, state)
 
 
 def build_zip(root, state, roster, anonymous=False):
@@ -113,8 +125,7 @@ def build_zip(root, state, roster, anonymous=False):
             canvas = Canvas(pdf, invariant=1)
             pages = []
             for i, page in enumerate(work['pages'], 1):
-                check(not page['busy'] and not page['problems'] and page.get('reviewed'),
-                      'Сначала проверьте все страницы и исправьте предупреждения.')
+                check(not page['busy'], 'Ещё идёт обработка страниц.')
                 if anonymous:
                     lines = [dict(number=line['number'], answer=line['answer'], uncertain=line['uncertain'])
                              for line in page['lines'] if line['number'] and
@@ -129,7 +140,10 @@ def build_zip(root, state, roster, anonymous=False):
                     canvas.setPageSize((width * scale, height * scale))
                     canvas.drawImage(scan, 0, 0, width * scale, height * scale)
                     canvas.showPage()
-                pages.append(dict(page=i, lines=lines, manual_review=not lines or len(lines) != len(page['lines'])
+                pages.append(dict(page=i, lines=lines, warnings=page['problems'],
+                                  orientation_uncertain=bool(page.get('orientation')),
+                                  manual_review=bool(page['problems'] or page.get('orientation'))
+                                  or not lines or len(lines) != len(page['lines'])
                                   or any(line['uncertain'] for line in lines)))
             name = f'{key}.json'
             results[name] = json.dumps(dict(work=key, pages=pages), ensure_ascii=False, indent=2).encode()
@@ -296,7 +310,7 @@ def dispatch(request):
                 paper_vision.rectify(paper_vision.decode((root / page['id']).read_bytes()), points)
                 page.update(points=points, rotation=turn, reviewed=False, busy=True, generation=secrets.token_hex(8))
             else:
-                check(not page['busy'] and not page['problems'])
+                check(not page['busy'])
                 text = p['text'].strip()
                 check(len(text) <= 16000)
                 if text != '\n'.join(line['text'] for line in page['lines']):

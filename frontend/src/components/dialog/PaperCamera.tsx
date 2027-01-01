@@ -4,14 +4,11 @@ interface CameraProps {
     title: string
     student: string
     count: number
-    processing: number
-    warning: string
     notice: string
     busy: boolean
     retry?: () => void
     upload: (image: File) => Promise<boolean>
     finish: () => void
-    review: () => void
 }
 
 export function PaperCamera(props: CameraProps) {
@@ -105,18 +102,13 @@ export function PaperCamera(props: CameraProps) {
         {!!flash && <i key={flash} aria-hidden="true" />}
         <header><div>{props.title}<br />{props.student}</div><strong>Стр. {props.count + 1}</strong></header>
         <div className="camera-controls">
-            <div role="status">
-                {error || (!ready && 'Открываем камеру…')}
-                {props.notice && <p>{props.notice}</p>}
-                {locked ? <p>Сохраняем снимок…</p> : props.processing > 0 ?
-                    <p>Обработка и распознавание · {props.processing}</p> :
-                    props.count > 0 && <p>Сохранено · {props.count}. Сверьте текст по сканам.</p>}
-            </div>
-            {props.warning && <button disabled={locked} onClick={props.review}>{props.warning} · Проверить</button>}
-            {error && <button onClick={() => retry(n => n + 1)}>Повторить подключение</button>}
-            {props.retry && <button disabled={locked} onClick={props.retry}>Повторить загрузку</button>}
+            {(error || props.notice) && <div role="status">
+                {error || props.notice}
+                {error && <button onClick={() => retry(n => n + 1)}>Повторить подключение</button>}
+                {props.retry && <button disabled={locked} onClick={props.retry}>Повторить загрузку</button>}
+            </div>}
             <div className="camera-actions">
-                <label className="paper-shot">Загрузить фото<input disabled={locked} type="file"
+                <label className="paper-shot">Загрузить<input disabled={locked} type="file"
                     accept="image/jpeg,image/png,image/webp" onChange={e => {
                         const file = e.target.files?.[0]
                         if (file) props.upload(file)

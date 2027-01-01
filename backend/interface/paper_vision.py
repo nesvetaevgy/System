@@ -107,15 +107,29 @@ def orient(scan):
 
 def process(data, bounds=None, rotation=None):
     image = decode(data)
-    points = bounds or corners(image)
-    scan = rectify(image, points)
+    try:
+        points = bounds or corners(image)
+        scan = rectify(image, points)
+    except (cv.error, ValueError):
+        points = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        scan = image
     problems = quality(scan)
     if not bounds and any(v < .003 or v > .997 for xy in points for v in xy):
-        problems.append('Проверьте, что весь лист в кадре, и подтвердите границы')
+        problems.append('Границы листа определены неточно')
     uncertain = False
     if rotation is None:
-        rotation, uncertain = orient(scan) if not problems else (0, True)
+        try:
+            rotation, uncertain = orient(scan)
+        except (OSError, subprocess.SubprocessError, cv.error, ValueError):
+            rotation, uncertain = 0, True
     scan = np.rot90(scan, -rotation).copy()
-    lines = list(text_lines(scan))[:200] if not problems else []
+    try:
+        lines = list(text_lines(scan))[:200]
+    except (OSError, subprocess.SubprocessError, cv.error, ValueError):
+        problems.append('Ошибка локального распознавания')
+        lines = []
+    if uncertain or problems:
+        for line in lines:
+            line['uncertain'] = True
     return jpeg(scan), dict(points=points, rotation=rotation, problems=problems,
-                            orientation=uncertain, lines=lines, size=list(scan.shape[1::-1]))
+                            orientation=uncertain, lines=lines, size=list(scan.shape[1::-1]), automatic=True)

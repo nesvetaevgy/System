@@ -20,5 +20,8 @@ assert any('Тень' in w for w in quality(shadow))
 glare = sheet.copy()
 glare[200:600, 100:400] = 255
 assert any('блик' in w for w in quality(glare))
-assert process(jpeg(sheet))[1]['problems']
+_, edge = process(jpeg(np.rot90(sheet, 1)))
+assert edge['problems'] and edge['rotation'] == 1
+assert any(row['answer'] == '123' for row in edge['lines'])
+assert all(row['uncertain'] for row in edge['lines'])
 print('OK')
