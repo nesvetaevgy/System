@@ -1,5 +1,10 @@
 """End-to-end test. Always create a fresh container and synthetic journal."""
 from io import BytesIO
+from http.client import HTTPConnection
+from http.cookies import SimpleCookie
+import json
+import time
+from urllib.parse import quote, urlencode
 from docx import Document
 from PIL import Image
 import secrets
@@ -249,6 +254,77 @@ def check(password):
         dlg.get_by_text('Отвязать', exact=True).click()
         expect(dlg.get_by_text('Телефон · Не подключён', exact=False)).to_be_visible()
         print('pair ok')
+
+
+def check_gateway(state, password):
+    """Reuse only the disposable scan fixture, after stopping its local writer."""
+    scans = state / 'paper'
+    assert scans.is_dir()
+    ident = subprocess.check_output([
+        'docker', 'run', '-d', '--rm', '--init', '-p', '127.0.0.1:18097:8088',
+        '--mount', f'type=bind,source={state},target=/state',
+        '--mount', f'type=bind,source={scans},target=/scans',
+        '-e', 'JOURNAL_MODE=main', '-e', 'JOURNAL_SCANNER=1', '-e', 'JOURNAL_PAPER_DIR=/scans', NAME
+    ], text=True).strip()
+    try:
+        host = 'scanner.ngrok-free.dev'
+        cookies = SimpleCookie()
+
+        def request(path, expected, fields=None, guest=False, origin='https://' + host):
+            headers = {'Host': host, 'X-Forwarded-Proto': 'https'}
+            if not guest:
+                headers['Cookie'] = '; '.join(k + '=' + v.value for k, v in cookies.items())
+            if fields is not None:
+                headers.update({'Origin': origin, 'Content-Type': 'application/x-www-form-urlencoded'})
+            conn = HTTPConnection('127.0.0.1', 18097, timeout=15)
+            try:
+                conn.request('GET' if fields is None else 'POST', path,
+                             None if fields is None else urlencode(fields), headers)
+                response = conn.getresponse()
+                assert response.status == expected, (expected, response.status)
+                assert response.getheader('X-Journal-Proxy') == 'public-v1'
+                for key, value in response.getheaders():
+                    if key.lower() == 'set-cookie' and path != '/logout/':
+                        assert 'secure' in value.lower()
+                        cookies.load(value)
+                return response.read()
+            finally:
+                conn.close()
+
+        for _ in range(60):
+            try:
+                request('/health/', 200)
+                break
+            except (OSError, AssertionError):
+                time.sleep(.5)
+        request('/login/', 200)
+        api = '/interface/papers'
+        form = dict(action='status', lesson=1, graph=1)
+        request(api, 401, form, guest=True)
+        request('/login/', 302, dict(password=password, csrfmiddlewaretoken=cookies['csrftoken'].value))
+        assert cookies['__Host-journal']['httponly']
+        assert json.loads(request('/interface/get_journal', 200))['result']['scanner']
+        request(api, 403, form)
+        form.update(csrfmiddlewaretoken=cookies['csrftoken'].value)
+        request(api, 403, form, origin='https://other.ngrok-free.dev')
+        session = json.loads(request(api, 200, form))
+        assert len(session['files']) == 2
+        photo = dict(form, action='image', page=session['works']['1']['pages'][0]['id'], raw='1')
+        assert request(api, 200, photo).startswith(bytes.fromhex('ffd8'))
+        request(api, 401, photo, guest=True)
+        for item in session['files']:
+            url = '/mediafiles/' + quote(item['fields']['file'])
+            request(url, 401, guest=True)
+            assert request(url, 200).startswith(b'PK')
+        for url in ('/interface/backup', '/admin/', '/mediafiles/../paper/session.json'):
+            request(url, 404)
+        request('/logout/', 302, form)
+        request(api, 401, photo)
+        print('Public scanner gateway OK')
+    finally:
+        subprocess.run(['docker', 'stop', ident], check=True)
+
+
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         password = secrets.token_urlsafe(32)
@@ -257,3 +333,4 @@ if __name__ == '__main__':
             check(password)
         finally:
             subprocess.run(['docker', 'rm', '-f', ident], check=True)
+        check_gateway(Path(directory) / 'state', password)

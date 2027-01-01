@@ -97,8 +97,12 @@ def start_services(mode='dev'):
     templates = []
     if mode == 'dev' and programs.is_dir():
         templates = ['--mount', f'type=bind,source={programs},target=/programs,readonly']
+    scans = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'SchoolJournal' / 'Scans'
+    scans.mkdir(parents=True, exist_ok=True)
     ident = command('docker', 'run', '-d', '--name', APP, '--label', OWNER,
                     '--label', 'journal.mode=' + mode, '--init', '--security-opt=no-new-privileges',
+                    '--mount', f'type=bind,source={scans},target=/scans',
+                    '-e', 'JOURNAL_SCANNER=1', '-e', 'JOURNAL_PAPER_DIR=/scans',
                     '--mount', f'type=bind,source={WEB},target=/state', *templates, '-e', 'JOURNAL_MODE=' + mode, *ports, image)
     wait_ready(mode)
     return ident
@@ -173,6 +177,10 @@ def verify_gateway():
         ('http', HEALTH, 403),
         ('https', HEALTH, 200),
         ('https', '/interface/get_journal', 401),
+        ('https', '/interface/papers', 401),
+        ('https', '/mediafiles/probe.jpg', 401),
+        ('https', '/interface/backup', 404),
+        ('https', '/admin/', 404),
     ):
         connection = http.client.HTTPConnection(HOST, 8088, timeout=HTTP_TIMEOUT)
         try:

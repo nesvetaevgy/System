@@ -13,6 +13,7 @@ class LauncherTests(unittest.TestCase):
         root = Path(self.enterContext(TemporaryDirectory()))
         for name in ('db.sqlite3', '.journal-password', '.django-secret-key'):
             (root / name).touch()
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(root)))
         self.enterContext(patch.object(launcher, 'WEB', root))
         self.enterContext(patch.object(launcher, 'ROOT', root / 'Journal'))
         (root / 'Школа' / 'Рабочие программы').mkdir(parents=True)
@@ -46,6 +47,7 @@ class LauncherTests(unittest.TestCase):
         build.assert_called_once_with('main')
         args = self.command.call_args.args
         self.assertIn('JOURNAL_MODE=dev', args)
+        self.assertIn('JOURNAL_SCANNER=1', args)
         self.assertIn('127.0.0.1:80:80', args)
         self.assertNotIn('127.0.0.1:8088:8088', args)
         self.assertTrue(any(arg.endswith('target=/programs,readonly') for arg in args))
@@ -89,6 +91,9 @@ class LauncherTests(unittest.TestCase):
         launcher.start_services('main')
         self.reader.assert_not_called()
         args = self.command.call_args.args
+        self.assertIn('JOURNAL_SCANNER=1', args)
+        self.assertIn('JOURNAL_PAPER_DIR=/scans', args)
+        self.assertTrue(any(arg.endswith('target=/scans') for arg in args))
         self.assertFalse(any('target=/programs' in arg for arg in args))
         self.assertEqual([x for x in args if x.startswith('127.')], ['127.0.0.1:8088:8088'])
         verify.assert_called_once()
@@ -158,10 +163,10 @@ class LauncherTests(unittest.TestCase):
         return response
 
     def test_gateway_checks_https_and_anonymous_access(self):
-        self.connection.getresponse.side_effect = [self.gateway_response(s) for s in (403, 200, 401)]
+        self.connection.getresponse.side_effect = [self.gateway_response(s) for s in (403, 200, 401, 401, 401, 404, 404)]
         verify_gateway()
-        self.assertEqual(self.connection.request.call_count, 3)
-        self.assertEqual(self.connection.close.call_count, 3)
+        self.assertEqual(self.connection.request.call_count, 7)
+        self.assertEqual(self.connection.close.call_count, 7)
 
     def test_gateway_refuses_unprotected_api(self):
         self.connection.getresponse.side_effect = [self.gateway_response(s) for s in (403, 200, 200)]

@@ -4,6 +4,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 import os
+from pathlib import Path
 import re
 import secrets
 import shutil
@@ -30,9 +31,13 @@ jobs = set()
 
 
 def enabled(request):
-    return (os.getenv('JOURNAL_MODE') == 'dev' and os.getenv('JOURNAL_SCANNER') == '1'
-            and not request.public_journal and request.journal_token
-            and request.headers.get('X-Journal-Gateway') == 'local')
+    if os.getenv('JOURNAL_SCANNER') != '1' or not request.journal_token or settings.DEBUG:
+        return False
+    gateway = request.headers.get('X-Journal-Gateway')
+    if request.public_journal:
+        # web.access already verified host, origin and the signed public session.
+        return os.getenv('JOURNAL_MODE') == 'main' and gateway == 'public' and request.is_secure()
+    return os.getenv('JOURNAL_MODE') == 'dev' and gateway == 'local'
 
 
 def check(condition, message='Обновите список и повторите действие.'):
@@ -200,7 +205,7 @@ def dispatch(request):
     graph = lesson.graphs_pk.filter(pk=int(p['graph'])).first()
     check(graph and graph.lesson_set.count() == 1)
     roster = present(lesson)
-    root = settings.STATE_DIR / 'paper' / f'{lesson.pk}-{graph.pk}'
+    root = Path(os.getenv('JOURNAL_PAPER_DIR', settings.STATE_DIR / 'paper')) / f'{lesson.pk}-{graph.pk}'
     root.mkdir(exist_ok=True, parents=True)
     state = load(root)
     device = pairing(request, root, action)
@@ -313,5 +318,5 @@ def dispatch(request):
     response = JsonResponse(dict(state, roster=roster, connected=bool(cache.get('paper-online'))))
     if action == 'pair':
         response.set_signed_cookie('paper_device', device, salt=request.journal_salt, max_age=2592000,
-                                   httponly=True, samesite='Strict')
+                                   secure=request.public_journal, httponly=True, samesite='Strict')
     return response

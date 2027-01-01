@@ -132,3 +132,4 @@ node_modules/
 !/proxy/conf/
 /proxy/conf/*
 !/proxy/conf/nginx.conf
+/backend/paper/

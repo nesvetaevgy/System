@@ -11,6 +11,7 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 RUN apt-get update && apt-get install -y --no-install-recommends nginx fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 ENV PYTHONDONTWRITEBYTECODE=1 JOURNAL_STATE=/state
+RUN pip install --no-cache-dir opencv-python-headless==4.13.0.92 numpy==2.4.2 qrcode==8.2
 COPY backend/ ./
 COPY proxy/conf/nginx.conf /app/nginx.conf
 COPY devops/container.py /app/container.py

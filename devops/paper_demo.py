@@ -49,12 +49,7 @@ def launch(base, password, rebuild=True):
     run.require_branch('dev')
     if rebuild:
         run.build('dev')
-    if not run.command('docker', 'images', '-q', 'journal-paper-vision'):
-        docker('build', '-t', 'journal-paper-vision', '-', input=Path(__file__).with_name('Papers.Dockerfile').read_bytes())
-    docker('build', '-t', NAME, '-', input=b"""FROM journal-paper-vision
-WORKDIR /app/backend
-COPY --from=school-journal:dev /app/ /app/
-""")
+    docker('tag', 'school-journal:dev', NAME)
     base.mkdir(exist_ok=False)
     (base / '.django-secret-key').write_text(secrets.token_urlsafe(64))
     mount = f'type=bind,source={base},target=/state'
