@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
 import { File as Attachment, Lesson } from '../../types'
 import { useJournal } from '../../useJournal'
@@ -147,6 +147,15 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const lastArchive = useRef(0)
     const reading = useRef(false)
     const [started, start] = useState(!!code)
+    const camera = useRef<HTMLInputElement>(null)
+    const mobile = window.matchMedia('(pointer: coarse), (max-width: 760px)').matches ||
+        /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
+    function begin() {
+        if (!mobile) return start(true)
+        // Keep the native camera picker inside the tap's user activation on iOS.
+        flushSync(() => start(true))
+        camera.current?.click()
+    }
     const title = allGraphs[graph]?.label
     const date = allLessons.find(l => l.pk === lesson)?.fields.date.toLocaleDateString('ru')
     const request = (action: string, data: Params = {}) => form(lesson, graph, action, { ...data, version: String(version.current) })
@@ -200,7 +209,8 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     poll.current = send
     useEffect(() => {
         dialog.current?.showModal()
-        poll.current(code ? 'pair' : 'status', { code: code || '' })
+        if (code) poll.current('pair', { code })
+        else poll.current('status')
         const timer = window.setInterval(() => {
             if (!active.current && !document.hidden) poll.current('status')
         }, 4000)
@@ -233,16 +243,16 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
             <b>{title} · {date}</b>
             <p role="status">{notice}</p>
             {s && <>
-                <p>Телефон · {s.connected ? 'Подключён' : 'Не подключён'} · Работ {works.length} · Снимков {pages.length}</p>
+                <p>{!mobile && <>Телефон · {s.connected ? 'Подключён' : 'Не подключён'} · </>}Работ {works.length} · Снимков {pages.length}</p>
                 <progress max={Object.keys(s.roster).length || 1} value={works.filter(([id, w]) => id !== current && w.pages.length).length} />
-                <details><summary>Сопряжение телефона</summary>
+                {!mobile && <details><summary>Сопряжение телефона</summary>
                     <p>Откройте QR на телефоне через локальное подключение к тому же порту и войдите в Журнал. Код действует 2 минуты.</p>
                     <button onClick={() => binary('qr').then(b => setQR(URL.createObjectURL(b))).catch(() => notify('Не удалось получить код.'))}>Показать QR</button>
                     <button onClick={() => send('unpair')}>Отвязать</button>
                     {qr && <img src={qr} alt="QR для телефона" />}
-                </details>
+                </details>}
                 <fieldset disabled={busy}>
-                    {!archived && !started && !current && !s.paused && <button onClick={() => start(true)}>Начать</button>}
+                    {!archived && !started && !current && !s.paused && <button onClick={begin}>Начать</button>}
                     {!archived && (started || current || s.paused) && <button onClick={() => {
                         start(true)
                         send(s.paused ? 'resume' : 'pause')
@@ -250,7 +260,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                     {!archived && !s.paused && (started || current) && !view && <>
                         <h3>{current ? 'Работа ученика · ' + s.roster[current] : 'Идентификатор ученика'}</h3>
                         <label className="paper-shot">Снять {current ? 'страницу' : 'идентификатор'}
-                            <input type="file" accept="image/*" capture="environment" onChange={e => {
+                            <input ref={camera} type="file" accept="image/*" capture="environment" onChange={e => {
                                 if (e.target.files?.[0]) photo(e.target.files[0])
                                 e.target.value = ''
                             }} />

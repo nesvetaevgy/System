@@ -9,7 +9,7 @@ from paper_demo import NAME, ORIGIN, launch
 def check(password):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome')
-        page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, service_workers='block')
+        page = browser.new_page(**pw.devices['Pixel 7'], service_workers='block')
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
         page.set_default_timeout(7000)
         page.on('pageerror', lambda e: print('js', str(e)[:120]))
@@ -20,7 +20,9 @@ def check(password):
         page.get_by_label('Режим обучения').click()
         page.get_by_text('Проверить работы', exact=True).click()
         dlg = page.locator('dialog.papers')
-        expect(dlg.get_by_text('Сопряжение телефона')).to_be_visible()
+        expect(dlg.get_by_text('Начать')).to_be_visible()
+        expect(dlg.get_by_text('Сопряжение телефона')).to_have_count(0)
+        expect(dlg.get_by_text('Не подключён', exact=False)).to_have_count(0)
         from PIL import Image, ImageDraw, ImageFont
         from io import BytesIO
         from zipfile import ZipFile
@@ -53,8 +55,15 @@ def check(password):
             expect(dlg.locator('summary').last).to_contain_text('Проверен')
         if dlg.get_by_text('Удалить снимки и сбросить сессию').count():
             raise RuntimeError('Expected an empty pilot')
-        if dlg.get_by_text('Начать').count():
-            click('Начать')
+        for attempt in range(2):
+            if attempt:
+                click('Завершить')
+                page.get_by_text('Проверить работы', exact=True).click()
+            with page.expect_file_chooser() as picker:
+                click('Начать')
+            assert picker.value.element.get_attribute('capture') == 'environment'
+            expect(dlg.get_by_text('Идентификатор ученика')).to_be_visible()
+            expect(dlg.get_by_text('Загрузить фото')).to_be_visible()
         assert 'Отсутствует' not in dlg.inner_text()
         upload('Пример Тест')
         expect(dlg.locator('select')).to_have_value('1', timeout=15000)
@@ -110,6 +119,14 @@ def check(password):
         with ZipFile(down.value.path()) as z:
             assert len(z.namelist()) == 3 and (not any(('Пример' in z.read(n).decode() for n in z.namelist())))
         print('Paper pilot OK')
+        page = browser.new_page(viewport={'width': 1280, 'height': 820}, service_workers='block')
+        page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
+        page.goto(ORIGIN)
+        page.locator('#password').fill(password)
+        page.locator('button[type=submit]').click()
+        enter()
+        dlg = page.locator('dialog.papers')
+        expect(dlg.get_by_text('Сопряжение телефона')).to_be_visible()
         dlg.locator('summary').first.click()
         dlg.get_by_text('Показать QR').click()
         qr = dlg.locator('img[alt="QR для телефона"]')
@@ -126,7 +143,8 @@ def check(password):
         other.locator('#password').fill(password)
         other.locator('button[type=submit]').click()
         expect(other.locator('.papers')).to_be_visible()
-        expect(other.get_by_text('Телефон · Подключён', exact=False)).to_be_visible()
+        expect(other.locator('.papers progress')).to_be_visible()
+        expect(other.get_by_text('Сопряжение телефона')).to_have_count(0)
         dlg.get_by_text('Обновить', exact=True).click()
         expect(dlg.get_by_text('Телефон · Подключён', exact=False)).to_be_visible()
         dlg.get_by_text('Отвязать', exact=True).click()

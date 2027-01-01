@@ -71,9 +71,13 @@ COPY --from=school-journal:dev /app/ /app/
             if response.status == 200 and response.getheader('X-Journal-Proxy') == 'local-v1' and response.read() == b'journal-ready':
                 return ident
         except (OSError, http.client.HTTPException):
-            time.sleep(1)
+            pass
         finally:
             c.close()
+        # nginx may return 502 briefly while Django starts.
+        time.sleep(1)
+    docker('stop', ident)
+    docker('rm', ident)
     raise RuntimeError('Сканер не запустился.')
 
 
