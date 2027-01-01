@@ -17,8 +17,9 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
-from reportlab.pdfgen.canvas import Canvas
-from reportlab.lib.utils import ImageReader
+from docx import Document
+from docx.shared import Mm, Pt
+from PIL import Image
 
 from data.models import File, Lesson, Score, Student
 from data.services import LESSON_MARKS, records
@@ -76,7 +77,7 @@ def process(root, key, generation, points, rotation):
         except Exception:
             original = paper_vision.decode((root / key).read_bytes())
             photo = paper_vision.jpeg(original)
-            result = dict(problems=['Сохранён полный кадр без распознавания'], lines=[], automatic=True,
+            result = dict(problems=['Сохранён полный кадр'], automatic=True,
                           rotation=0, orientation=True, points=[[0, 0], [1, 0], [1, 1], [0, 1]],
                           size=list(original.shape[1::-1]))
         with lock:
@@ -96,81 +97,59 @@ def process(root, key, generation, points, rotation):
 
 
 def resume(root, state):
-    # Earlier versions skipped OCR on edge-to-edge photos. Retry these drafts once.
-    changed = False
     for work in state['works'].values():
         for page in work['pages']:
-            if (not state['files'] and not page['busy'] and page['problems']
-                    and not page.get('automatic') and not page.get('reviewed')):
-                page.update(busy=True, generation=secrets.token_hex(8), points=None, rotation=None)
-                changed = True
             job = (root, page['id'], page['generation'])
             if page['busy'] and job not in jobs:
                 jobs.add(job)
                 worker.submit(process, *job, page.get('points'), page.get('rotation'))
-    if changed:
-        save(root, state)
 
 
-def build_zip(root, state, roster, anonymous=False):
-    out = BytesIO()
-    results = {}
-    index = {}
-    with ZipFile(out, 'w', ZIP_DEFLATED) as archive:
-        for student, work in state['works'].items():
-            key = work['id']
-            check(student in roster and work['pages'], 'Сверьте присутствие и страницы работ.')
-            index[key] = roster[student]
-            pdf = BytesIO()
-            canvas = Canvas(pdf, invariant=1)
-            pages = []
+def exports(root, state):
+    output = BytesIO()
+    document = Document()
+    section = document.sections[0]
+    section.page_width, section.page_height = Mm(210), Mm(297)
+    section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = Mm(12)
+    first = True
+    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+        for student, work in sorted(state['works'].items(), key=lambda item: int(item[0])):
+            folder = f'student-{int(student)}'
             for i, page in enumerate(work['pages'], 1):
                 check(not page['busy'], 'Ещё идёт обработка страниц.')
-                if anonymous:
-                    lines = [dict(number=line['number'], answer=line['answer'], uncertain=line['uncertain'])
-                             for line in page['lines'] if line['number'] and
-                             re.fullmatch(r'[\d\s+*/=().,^%:<>−-]{1,120}', line['answer'])]
-                else:
-                    lines = page['lines']
-                    path = root / (page['id'] + '.jpg')
-                    results[f'{key}-{i:03d}.jpg'] = path
-                    scan = ImageReader(str(path))
-                    width, height = scan.getSize()
-                    scale = 842 / max(width, height)
-                    canvas.setPageSize((width * scale, height * scale))
-                    canvas.drawImage(scan, 0, 0, width * scale, height * scale)
-                    canvas.showPage()
-                pages.append(dict(page=i, lines=lines, warnings=page['problems'],
-                                  orientation_uncertain=bool(page.get('orientation')),
-                                  manual_review=bool(page['problems'] or page.get('orientation'))
-                                  or not lines or len(lines) != len(page['lines'])
-                                  or any(line['uncertain'] for line in lines)))
-            name = f'{key}.json'
-            results[name] = json.dumps(dict(work=key, pages=pages), ensure_ascii=False, indent=2).encode()
-            archive.writestr(f'{key}/{name}', results[name])
-            if not anonymous:
-                canvas.save()
-                results[f'{key}.pdf'] = pdf.getvalue()
-                archive.writestr(f'{key}/{key}.pdf', results[f'{key}.pdf'])
-        check(index, 'Нет работ.')
-        if not anonymous:
-            archive.writestr('Список.json', json.dumps(index, ensure_ascii=False, indent=2))
+                photo = (root / (page['id'] + '.jpg')).read_bytes()
+                archive.writestr(f'{folder}/{i:03}.jpg', photo)
+                heading = document.add_paragraph(f'{folder} · Стр. {i}')
+                heading.paragraph_format.page_break_before = not first
+                first = False
+                heading.paragraph_format.space_after = Pt(4)
+                with Image.open(BytesIO(photo)) as image:
+                    scale = min(Mm(185) / image.width, Mm(255) / image.height)
+                    picture = document.add_paragraph()
+                    picture.alignment = 1
+                    picture.paragraph_format.space_after = Pt(0)
+                    picture.paragraph_format.line_spacing = 1.0
+                    picture.add_run().add_picture(BytesIO(photo), int(image.width*scale), int(image.height*scale))
+        check(len(document.inline_shapes), 'Нет снимков.')
         if state['keys']:
             archive.writestr('Критерии.txt', state['keys'])
-    return out.getvalue(), results
+    word = BytesIO()
+    document.save(word)
+    return {'zip': output.getvalue(), 'docx': word.getvalue()}
 
 
-def attach(root, state, lesson, graph, roster):
-    content, results = build_zip(root, state, roster)
+def attach(root, state, lesson, graph):
     created = []
+    materials = exports(root, state)
     try:
         with transaction.atomic():
-            for owner, name, data in [(lesson, f'Работы-{lesson.pk}-{graph.pk}.zip', content),
-                                      *((graph, n, v) for n, v in results.items())]:
-                attachment = File.objects.create(file=ContentFile(data if isinstance(data, bytes) else data.read_bytes(), name=name))
+            for extension, data in materials.items():
+                name = f'Работы-{lesson.pk}-{graph.pk}.{extension}'
+                attachment = File.objects.create(file=ContentFile(data, name=name))
                 created.append(attachment)
-                owner.files_pk.add(attachment)
+                graph.files_pk.add(attachment)
             state['files'] = records(created)
+            state['photos'] = True
     except Exception:
         for f in created:
             f.file.delete(save=False)
@@ -232,10 +211,6 @@ def dispatch(request):
         raw = p.get('raw') == '1'
         data = (root / (page['id'] + ('' if raw else '.jpg'))).read_bytes()
         return HttpResponse(paper_vision.jpeg(paper_vision.decode(data)) if raw else data, content_type='image/jpeg')
-    if action == 'export':
-        check(state['files'])
-        content, _ = build_zip(root, state, roster, True)
-        return HttpResponse(content, content_type='application/zip')
     if action == 'upload':
         photo = request.FILES['photo']
         check(photo.size <= 16*1024*1024, 'Снимок больше 16 МБ.')
@@ -288,8 +263,8 @@ def dispatch(request):
             check(shutil.disk_usage(root).free > len(data) + 64 * 1024**2, 'Недостаточно места для снимка.')
             pages = works[student]['pages']
             (root / key).write_bytes(data)
-            pages.append(dict(id=key, busy=True, generation=secrets.token_hex(8), lines=[], problems=[]))
-        elif action in ('delete', 'adjust', 'review', 'up'):
+            pages.append(dict(id=key, busy=True, generation=secrets.token_hex(8), problems=[]))
+        elif action in ('delete', 'adjust', 'up'):
             work, page = locate(state, p['page'])
             pages = work['pages']
             if action == 'delete':
@@ -308,20 +283,7 @@ def dispatch(request):
                 turn = int(p['rotation'])
                 check(turn in range(4) and len(points) == 4)
                 paper_vision.rectify(paper_vision.decode((root / page['id']).read_bytes()), points)
-                page.update(points=points, rotation=turn, reviewed=False, busy=True, generation=secrets.token_hex(8))
-            else:
-                check(not page['busy'])
-                text = p['text'].strip()
-                check(len(text) <= 16000)
-                if text != '\n'.join(line['text'] for line in page['lines']):
-                    lines = []
-                    for s in text.splitlines():
-                        m = re.match(r'^(\d{1,3})[.):]\s*(.+)', s)
-                        lines.append(dict(text=s, number=m[1] if m else '', answer=m[2] if m else '',
-                                          uncertain=not m, manual=True))
-                    page.setdefault('original', page['lines'])
-                    page['lines'] = lines
-                page['reviewed'] = True
+                page.update(points=points, rotation=turn, busy=True, generation=secrets.token_hex(8))
         elif action == 'archive':
             check(not state['current'] and set(roster) == set(works) | set(state['skipped']),
                   'Завершите работы или пропустите оставшихся.')
@@ -329,7 +291,7 @@ def dispatch(request):
             check(not any(name.casefold() in p['keys'].casefold() for name in roster.values()),
                   'Уберите имена учеников из критериев.')
             state['keys'] = p['keys']
-            attach(root, state, lesson, graph, roster)
+            attach(root, state, lesson, graph)
         elif action == 'clear':
             state = dict(version=state['version'], current='', works={}, skipped=[], paused=False, files=[], keys='')
         elif action in ('pause', 'resume'):
@@ -343,6 +305,11 @@ def dispatch(request):
                 if re.fullmatch(r'[a-f0-9]{64}(\.jpg)?', file.name) and (action == 'clear' or file.stem == page['id']):
                     file.unlink(missing_ok=True)
     resume(root, state)
+    # Keep historical annotations on disk only.
+    for work in state['works'].values():
+        for page in work['pages']:
+            for field in ('lines', 'original', 'reviewed'):
+                page.pop(field, None)
     response = JsonResponse(dict(state, roster=roster, connected=bool(cache.get('paper-online'))))
     if action == 'pair':
         response.set_signed_cookie('paper_device', device, salt=request.journal_salt, max_age=2592000,

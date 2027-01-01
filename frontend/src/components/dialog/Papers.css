@@ -37,6 +37,10 @@ dialog.papers {
 .paper-preview :is(polygon, rect) { stroke: blue; fill: #0099ff24; vector-effect: non-scaling-stroke; stroke-width: 2; }
 .papers .paper-preview button { position: absolute; transform: translate(-50%, -50%); touch-action: none; margin: 0; color: white; background: navy; }
 
+.paper-body fieldset { display: flex; flex-direction: column; }
+.paper-body fieldset > button { align-self: center; }
+.paper-options { order: 1; }
+.paper-actions { order: 2; display: flex; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .papers .paper-list {
     list-style: none; padding: 3px; max-height: 32dvh; overflow: auto;
     background: white; box-shadow: var(--inset); margin: 6px 0 12px;

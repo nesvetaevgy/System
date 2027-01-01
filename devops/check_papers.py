@@ -1,5 +1,7 @@
 """End-to-end test. Always create a fresh container and synthetic journal."""
-import json
+from io import BytesIO
+from docx import Document
+from PIL import Image
 import secrets
 from zipfile import ZipFile
 import subprocess
@@ -71,10 +73,10 @@ def check(password):
             page.get_by_label('Режим обучения').click()
             page.get_by_text('Проверить работы', exact=True).click()
 
-        def shoot(number):
+        def shoot(number, seed=None):
             expect(dlg.get_by_text(f'Стр. {number}', exact=True)).to_be_visible()
             expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
-            page.evaluate('(n) => window.drawSheet(n)', number)
+            page.evaluate('(n) => window.drawSheet(n)', seed or number)
             click('Снять страницу')
             expect(dlg.get_by_text(f'Стр. {number + 1}', exact=True)).to_be_visible(timeout=12000)
 
@@ -105,6 +107,10 @@ def check(password):
         expect(dlg.get_by_text('Нужно проверить')).to_be_visible()
         click('Начать')
         expect(dlg.locator('select')).to_have_value('1')
+        assert dlg.locator('.paper-actions').evaluate("""el => {
+            const [a,b] = [...el.children].map(n=>n.getBoundingClientRect())
+            return Math.abs(a.left + b.right - innerWidth) < 16 && b.bottom <= innerHeight
+        }""")
         click('Сканировать')
         expect(dlg.get_by_text('Стр. 1')).to_be_visible()
         for width, height in [(320, 568), (844, 390), (390, 844)]:
@@ -130,6 +136,10 @@ def check(password):
         click('Пропустить')
         expect(dlg.locator('select')).to_have_value('2')
         page.evaluate('window.deny=true')
+        assert dlg.locator('.paper-actions').evaluate("""el => {
+            const [a,b] = [...el.children].map(n=>n.getBoundingClientRect())
+            return Math.abs(a.left + b.right - innerWidth) < 16 && b.bottom <= innerHeight
+        }""")
         click('Сканировать')
         expect(dlg.get_by_role('status')).to_contain_text('Нет доступа')
         expect(dlg.get_by_text('Загрузить')).to_be_visible()
@@ -144,10 +154,15 @@ def check(password):
         page.context.set_offline(False)
         click('Повторить загрузку')
         expect(dlg.get_by_text('Стр. 2')).to_be_visible()
+        shoot(2, 10)
         click('Закончить')
         expect(dlg.get_by_text('Готово · 2')).to_be_visible()
         assert page.evaluate('window.streams.every(s=>!s.active)')
         expect(dlg.get_by_text('К архиву')).to_be_visible(timeout=90000)
+        click('К архиву')
+        back = dlg.get_by_text('← К списку', exact=True)
+        assert back.evaluate('b=>Math.abs(b.getBoundingClientRect().left+b.offsetWidth/2-innerWidth/2)<10')
+        back.click()
         click('К архиву')
         dlg.get_by_label('Ключи, критерии и шкала без ФИО').fill('1. 123')
         click('Сформировать архив')
@@ -156,26 +171,51 @@ def check(password):
         snapshot = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
         files = snapshot['allFiles']
         graph = snapshot['allGraphs']['1']['files_pk']
-        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['jpg']*3 + ['json']*2 + ['pdf']*2
+        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['docx', 'zip']
         assert not snapshot['allGraphs']['2']['files_pk']
         assert not snapshot['allLessons'][0]['fields']['homework_files_pk']
-        assert len(snapshot['allLessons'][0]['fields']['files_pk']) == 1
+        assert not snapshot['allLessons'][0]['fields']['files_pk']
         with page.expect_download() as down:
             dlg.locator('a').first.click()
         with ZipFile(down.value.path()) as z:
-            assert len(z.namelist()) == 6
-            assert sum((z.read(n).startswith(b'%PDF') for n in z.namelist())) == 2
-            pages = next(items for n in z.namelist() if '/' in n and n.endswith('.json')
-                         if len(items := json.loads(z.read(n))['pages']) == 2)
-            assert pages[1]['manual_review'] and pages[1]['warnings']
-            assert any('123' in row['text'] for row in pages[1]['lines'])
-            assert all(row['uncertain'] for row in pages[1]['lines'])
-            assert 'Пример' in z.read('Список.json').decode()
-        dlg.get_by_label('Проверил ответы и критерии', exact=False).check()
+            assert z.read('Критерии.txt').decode() == '1. 123'
+            names = [n for n in z.namelist() if n.endswith('.jpg')]
+            ids = sorted({n.split('/')[0] for n in names})
+            assert len(ids) == 2 and all(i.startswith('student-') and i[8:].isdigit() for i in ids)
+            assert names == [f'{i}/{n:03}.jpg' for i in ids for n in (1,2)] and len(z.namelist()) == 5
+            photos = [z.read(n) for n in names]
+            assert len(set(photos)) == 4
         with page.expect_download() as down:
-            click('Скачать ответы и ключи')
-        with ZipFile(down.value.path()) as z:
-            assert len(z.namelist()) == 3 and (not any(('Пример' in z.read(n).decode() for n in z.namelist())))
+            dlg.get_by_text('Скачать DOCX', exact=True).click()
+        document = Document(down.value.path())
+        assert len(document.inline_shapes) == 4
+        headings = document.paragraphs[::2]
+        assert [p.text for p in headings] == [f'{i} · Стр. {n}' for i in ids for n in (1,2)]
+        assert all(p.paragraph_format.page_break_before for p in headings[1:])
+        for shape, photo in zip(document.inline_shapes, photos):
+            rid = shape._inline.graphic.graphicData.pic.blipFill.blip.embed
+            assert document.part.related_parts[rid].blob == photo
+            with Image.open(BytesIO(photo)) as im:
+                assert abs(shape.width / shape.height - im.width / im.height) < .001
+                print("scan size OK", im.size, flush=True)
+                assert im.width > 900 and im.height > 1200
+                assert im.convert("L").crop((0,0,im.width,im.height//3)).histogram()[0] > 100
+        office = Path(r'C:\Program Files\LibreOffice\program\soffice.com')
+        if office.exists():
+            from pypdf import PdfReader
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / 'scans.docx'
+                down.value.save_as(source)
+                subprocess.run([str(office), '-env:UserInstallation=' + (Path(tmp)/'profile').as_uri(),
+                                '--headless','--convert-to','pdf','--outdir',tmp,str(source)], check=True, timeout=60)
+                pdf = PdfReader(BytesIO(source.with_suffix('.pdf').read_bytes()))
+                print('DOCX pages OK', len(pdf.pages), flush=True)
+                assert len(pdf.pages) == 4
+                for page_pdf in pdf.pages:
+                    images = [args[0] for args, op in page_pdf.get_contents().operations if op == b'Do']
+                    assert len(images) == 1
+                    assert page_pdf['/Resources']['/XObject'][images[0]]['/Subtype'] == '/Image'
+                print('DOCX render OK')
         print('Paper pilot OK')
         page = browser.new_page(viewport={'width': 1280, 'height': 820}, service_workers='block')
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
@@ -201,7 +241,7 @@ def check(password):
         other.locator('#password').fill(password)
         other.locator('button[type=submit]').click()
         expect(other.locator('.papers')).to_be_visible()
-        expect(other.get_by_text('Архив сохранён в файлах занятия')).to_be_visible()
+        expect(other.get_by_text('ZIP и DOCX сохранены в графе')).to_be_visible()
         expect(other.get_by_text('Сопряжение телефона')).to_have_count(0)
         dlg.locator('summary').filter(has_text='Сессия').click()
         dlg.get_by_text('Обновить', exact=True).click()

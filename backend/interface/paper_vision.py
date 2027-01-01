@@ -1,9 +1,5 @@
 """Local adapters for photographed answer sheets. No network or student lookup."""
-import csv
 import io
-import os
-import re
-import subprocess
 
 import cv2 as cv
 import numpy as np
@@ -69,38 +65,30 @@ def quality(scan):
     return warnings
 
 
-def text_lines(image):
-    """Tesseract word boxes in the same coordinates as the displayed image."""
-    proc = subprocess.run(['tesseract', 'stdin', 'stdout', '-l', 'rus+eng', '--psm', '6', 'tsv'],
-                          input=jpeg(image), capture_output=True, timeout=18, check=True,
-                          env=dict(os.environ, OMP_THREAD_LIMIT='1'))
-    groups = {}
-    for row in csv.DictReader(io.StringIO(proc.stdout.decode()), delimiter='\t', quoting=csv.QUOTE_NONE):
-        if not row['text'] or row['level'] != '5':
-            continue
-        key = tuple(row[k] for k in ('block_num', 'par_num', 'line_num'))
-        groups.setdefault(key, []).append(row)
-    for words in groups.values():
-        left = min(int(w['left']) for w in words)
-        top = min(int(w['top']) for w in words)
-        right = max(int(w['left']) + int(w['width']) for w in words)
-        bottom = max(int(w['top']) + int(w['height']) for w in words)
-        text = ' '.join(w['text'] for w in words)
-        match = re.match(r'^(?:№|[Зз]адание)?\s*(\d{1,3})\s*[.):\-]\s*(.*)', text)
-        confidence = round(min(float(w['conf']) for w in words))
-        yield dict(text=text, number=match[1] if match else '', answer=match[2] if match else '',
-                   confidence=confidence, uncertain=confidence < 85 or not match,
-                   box=[left, top, right, bottom])
-
-
 def orient(scan):
-    factor = min(1, 1050 / max(scan.shape[:2]))
-    preview = cv.resize(scan, None, fx=factor, fy=factor, interpolation=cv.INTER_AREA)
-    def score(turn):
-        return sum(len(r['text']) * max(0, r['confidence'] - 40)
-                   for r in text_lines(np.rot90(preview, -turn)))
-    ranks = sorted(((score(t), t) for t in range(4)), reverse=True)
-    if ranks[0][0] < 120 or ranks[0][0] <= 1.15 * ranks[1][0]:
+    """Estimate writing direction from aligned line starts, without reading glyphs."""
+    scale = min(1, 960 / max(scan.shape[:2]))
+    gray = cv.resize(cv.cvtColor(scan, cv.COLOR_BGR2GRAY), None, fx=scale, fy=scale, interpolation=cv.INTER_AREA)
+    mask = cv.adaptiveThreshold(gray, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 31, 14)
+    margin = max(2, min(mask.shape) // 40)
+    mask = mask[margin:-margin, margin:-margin]
+
+    def alignment(ink):
+        h, w = ink.shape
+        rows = np.count_nonzero(ink, axis=1) > w * .018
+        rows = cv.morphologyEx(rows.astype(np.uint8), cv.MORPH_CLOSE, np.ones((5, 1), np.uint8)).ravel().astype(bool)
+        edges = np.flatnonzero(np.diff(np.r_[False, rows, False]))
+        starts = []
+        for a, b in edges.reshape(-1, 2):
+            if 4 <= b-a <= h * .12:
+                xs = np.flatnonzero(ink[a:b].any(axis=0))
+                if xs[-1]-xs[0] > max(2*(b-a), w*.09) and np.diff(xs).max(initial=0) < 1.6*(b-a):
+                    starts.append(xs[0] / w)
+        # Prefer several left-aligned lines with a small leading margin.
+        return max((sum(abs(x-y) < .035 for y in starts) * (1-x) for x in starts), default=0)
+
+    ranks = sorted(((alignment(np.rot90(mask, -t)), t) for t in range(4)), reverse=True)
+    if ranks[0][0] < 2 or ranks[0][0] <= 1.2 * ranks[1][0]:
         return 0, True
     return ranks[0][1], False
 
@@ -109,6 +97,12 @@ def process(data, bounds=None, rotation=None):
     image = decode(data)
     try:
         points = bounds or corners(image)
+        if not bounds:
+            pts = np.asarray(points)
+            # Leave a safety margin. An edge running off-frame is not a safe crop.
+            if pts.min() < .005 or pts.max() > .995 or cv.contourArea(pts.astype(np.float32)) < .36:
+                raise ValueError()
+            points = np.clip(pts + .02 * (pts - pts.mean(axis=0)), 0, 1).tolist()
         scan = rectify(image, points)
     except (cv.error, ValueError):
         points = [[0, 0], [1, 0], [1, 1], [0, 1]]
@@ -120,16 +114,8 @@ def process(data, bounds=None, rotation=None):
     if rotation is None:
         try:
             rotation, uncertain = orient(scan)
-        except (OSError, subprocess.SubprocessError, cv.error, ValueError):
+        except (OSError, cv.error, ValueError):
             rotation, uncertain = 0, True
     scan = np.rot90(scan, -rotation).copy()
-    try:
-        lines = list(text_lines(scan))[:200]
-    except (OSError, subprocess.SubprocessError, cv.error, ValueError):
-        problems.append('Ошибка локального распознавания')
-        lines = []
-    if uncertain or problems:
-        for line in lines:
-            line['uncertain'] = True
     return jpeg(scan), dict(points=points, rotation=rotation, problems=problems,
-                            orientation=uncertain, lines=lines, size=list(scan.shape[1::-1]), automatic=True)
+                            orientation=uncertain, size=list(scan.shape[1::-1]), automatic=True)
