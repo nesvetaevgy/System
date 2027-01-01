@@ -1,4 +1,6 @@
 import json
+from io import BytesIO
+from PIL import Image
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -37,8 +39,10 @@ class ScanSessionTests(TestCase):
         return state
 
     def upload(self, version, capture, content):
+        stream = BytesIO()
+        Image.new('RGB', (480, 640), (content[0], content[-1], 0)).save(stream, 'PNG')
         return self.send('upload', student='1', version=version, capture=capture * 32,
-                         photo=SimpleUploadedFile('scan.jpg', content))
+                         photo=SimpleUploadedFile('scan.png', stream.getvalue()))
 
     def test_lost_ack_processing_failure_and_retry(self):
         self.send('bind', student='1')
@@ -49,8 +53,12 @@ class ScanSessionTests(TestCase):
         state = self.send('skip_rest')
         self.assertEqual(state['skipped'], ['2'])
         self.assertEqual(len(state['works']['1']['pages']), 2)
-        with self.assertRaises(ValueError):
-            self.send('archive')
+        self.worker.submit.assert_not_called()
+        self.vision.decode.assert_not_called()
+        self.assertTrue(all(p['deferred'] and not p['busy'] for p in state['works']['1']['pages']))
+        self.assertTrue(self.send('archive')['packing'])
+        self.send('status')
+        self.assertEqual(self.worker.submit.call_count, 2)
         self.vision.process.side_effect = ValueError()
         self.vision.decode.side_effect = OSError()
         for call in self.worker.submit.call_args_list:

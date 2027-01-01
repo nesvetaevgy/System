@@ -9,8 +9,7 @@ import re
 import secrets
 import shutil
 import threading
-import time
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile
 
 from django.conf import settings
 from django.core.cache import cache
@@ -18,8 +17,6 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.http import Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_POST
-from docx import Document
-from docx.shared import Mm, Pt
 from PIL import Image
 
 from . import paper_keys
@@ -95,7 +92,7 @@ def process(root, key, generation, points, rotation):
             if page['generation'] == generation:
                 if photo:
                     (root / (key + '.jpg')).write_bytes(photo)
-                page.update(result, busy=False, failed=False)
+                page.update(result, busy=False, failed=False, deferred=False)
                 save(root, state)
     except Exception:
         with lock:
@@ -116,41 +113,29 @@ def resume(root, state):
     for work in state['works'].values():
         for page in work['pages']:
             job = (root, page['id'], page['generation'])
-            if page['busy'] and job not in jobs:
+            if page['busy'] and not page.get('deferred') and job not in jobs:
                 jobs.add(job)
                 worker.submit(process, *job, page.get('points'), page.get('rotation'))
 
 
+def start_processing(state):
+    pages = [page for work in state['works'].values() for page in work['pages']]
+    check(pages, 'Нет снимков.')
+    check(not any(p.get('failed') for p in pages), 'Повторите обработку страницы.')
+    for page in pages:
+        if page.get('deferred'):
+            page.update(deferred=False, busy=True)
+    state['packing'] = any(p['busy'] for p in pages)
+    return state['packing']
+
+
 def exports(root, state):
     output = BytesIO()
-    document = Document()
-    section = document.sections[0]
-    section.page_width, section.page_height = Mm(210), Mm(297)
-    section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = Mm(12)
-    first = True
-    with ZipFile(output, 'w', ZIP_DEFLATED) as archive:
+    with ZipFile(output, 'w') as archive:
         for student, work in sorted(state['works'].items(), key=lambda item: int(item[0])):
-            folder = f'student-{int(student)}'
             for i, page in enumerate(work['pages'], 1):
-                check(not page.get('failed'), 'Повторите обработку страницы.')
-                check(not page['busy'], 'Ещё идёт обработка страниц.')
-                photo = (root / (page['id'] + '.jpg')).read_bytes()
-                archive.writestr(f'{folder}/{i:03}.jpg', photo)
-                heading = document.add_paragraph(f'{folder} · Стр. {i}')
-                heading.paragraph_format.page_break_before = not first
-                first = False
-                heading.paragraph_format.space_after = Pt(4)
-                with Image.open(BytesIO(photo)) as image:
-                    scale = min(Mm(185) / image.width, Mm(255) / image.height)
-                    picture = document.add_paragraph()
-                    picture.alignment = 1
-                    picture.paragraph_format.space_after = Pt(0)
-                    picture.paragraph_format.line_spacing = 1.0
-                    picture.add_run().add_picture(BytesIO(photo), int(image.width*scale), int(image.height*scale))
-        check(len(document.inline_shapes), 'Нет снимков.')
-    word = BytesIO()
-    document.save(word)
-    return {'zip': output.getvalue(), 'docx': word.getvalue()}
+                archive.write(root / (page['id'] + '.jpg'), f'student-{int(student)}/{i:03}.jpg')
+    return {'zip': output.getvalue()}
 
 
 def save_materials(root, state, lesson, graph, request, action):
@@ -167,7 +152,7 @@ def save_materials(root, state, lesson, graph, request, action):
             elif action == 'keys':
                 paper_keys.update_keys(graph, state, request, created)
             else:
-                paper_keys.finalize(graph, lesson, state, created)
+                paper_keys.finalize(graph, lesson, state)
             state['version'] += 1
             save(root, state)
     except Exception:
@@ -209,7 +194,7 @@ def papers(request):
     try:
         with lock:
             return dispatch(request)
-    except (ValueError, KeyError, IndexError, TypeError, OSError, Lesson.DoesNotExist) as exc:
+    except (ValueError, Image.DecompressionBombError, SyntaxError, KeyError, IndexError, TypeError, OSError, Lesson.DoesNotExist) as exc:
         text = str(exc) if type(exc) is ValueError and str(exc)[:1] in 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ' else 'Проверьте снимок и выбранную графу.'
         return JsonResponse({'error': text}, status=400)
 
@@ -230,14 +215,18 @@ def dispatch(request):
         return device
     if action == 'image':
         _, page = locate(state, p['page'])
-        raw = p.get('raw') == '1'
+        raw = p.get('raw') == '1' or page.get('deferred')
         data = (root / (page['id'] + ('' if raw else '.jpg'))).read_bytes()
         return HttpResponse(paper_vision.jpeg(paper_vision.decode(data)) if raw else data, content_type='image/jpeg')
     if action == 'upload':
         photo = request.FILES['photo']
         check(photo.size <= 16*1024*1024, 'Снимок больше 16 МБ.')
         data = photo.read()
-        paper_vision.decode(data)
+        # Validate image headers only. Keep the exact original for the archive worker.
+        with Image.open(BytesIO(data)) as source:
+            check(source.format in ('JPEG', 'PNG', 'WEBP') and min(source.size) >= 240
+                  and source.width * source.height <= 24000000, 'Нужен снимок JPG, PNG или WebP до 24 Мп.')
+            source.verify()
     works = state['works']
     student = p.get('student', '')
     capture = p.get('capture', '')
@@ -248,6 +237,13 @@ def dispatch(request):
                 check(page['id'] == sha256(data).hexdigest())
                 action = 'status'
                 break
+    operation = p.get('operation')
+    if operation and action in ('bind', 'finish'):
+        check(bool(re.fullmatch('[a-f0-9]{32}', operation)))
+        if state.get('last_operation') == [operation, student, action]:
+            action = 'status'
+        else:
+            state['last_operation'] = [operation, student, action]
     if action not in ('status', 'pair', 'unpair'):
         check(int(p['version']) == state['version'], 'Сессия изменилась. Обновите список.')
         if state['files']:
@@ -276,6 +272,11 @@ def dispatch(request):
             works[student] = works.pop(old)
             if state['current']:
                 state['current'] = student
+        elif action == 'finish':
+            check(state['current'] == student and student in works)
+            if not works[student]['pages']:
+                del works[student]
+            state['current'] = ''
         elif action == 'release':
             old = state['current']
             check(old and old == student and not works[old]['pages'])
@@ -295,11 +296,18 @@ def dispatch(request):
         elif action == 'upload':
             check(student == state['current'] and student in roster)
             key = sha256(data).hexdigest()
-            check(not (root / key).exists(), 'Этот снимок уже загружен.')
+            check(not any(page['id'] == key for work in works.values() for page in work['pages']),
+                  'Этот снимок уже загружен.')
             check(shutil.disk_usage(root).free > len(data) + 64 * 1024**2, 'Недостаточно места для снимка.')
             pages = works[student]['pages']
-            (root / key).write_bytes(data)
-            pages.append(dict(id=key, capture=capture, busy=True, generation=secrets.token_hex(8), problems=[]))
+            temp = root / (key + '.part')
+            with temp.open('wb') as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            temp.replace(root / key)
+            pages.append(dict(id=key, capture=capture, deferred=True, busy=False,
+                              generation=secrets.token_hex(8), problems=[]))
         elif action == 'retry':
             _, page = locate(state, p['page'])
             check(page.get('failed'))
@@ -322,13 +330,16 @@ def dispatch(request):
                 points = json.loads(p['points'])
                 turn = int(p['rotation'])
                 check(turn in range(4) and len(points) == 4)
-                paper_vision.rectify(paper_vision.decode((root / page['id']).read_bytes()), points)
-                page.update(points=points, rotation=turn, busy=True, generation=secrets.token_hex(8))
+                check(all(len(xy) == 2 and all(0 <= v <= 1 for v in xy) for xy in points))
+                page.update(points=points, rotation=turn, deferred=True, busy=False, failed=False, generation=secrets.token_hex(8))
         elif action in ('archive', 'keys', 'finalize'):
             if action == 'archive':
                 check(not state['current'] and set(roster) == set(works) | set(state['skipped']),
                       'Завершите работы или пропустите оставшихся.')
-            save_materials(root, state, lesson, graph, request, action)
+            if action == 'archive' and start_processing(state):
+                action = 'prepare'
+            else:
+                save_materials(root, state, lesson, graph, request, action)
         elif action == 'edit':
             state.update(files=[], finished=False, warnings=[])
             state.pop('combined', None)

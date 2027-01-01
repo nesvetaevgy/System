@@ -7,13 +7,13 @@ import { PaperCamera } from './PaperCamera'
 import './Papers.css'
 
 type Page = {
-    id: string, busy: boolean, failed?: boolean, capture?: string, problems: string[],
+    id: string, busy: boolean, failed?: boolean, deferred?: boolean, capture?: string, problems: string[],
     orientation?: boolean, points?: number[][], size?: number[], rotation: number, generation: string
 }
 type Session = {
     version: number, current: string, roster: Record<string, string>, skipped: string[],
     works: Record<string, { id: string, pages: Page[] }>, files: Attachment[],
-    criteria?: Attachment[], combined?: Attachment, warnings?: string[], finished?: boolean,
+    criteria?: Attachment[], packing?: boolean, finished?: boolean,
     photos?: boolean, paused: boolean, connected: boolean, keys: string
 }
 type Params = Record<string, string | File | File[]>
@@ -64,30 +64,30 @@ function Sheet({ page, index, send, image, archived }: {
 }) {
     const [src, setSrc] = useState('')
     const [edit, setEdit] = useState(false)
-    const [bounds, setBounds] = useState(page.points || [])
-    const [angle, setAngle] = useState(page.rotation)
+    const [bounds, setBounds] = useState(page.points || [[0,0],[1,0],[1,1],[0,1]])
+    const [angle, setAngle] = useState(page.rotation || 0)
 
     const [failed, setFailed] = useState(false)
 
     const reader = useRef(image)
-    const ready = !page.failed && !page.busy && !!page.points
+    const ready = !page.failed && !page.busy && (!!page.points || !!page.deferred)
     useEffect(() => {
         if (!ready) return
         let active = true
         let local = ''
         setSrc('')
-        reader.current({ page: page.id, raw: edit ? '1' : '0' }).then(blob => {
+        reader.current({ page: page.id, raw: edit || page.deferred ? '1' : '0' }).then(blob => {
             if (active) setSrc(local = URL.createObjectURL(blob))
         }).catch(() => setFailed(true))
         return () => { active = false; URL.revokeObjectURL(local) }
-    }, [ready, edit, page.id])
+    }, [ready, edit, page.id, page.deferred])
     return <details className="paper-sheet" open={!page.busy && !archived}>
-        <summary>Лист {index + 1} · {page.busy ? 'Обработка…' : 'Сохранён'}</summary>
+        <summary>Лист {index + 1} · {page.busy ? 'Обработка…' : page.deferred ? 'Оригинал' : 'Сохранён'}</summary>
         {page.problems.map(p => <p role="alert" key={p}>{p}.</p>)}
         {page.failed && <button onClick={() => send('retry', { page: page.id })}>Повторить обработку</button>}
         {failed && <p>Откройте страницу повторно после подключения.</p>}
         {src && <div className="paper-preview">
-            <img src={src} alt={edit ? 'Исходный кадр' : 'Скан'} />
+            <img src={src} alt={edit || page.deferred ? 'Исходный кадр' : 'Скан'} />
             {edit && <svg viewBox="0 0 100 100" preserveAspectRatio="none">
                 <polygon points={bounds.map(([x, y]) => [x * 100, y * 100].join(',')).join(' ')} />
             </svg>}
@@ -102,7 +102,7 @@ function Sheet({ page, index, send, image, archived }: {
                     setBounds(prev => prev.map((v, n) => n === i ? point : v))
                 }}>{i + 1}</button>)}
         </div>}
-        {!page.busy && page.points && <>
+        {ready && <>
             <button onClick={() => setEdit(!edit)}>{edit ? 'К скану' : archived ? 'Исходный кадр' : 'Границы и поворот'}</button>
             {edit && !archived && <>
                 <button onClick={() => setAngle((angle + 1) % 4)}>↻ Поворот · {angle * 90}°</button>
@@ -136,12 +136,16 @@ function Materials({ session: s, stage, change, send, notify, view }: {
                 e.target.value = ''
             }} /></label>
     }
-    const scans = s.files.map(f => link(f, s.photos ? 'Скачать ' + f.fields.file.split('.').pop()?.toUpperCase() : undefined))
+    function fileRow(f: Attachment, i: number, editable = false) {
+        return <div className="paper-file" key={f.pk}>
+            <span>{i + 1}.</span>{link(f)}{editable && upload(f.pk)}
+        </div>
+    }
+    const scans = s.files.filter(f => f.fields.file.toLowerCase().endsWith('.zip')).map(f => link(f, s.photos ? 'Скачать ' + f.fields.file.split('.').pop()?.toUpperCase() : undefined))
     if (stage === 'keys') return <>
         <h3>Ключи и система оценивания</h3>
         <p>Сканы сохранены в графе. Добавьте ключи и шкалу без личных данных. До 15 МБ за раз.</p>
-        <p>В общий DOCX войдут текст UTF-8, изображения и простой текст DOCX. Остальные файлы приложите отдельно.</p>
-        {keys.map((f, i) => <div key={f.pk}>{i + 1}. {link(f)}{upload(f.pk)}</div>)}
+        {keys.map((f, i) => fileRow(f, i, true))}
         {upload()}
         <p>При замене прежний файл останется в графе.</p>
         <div className="paper-actions">
@@ -149,32 +153,55 @@ function Materials({ session: s, stage, change, send, notify, view }: {
             <button className="paper-primary" disabled={!keys.length} onClick={() => send('finalize')}>К проверке →</button>
         </div>
     </>
-    if (stage === 'result' && s.combined) return <>
+    if (stage === 'result' && s.finished) return <>
         <h3>Материалы для проверки</h3>
         <p>Проверьте снимки и ключи на личные данные. Отправка только вручную.</p>
         <textarea readOnly rows={5} value={instruction} />
-        <button onClick={() => navigator.clipboard?.writeText(instruction).then(() => notify('Запрос скопирован.')).catch(() => notify('Скопируйте текст вручную.'))}>Скопировать запрос</button>
+        <button className="paper-primary" onClick={() => navigator.clipboard?.writeText(instruction).then(() => notify('Запрос скопирован.')).catch(() => notify('Скопируйте текст вручную.'))}>Скопировать запрос</button>
         {scans}
         <h3>Ключи и система оценивания</h3>
-        {keys.map(f => link(f))}
-        {s.warnings?.map(w => <p role="alert" key={w}>{w}</p>)}
-        {link(s.combined, 'Скачать общий DOCX')}
+        {keys.map((f, i) => fileRow(f, i))}
         <button onClick={() => change('menu')}>← К сохранениям</button>
     </>
     return <>
         <h3>Сохранённые работы</h3>
-        {s.combined && <button className="paper-primary" onClick={() => change('result')}>Продолжить проверку</button>}
+        {s.finished && <button onClick={() => change('result')}>Продолжить проверку</button>}
         {scans}
-        {s.photos && <button onClick={() => change('keys')}>Ключи и система оценивания</button>}
         <details><summary>Просмотреть страницы</summary>
             {Object.keys(s.works).map(id => <button key={id} onClick={() => view(id)}>{s.roster[id]}</button>)}
         </details>
         <p>Прежние вложения и оценки сохранятся. Новые версии добавятся в графу.</p>
-        <button onClick={() => send('edit')}>Изменить сканы</button>
         <button onClick={() => {
             if (window.confirm('Начать съёмку заново? Старые материалы останутся в файлах графы.')) send('restart')
         }}>Новая сессия</button>
+        {s.photos && <button className="paper-primary paper-keys" onClick={() => change('keys')}>Ключи и система оценивания →</button>}
     </>
+}
+
+type Operation = { action: 'upload' | 'finish' | 'bind', student: string, operation: string, photo?: File }
+
+// Project the ordered outbox onto the last server acknowledgement for immediate navigation.
+function projected(session: Session | undefined, queue: Operation[]) {
+    if (!session || !queue.length) return session
+    const works = { ...session.works }
+    let current = session.current
+    let skipped = session.skipped
+    for (const {action, student, operation} of queue) {
+        const work = works[student] || { id: '', pages: [] }
+        if (action === 'finish') {
+            if (!work.pages.length) delete works[student]
+            current = ''
+        } else {
+            current = student
+            skipped = skipped.filter(id => id !== student)
+            works[student] = work
+            if (action === 'upload' && !work.pages.some(p => p.capture === operation)) {
+                const page = {id: operation, capture: operation, deferred: true, busy: false, problems: [], rotation: 0, generation: ''}
+                works[student] = { ...work, pages: [...work.pages, page] }
+            }
+        }
+    }
+    return { ...session, current, works, skipped }
 }
 
 function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number, close: () => void, code?: string}) {
@@ -188,10 +215,9 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const [notice, notify] = useState('')
     const [busy, wait] = useState(false)
     const active = useRef(false)
-    const queue = useRef<{student: string, photo: File, capture: string}[]>([])
+    const queue = useRef<Operation[]>([])
     const [pending, setPending] = useState(0)
     const [retry, retryPhoto] = useState(false)
-    const [finishing, finishLater] = useState(false)
     const duplicate = useRef(false)
     const version = useRef(0)
     const lastArchive = useRef('')
@@ -221,6 +247,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
             if (data.version < version.current || (quiet && active.current)) return false
             version.current = data.version
             set(data)
+            if (!session && data.packing && !data.files.length) setPacking(true)
             if (action === 'finalize') {
                 setAllLessons(prev => prev.map(l => {
                     if (l.pk !== lesson) return l
@@ -230,7 +257,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                     return { ...l, fields: { ...l.fields, puncts } }
                 }))
             }
-            const saved = [...data.files, ...(data.criteria || []), ...(data.combined ? [data.combined] : [])]
+            const saved = [...data.files, ...(data.criteria || [])]
             const signature = saved.map(f => f.pk).join(',')
             if (data.files.length && lastArchive.current !== signature) {
                 const [zip] = data.files
@@ -244,9 +271,9 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                     Array.from(new Set([...prev[graph].files_pk, ...attachments.map(f => f.pk)])) } }))
             }
             if (!quiet) {
-                select('')
+                if (!params.operation) select('')
                 if (action === 'clear' || (action === 'delete' && !data.works[view])) viewWork('')
-                if (action === 'archive') setStage('keys')
+                if (action === 'archive' && data.files.length) setStage('menu')
                 if (action === 'finalize') setStage('result')
                 if (['restart', 'clear', 'edit'].includes(action)) {
                     start(false)
@@ -259,6 +286,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                 ? error.response.data.error || 'Сканер недоступен.'
                 : 'Связь потеряна. Повторите действие после подключения.'
             if (action === 'upload') duplicate.current = message === 'Этот снимок уже загружен.'
+            if (quiet && packing) setPacking(false)
             if (!quiet || !queue.current.length) notify(message)
             return false
         } finally {
@@ -273,7 +301,10 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
         retryPhoto(false)
         while (queue.current.length) {
             duplicate.current = false
-            if (!await poll.current('upload', queue.current[0]) && !duplicate.current) {
+            const { action, student, operation, photo } = queue.current[0]
+            const params: Params = { student, operation }
+            if (photo) { params.photo = photo; params.capture = operation }
+            if (!await poll.current(action, params) && !duplicate.current) {
                 retryPhoto(true)
                 return
             }
@@ -281,9 +312,9 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
             setPending(queue.current.length)
         }
     }
-    function enqueue(photo: File) {
+    function enqueue(action: Operation['action'], student: string, photo?: File) {
         const capture = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('')
-        queue.current.push({ photo, student: current, capture })
+        queue.current.push({ action, student, photo, operation: capture })
         setPending(queue.current.length)
         if (!retry) void drain()
     }
@@ -304,7 +335,8 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
         return () => window.clearInterval(timer)
     }, [code])
     useEffect(() => () => { if (qr) URL.revokeObjectURL(qr) }, [qr])
-    const s = session
+    const s = projected(session, queue.current)
+    const uploads = queue.current.filter(q => q.photo).length
     const current = s?.current || ''
     const works = Object.entries(s?.works || {})
     const pages = works.flatMap(([, w]) => w.pages)
@@ -319,42 +351,37 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
     const viewed = s?.works[view]
     const allDone = !remaining.length && !current && !!completed.length
     const startScreen = !started && !archived && !completed.length && !s?.skipped.length && !s?.paused && !s?.works[current]?.pages.length
-    async function scan(id: string) {
-        if (current === id || await send('bind', { student: id })) {
-            notify('')
-            viewWork('')
-            setLive(true)
-        }
+    function scan(id: string) {
+        if (current !== id) enqueue('bind', id)
+        if (!retry) notify('')
+        viewWork('')
+        select('')
+        setLive(true)
     }
-    async function finish(review = false) {
-        if (await send(s?.works[current]?.pages.length ? 'next' : 'release', { student: current })) {
-            setLive(false)
-            start(true)
-            viewWork(review ? current : '')
-        }
+    function finish() {
+        setLive(false)
+        start(true)
+        select('')
+        enqueue('finish', current)
     }
     const status = (list: Page[]) => {
         if (list.some(p => p.busy)) return 'Обработка…'
+        if (list.some(p => queue.current.some(q => q.operation === p.capture))) return 'Загрузка…'
         return list.some(p => p.problems.length || p.orientation)
             ? 'Есть неточности' : 'Сохранено'
     }
     const processing = pages.filter(p => p.busy).length
     const failed = pages.filter(p => p.failed)
     useEffect(() => {
-        if (!finishing || pending || busy) return
-        finishLater(false)
-        void poll.current(session?.works[current]?.pages.length ? 'next' : 'release', { student: current })
-    }, [finishing, pending, busy, current, session])
-    useEffect(() => {
-        if (!packing || busy) return
+        if (retry) { setPacking(false); return }
+        if (!packing || busy || pending) return
         if (failed.length || archived) { setPacking(false); return }
         if (processing) {
-            const timer = window.setTimeout(() => poll.current('status'), 500)
-            return () => window.clearTimeout(timer)
+            const timer = window.setInterval(() => poll.current('status'), 650)
+            return () => window.clearInterval(timer)
         }
-        setPacking(false)
-        void poll.current('archive')
-    }, [packing, busy, processing, failed.length, archived, session])
+        void poll.current('archive').then(ok => { if (!ok) setPacking(false) })
+    }, [packing, busy, pending, processing, failed.length, archived, retry])
     const roster = (ids: string[]) => <ul className="paper-list">{ids.map(id => <li key={id}>{s?.roster[id]}</li>)}</ul>
     return createPortal(<dialog className={'papers' + (shooting ? ' is-live' : '')} ref={dialog}
         aria-label="Автоматическая проверка работ" onCancel={e => {
@@ -364,25 +391,25 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                 if (!busy) setLive(false)
             } else close()
         }}>
-        {shooting && s ? <PaperCamera title={heading} student={s.roster[current]} count={shooting.pages.length + queue.current.filter(q => !shooting.pages.some(p => p.capture === q.capture)).length}
-            notice={notice} pending={pending + processing}
-            upload={enqueue} retry={retry ? drain : undefined}
-            finish={() => { setLive(false); finishLater(true) }} /> : <>
+        {shooting && s ? <PaperCamera title={heading} student={s.roster[current]} count={shooting.pages.length}
+            notice={notice} pending={uploads}
+            upload={photo => enqueue('upload', current, photo)} retry={retry ? drain : undefined}
+            finish={finish} /> : <>
             <header>{heading}<button aria-label="Закрыть сканер" disabled={busy || !!pending || packing} onClick={close}>×</button></header>
             <div className="paper-body report-scroll">
                 {notice && <p role="status">{notice}</p>}
                 {!s && <button onClick={() => send('status')}>Обновить</button>}
-                {!!pending && <p>Осталось отправить {pending}</p>}
+                {!!uploads && <p>Осталось отправить {uploads}</p>}
                 {!!processing && <p>Обработка страниц · {processing}</p>}
                 {retry && <button onClick={drain}>Повторить загрузку</button>}
-                {retry && <button onClick={() => {
+                {retry && queue.current[0]?.photo && <button onClick={() => {
                     if (!window.confirm('Пропустить этот несохранённый снимок?')) return
                     queue.current.shift()
                     setPending(queue.current.length)
                     void drain()
                 }}>Пропустить снимок</button>}
-                {s && <fieldset disabled={busy || !!pending || finishing || packing}>
-                    {finishing ? <p>Завершаем работу…</p> : packing ? <p>Готовим архив…</p> : s.paused ? <button onClick={() => { start(true); send('resume') }}>Продолжить</button>
+                {s && <fieldset disabled={(busy && !pending) || packing}>
+                    {packing ? <p>Готовим архив…</p> : s.paused ? <button onClick={() => { start(true); send('resume') }}>Продолжить</button>
                         : viewed ? <>
                             <h3>{s.roster[view]} · {archived && !s.photos ? viewed.id : 'student-' + view}</h3>
                             {viewed.pages.map((page, i) => <Sheet key={page.id + page.generation + page.busy}
@@ -399,7 +426,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                                     }}>Изменить привязку</button>
                                 </details>}
                             </>}
-                            <div className="paper-actions"><button onClick={() => viewWork('')}>← К списку</button></div>
+                            <div className="paper-actions"><button className="paper-primary" onClick={() => viewWork('')}>← К списку</button></div>
                         </> : startScreen ? <>
                             <h3>Нужно проверить</h3>
                             {roster(candidates)}
@@ -409,14 +436,14 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                             {!!completed.length && <>
                                 <h3>Готово · {completed.length}</h3>
                                 <div className="paper-list">{completed.map(([id, w]) =>
-                                    <button key={id} disabled={!!current} onClick={() => viewWork(id)}>
+                                    <button key={id} disabled={!!current || !!pending} onClick={() => viewWork(id)}>
                                         {s.roster[id]} · {w.pages.length} стр. · {status(w.pages)}
                                     </button>)}</div>
                             </>}
                             {current && s.works[current].pages.length > 0 ? <>
                                 <h3>{s.roster[current]} · {s.works[current].pages.length} стр.</h3>
                                 <button className="paper-primary" onClick={() => scan(current)}>Продолжить съёмку</button>
-                                <button onClick={() => finish(true)}>Закончить</button>
+                                <button onClick={finish}>Закончить</button>
                             </> : chosen && <>
                                 <h3>Идентификатор</h3>
                                 <select aria-label="Идентификатор" value={chosen} onChange={e => select(e.target.value)}>
@@ -424,14 +451,14 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                                 </select>
                                 <div className="paper-actions">
                                     <button className="paper-primary" onClick={() => scan(chosen)}>Сканировать</button>
-                                    {!current && remaining.length > 0 && <button onClick={() => send('skip_rest')}>Пропустить остальных</button>}
-                                    {!s.skipped.includes(chosen) && <button onClick={() => send('skip', { student: chosen })}>Пропустить</button>}
+                                    {!current && remaining.length > 0 && <button disabled={!!pending} onClick={() => send('skip_rest')}>Пропустить остальных</button>}
+                                    {!s.skipped.includes(chosen) && <button disabled={!!pending} onClick={() => send('skip', { student: chosen })}>Пропустить</button>}
                                 </div>
                             </>}
                             {failed.map((p, i) => <button key={p.id} onClick={() => send('retry', {page: p.id})}>Повторить обработку · {i + 1}</button>)}
-                            {allDone && !failed.length && <button className="paper-primary" onClick={() => setPacking(true)}>К архиву →</button>}
+                            {allDone && !failed.length && <button className="paper-primary paper-archive" disabled={retry} onClick={() => setPacking(true)}>К архиву →</button>}
                         </>}
-                    {!viewed && <div className="paper-options">
+                    {!viewed && !pending && <div className="paper-options">
                         {!mobile && <details><summary>Сопряжение телефона</summary>
                             <p>Телефон · {s.connected ? 'Подключён' : 'Не подключён'}</p>
                             <button onClick={() => binary('qr').then(b => setQR(URL.createObjectURL(b))).catch(() => notify('Не удалось получить код.'))}>Показать QR</button>
@@ -439,6 +466,7 @@ function Scanner({ lesson, graph, close, code }: {lesson: number, graph: number,
                             {qr && <img src={qr} alt="QR для телефона" />}
                         </details>}
                         <details><summary>Сессия · {pages.length} стр.</summary>
+                            {archived && <button onClick={() => send('edit')}>Изменить сканы</button>}
                             <button onClick={() => send('status')}>Обновить</button>
                             {!archived && !s.paused && <button onClick={() => send('pause')}>Приостановить</button>}
                             {!!(works.length || s.skipped.length) && <button onClick={async () => {

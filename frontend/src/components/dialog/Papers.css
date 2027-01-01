@@ -39,7 +39,7 @@ dialog.papers {
 
 .paper-body fieldset { display: flex; flex-direction: column; }
 .paper-body fieldset > button { align-self: center; }
-.paper-options { order: 1; }
+.paper-options { order: 4; }
 .paper-actions { order: 2; display: flex; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
 .papers .paper-list {
     list-style: none; padding: 3px; max-height: 32dvh; overflow: auto;
@@ -87,3 +87,16 @@ dialog.papers.is-live {
 @media (prefers-reduced-motion: reduce) { .paper-camera i { display: none; } }
 
 .paper-body .paper-shot { align-self: center; text-align: center; }
+
+.papers .paper-archive { order: 3; margin-top: 10px; }
+.papers .paper-keys { margin-top: 14px; }
+.papers .paper-primary:disabled { color: white; opacity: .7; }
+.paper-file {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline;
+    gap: 5px; padding: 6px; margin: 3px 0; background: white; box-shadow: var(--inset);
+}
+.paper-file a { min-width: 0; overflow-wrap: anywhere; padding: 3px 0; }
+@media (max-width: 420px) {
+    .paper-file { grid-template-columns: auto minmax(0, 1fr); }
+    .paper-file .paper-shot { grid-column: 2; justify-self: start; }
+}

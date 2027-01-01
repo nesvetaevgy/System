@@ -5,7 +5,6 @@ from http.cookies import SimpleCookie
 import json
 import time
 from urllib.parse import quote, urlencode
-from docx import Document
 from PIL import Image
 import secrets
 from zipfile import ZipFile
@@ -177,36 +176,66 @@ def check(password):
         click('Закончить')
         expect(dlg.get_by_text('Осталось отправить 2')).to_be_visible()
         assert page.evaluate('window.streams.every(s=>!s.active)')
+        dlg.locator('select').select_option(value='3')
+        click('Сканировать')
+        expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
+        expect(dlg.get_by_text('Стр. 1')).to_be_visible()
+        assert page.evaluate('window.hold')
+        click('Закончить')
         page.context.set_offline(True)
         page.evaluate('window.release()')
         expect(dlg.get_by_role('status')).to_contain_text('Связь потеряна')
         page.context.set_offline(False)
         click('Повторить загрузку')
         expect(dlg.get_by_text('Готово · 2')).to_be_visible(timeout=20000)
+        expect(dlg.locator('.paper-options')).to_be_visible(timeout=20000)
+        click('Пропустить остальных')
         assert page.evaluate('window.sent.length === 3 && window.sent[0] === window.sent[1] && window.sent[1] !== window.sent[2]')
         assert page.evaluate('window.streams.every(s=>!s.active)')
+        expect(dlg.get_by_text('К архиву →')).to_be_enabled(timeout=15000)
+        assert dlg.evaluate('''el => {
+            const top = node => node.getBoundingClientRect().top
+            const button = name => [...el.querySelectorAll('button')].find(x => x.textContent === name)
+            return top(button('Сканировать')) < top(button('К архиву →')) &&
+                top(button('К архиву →')) < top(el.querySelector('.paper-options'))
+        }''')
+        assert subprocess.check_output(['docker','exec',NAME,'python','-c',
+            "from pathlib import Path; print(len(list(Path('/state/paper').rglob('*.jpg'))))"]).strip()==b'0'
         click('К архиву →')
+        expect(dlg.get_by_text('Сохранённые работы')).to_be_visible(timeout=30000)
+        expect(dlg.get_by_text('Изменить сканы')).not_to_be_visible()
+        dlg.locator('summary').filter(has_text='Сессия').click()
+        expect(dlg.get_by_text('Изменить сканы')).to_be_visible()
+        dlg.locator('summary').filter(has_text='Сессия').click()
+        click('Ключи и система оценивания →')
         expect(dlg.get_by_text('Ключи и система оценивания')).to_be_visible(timeout=18000)
         assert not dlg.locator('textarea').count()
         status = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
-        assert len(status['allGraphs']['1']['files_pk']) == 2
+        assert len(status['allGraphs']['1']['files_pk']) == 1
         assert not any(p['title']=='Выставляем оценки' and p['checked'] for p in status['allLessons'][0]['fields']['puncts'])
         dlg.get_by_label('Добавить файлы').set_input_files([
             dict(name='keys.txt', mimeType='text/plain', buffer='1. 999'.encode()),
-            dict(name='scale.txt', mimeType='text/plain', buffer='Шкала 1–5'.encode()),
+            dict(name='long_' * 14 + 'scale.txt', mimeType='text/plain', buffer='Шкала 1–5'.encode()),
             dict(name='extra.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4')])
-        expect(dlg.get_by_text('scale.txt')).to_be_visible()
+        expect(dlg.get_by_text('scale.txt', exact=False)).to_be_visible()
+        for width in (320, 390, 844):
+            page.set_viewport_size(dict(width=width,height=720))
+            assert dlg.locator('.paper-file').nth(1).evaluate('''el => {
+                const link = el.querySelector('a')
+                const range = document.createRange()
+                range.selectNodeContents(link)
+                return Math.abs(el.querySelector('span').getBoundingClientRect().top -
+                    range.getClientRects()[0].top) < 6 && el.scrollWidth <= el.clientWidth
+            }''')
         dlg.get_by_label('Заменить').first.set_input_files(dict(name='correct.txt', mimeType='text/plain', buffer=b'1. 123'))
         expect(dlg.get_by_text('correct.txt')).to_be_visible()
         click('К проверке →')
         expect(dlg.get_by_text('Материалы для проверки')).to_be_visible()
-        expect(dlg.get_by_role('alert')).to_contain_text('extra.pdf')
-        with page.expect_download() as handoff:
-            dlg.get_by_text('Скачать общий DOCX').click()
-        combined = Document(handoff.value.path())
-        text = ' '.join(p.text for p in combined.paragraphs)
-        assert '1. 123' in text and 'Шкала 1–5' in text and '999' not in text and 'Пример' not in text
-        assert len(combined.inline_shapes) == 4
+        assert 'DOCX' not in dlg.inner_text()
+        with page.expect_download() as key:
+            dlg.get_by_text('correct.txt').click()
+        assert key.value.path().read_bytes()==b'1. 123'
+        expect(dlg.get_by_text('Скопировать запрос')).to_be_visible()
         page.reload()
         enter()
         click('Продолжить проверку')
@@ -214,7 +243,7 @@ def check(password):
         snapshot = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
         files = snapshot['allFiles']
         graph = snapshot['allGraphs']['1']['files_pk']
-        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['docx','docx','pdf','txt','txt','txt','zip']
+        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['pdf','txt','txt','txt','zip']
         assert any(p['title']=='Выставляем оценки' and p['checked'] for p in snapshot['allLessons'][0]['fields']['puncts'])
         assert not snapshot['allGraphs']['2']['files_pk']
         assert not snapshot['allLessons'][0]['fields']['homework_files_pk']
@@ -228,37 +257,10 @@ def check(password):
             assert names == [f'{i}/{n:03}.jpg' for i in ids for n in (1,2)] and len(z.namelist()) == 4
             photos = [z.read(n) for n in names]
             assert len(set(photos)) == 4
-        with page.expect_download() as down:
-            dlg.get_by_text('Скачать DOCX', exact=True).click()
-        document = Document(down.value.path())
-        assert len(document.inline_shapes) == 4
-        headings = document.paragraphs[::2]
-        assert [p.text for p in headings] == [f'{i} · Стр. {n}' for i in ids for n in (1,2)]
-        assert all(p.paragraph_format.page_break_before for p in headings[1:])
-        for shape, photo in zip(document.inline_shapes, photos):
-            rid = shape._inline.graphic.graphicData.pic.blipFill.blip.embed
-            assert document.part.related_parts[rid].blob == photo
+        for photo in photos:
             with Image.open(BytesIO(photo)) as im:
-                assert abs(shape.width / shape.height - im.width / im.height) < .001
-                print("scan size OK", im.size, flush=True)
                 assert im.width > 900 and im.height > 1200
                 assert im.convert("L").crop((0,0,im.width,im.height//3)).histogram()[0] > 100
-        office = Path(r'C:\Program Files\LibreOffice\program\soffice.com')
-        if office.exists():
-            from pypdf import PdfReader
-            with tempfile.TemporaryDirectory() as tmp:
-                source = Path(tmp) / 'scans.docx'
-                down.value.save_as(source)
-                subprocess.run([str(office), '-env:UserInstallation=' + (Path(tmp)/'profile').as_uri(),
-                                '--headless','--convert-to','pdf','--outdir',tmp,str(source)], check=True, timeout=60)
-                pdf = PdfReader(BytesIO(source.with_suffix('.pdf').read_bytes()))
-                print('DOCX pages OK', len(pdf.pages), flush=True)
-                assert len(pdf.pages) == 4
-                for page_pdf in pdf.pages:
-                    images = [args[0] for args, op in page_pdf.get_contents().operations if op == b'Do']
-                    assert len(images) == 1
-                    assert page_pdf['/Resources']['/XObject'][images[0]]['/Subtype'] == '/Image'
-                print('DOCX render OK')
         print('Paper pilot OK')
         page = browser.new_page(viewport={'width': 1280, 'height': 820}, service_workers='block')
         page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(ORIGIN + '/') else r.abort())
@@ -346,7 +348,7 @@ def check_gateway(state, password):
         form.update(csrfmiddlewaretoken=cookies['csrftoken'].value)
         request(api, 403, form, origin='https://other.ngrok-free.dev')
         session = json.loads(request(api, 200, form))
-        assert len(session['files']) == 2
+        assert len(session['files']) == 1
         photo = dict(form, action='image', page=session['works']['1']['pages'][0]['id'], raw='1')
         assert request(api, 200, photo).startswith(bytes.fromhex('ffd8'))
         request(api, 401, photo, guest=True)
@@ -361,7 +363,7 @@ def check_gateway(state, password):
         changed = json.loads(request(api, 200, dict(form, action='edit', version=session['version'])))
         assert changed['works'] == session['works'] and not changed['files']
         saved = json.loads(request(api, 200, dict(form, action='archive', version=changed['version'])))
-        assert len(saved['files']) == 2 and saved['criteria'] == session['criteria']
+        assert len(saved['files']) == 1 and saved['criteria'] == session['criteria']
         fresh = json.loads(request(api, 200, dict(form, action='restart', version=saved['version'])))
         assert not fresh['works'] and not fresh['files']
         after = json.loads(request('/interface/get_journal', 200))['result']
