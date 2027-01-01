@@ -2,6 +2,7 @@ import axios from 'axios'
 import { checkSession } from './session'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { PairedScanner } from './components/dialog/Papers'
 import { JournalProvider } from './useJournal'
 import './index.css'
 import './windows98.css'
@@ -18,5 +19,5 @@ const root = ReactDOM.createRoot(
 )
 
 root.render(
-    <JournalProvider><App /></JournalProvider>
+    <JournalProvider><App /><PairedScanner /></JournalProvider>
 )

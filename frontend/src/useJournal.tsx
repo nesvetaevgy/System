@@ -4,6 +4,7 @@ import { Class, Files, Graphs, Lesson, Student, Subject } from './types'
 import { fetchGet } from './utils'
 
 export interface JournalSnapshot {
+    scanner?: boolean
     allSubjects: Subject[]
     allClasses: Class[]
     allStudents: Student[]
@@ -18,6 +19,7 @@ export async function loadJournal() {
 }
 
 function useJournalState() {
+    const [scanner, setScanner] = useState(false)
     const version = useRef(0)
     const [catalog, setCatalog] = useState<
         Pick<JournalSnapshot, 'allSubjects' | 'allClasses' | 'allStudents'>
@@ -33,8 +35,9 @@ function useJournalState() {
 
         function load(attempt: number) {
             loadJournal()
-                .then(({ allLessons, allGraphs, allFiles, allStudents, allSubjects, allClasses }) => {
+                .then(({ allLessons, allGraphs, allFiles, allStudents, allSubjects, allClasses, scanner }) => {
                     if (!active) return
+                    setScanner(!!scanner)
                     setAllLessons(allLessons)
                     setAllGraphs(allGraphs)
                     setAllFiles(allFiles)
@@ -69,6 +72,7 @@ function useJournalState() {
     }, [])
 
     const journal = catalog && {
+        scanner,
         ...catalog,
         replaceCatalog(next: NonNullable<typeof catalog>) {
             version.current++

@@ -8,6 +8,7 @@ import { stepTitle } from './lessonChecklist'
 import { Branch, MakeUp } from './Branch'
 import { halted as stopped } from './lessonChecklist'
 import './Universe.css'
+import { PaperStart } from './Papers'
 
 interface Stop {
     id: string
@@ -40,7 +41,7 @@ const point = (index: number) => positions[index % positions.length]
 export function Universe(props: UniverseProps) {
     const { lesson, steps, hints, toggle } = props
     const { fields } = lesson
-    const { allClasses, allSubjects } = useJournal()
+    const { allClasses, allSubjects, scanner } = useJournal()
     const [expanded, setExpanded] = useState<Record<string, boolean>>({})
     const title = document.getElementById('orbit-title')
     const summary = [
@@ -73,6 +74,7 @@ export function Universe(props: UniverseProps) {
         if (!step.checked && (step.title !== next || halted)) continue
         const title = stepTitle(step.title)
         const detail = title === 'Проводим занятие' ? { content: props.description, symbol: '≡' }
+            : scanner && step.title === 'Выставляем оценки' ? { content: <PaperStart lesson={lesson} />, symbol: '▤' }
             : title === 'Задаем д/з' ? { content: props.homework, symbol: '⌂' } : {}
         stops.push({ ...step, ...detail, title, id: step.title, hint: hints[step.title] })
         if (step.title === 'Отмечаем присутствие') {

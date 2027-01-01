@@ -1,0 +1,38 @@
+.paper-start { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.paper-start .button { padding: 6px; height: auto; white-space: normal; }
+dialog.papers {
+    margin: auto; padding: 4px; border: 0; background: var(--face); box-shadow: var(--raised);
+    width: min(580px, 96vw); height: min(860px, 95dvh); max-height: 95dvh;
+    color: black; font: 14px "Microsoft Sans Serif", Tahoma, sans-serif;
+}
+.papers[open] { display: flex; flex-direction: column; gap: 6px; }
+.papers header, .papers footer { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.papers header { background: linear-gradient(90deg, navy, #1084d0); color: white; font-weight: bold; justify-content: space-between; }
+.papers footer { justify-content: flex-end; }
+.paper-body { overflow: auto; min-height: 0; flex: 1; padding: 10px; overflow-wrap: anywhere; }
+.papers :is(fieldset, details) { border: none; min-width: 0; padding: 0; margin: 8px 0; }
+.papers summary { padding: 9px; background: #eee; cursor: pointer; box-shadow: var(--raised); }
+.papers :is(button, .paper-shot) {
+    display: inline-block; padding: 9px; margin: 3px; white-space: normal; height: auto;
+    color: black; background: var(--face); font: inherit; border: none; box-shadow: var(--raised); cursor: pointer;
+}
+.papers button:active { box-shadow: var(--pressed); }
+.papers button:disabled { color: #656565; }
+.papers input[type=checkbox] {
+    display: inline-block; appearance: auto; width: 18px; height: 18px; vertical-align: middle;
+    margin: 6px 4px; accent-color: navy;
+}
+.papers :is(textarea, select, progress) { width: 100%; padding: 8px; margin: 6px 0; font: inherit; height: auto; }
+.papers textarea { resize: vertical; background: white; box-shadow: var(--pressed); }
+.papers p, .papers h3 { margin: 9px 0; }
+.papers h3 { font-size: 15px; }
+.papers pre { white-space: pre-wrap; background: white; padding: 8px; }
+.papers [role=alert], .papers [role=status] { color: #8a1800; }
+.papers .paper-shot { position: relative; overflow: hidden; vertical-align: middle; }
+.paper-shot input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.paper-shot:focus-within { outline: 1px dotted; }
+.papers img { display: block; max-width: 100%; margin: auto; }
+.paper-preview { position: relative; margin: 22px auto; width: fit-content; max-width: calc(100% - 38px); }
+.paper-preview svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.paper-preview :is(polygon, rect) { stroke: blue; fill: #0099ff24; vector-effect: non-scaling-stroke; stroke-width: 2; }
+.papers .paper-preview button { position: absolute; transform: translate(-50%, -50%); touch-action: none; margin: 0; color: white; background: navy; }

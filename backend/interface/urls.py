@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import views
+from .papers import papers
 from .backup import backup
 from .catalog import catalog_access, change_catalog
 from .dnevnik import dnevnik
@@ -13,6 +14,7 @@ from .performance import performance
 from .yandex import yandex_export
 
 urlpatterns = [
+    path('papers', papers),
     path('backup', backup),
     path('catalog_access', catalog_access),
     path('change_catalog', change_catalog),

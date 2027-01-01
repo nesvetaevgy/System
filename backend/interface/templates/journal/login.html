@@ -58,7 +58,7 @@
 <body>
   <main>
     <h1><img src="{{ icon }}" width="18" height="18" alt="">Вход в журнал</h1>
-    <form method="post" action="/login/">
+    <form method="post">
       {% csrf_token %}
       <img src="{{ icon }}" width="64" height="64" alt="">
       <p>Введите пароль для доступа к электронному журналу.</p>

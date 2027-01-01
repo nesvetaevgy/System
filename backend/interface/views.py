@@ -60,8 +60,12 @@ def upload_view(model, pk_key, relation='files_pk'):
 @never_cache
 @ensure_csrf_cookie
 def get_journal(request):
+    from .papers import enabled
+    data = services.journal()
+    if enabled(request):
+        data['scanner'] = True
     return JsonResponse(
-        {'ok': True, 'result': services.journal()},
+        {'ok': True, 'result': data},
         json_dumps_params={'ensure_ascii': False, 'separators': (',', ':')},
     )
 
