@@ -85,3 +85,5 @@ dialog.papers.is-live {
 }
 @keyframes paper-flash { from { transform: translateY(-50%); } to { transform: translateY(50%); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .paper-camera i { display: none; } }
+
+.paper-body .paper-shot { align-self: center; text-align: center; }

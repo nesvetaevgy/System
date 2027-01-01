@@ -5,9 +5,9 @@ interface CameraProps {
     student: string
     count: number
     notice: string
-    busy: boolean
+    pending: number
     retry?: () => void
-    upload: (image: File) => Promise<boolean>
+    upload: (image: File) => void
     finish: () => void
 }
 
@@ -19,7 +19,7 @@ export function PaperCamera(props: CameraProps) {
     const [saving, save] = useState(false)
     const [visible, show] = useState(!document.hidden)
     const [flash, animate] = useState(0)
-    const locked = props.busy || saving
+    const locked = saving
     useEffect(() => {
         const visibility = () => show(!document.hidden)
         const hide = () => show(false)
@@ -89,7 +89,7 @@ export function PaperCamera(props: CameraProps) {
             context.drawImage(player, 0, 0, canvas.width, canvas.height)
             const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', .95))
             if (!blob) throw Error()
-            await props.upload(new File([blob], 'page.jpg', { type: blob.type }))
+            props.upload(new File([blob], 'page.jpg', { type: blob.type }))
         } catch {
             fail('Кадр не сохранён. Повторите снимок.')
         } finally {
@@ -100,7 +100,7 @@ export function PaperCamera(props: CameraProps) {
     return <section className="paper-camera" aria-label="Съёмка работы">
         <video ref={video} autoPlay muted playsInline aria-label="Видоискатель" />
         {!!flash && <i key={flash} aria-hidden="true" />}
-        <header><div>{props.title}<br />{props.student}</div><strong>Стр. {props.count + 1}</strong></header>
+        <header><div>{props.title}<br />{props.student}{props.pending > 0 && <small> · В очереди {props.pending}</small>}</div><strong>Стр. {props.count + 1}</strong></header>
         <div className="camera-controls">
             {(error || props.notice) && <div role="status">
                 {error || props.notice}

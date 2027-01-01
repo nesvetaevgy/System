@@ -76,6 +76,9 @@ def check(password):
         def enter():
             page.locator('.table-lesson_date').first.click()
             page.get_by_label('Режим обучения').click()
+            node = page.locator('[data-stop="Выставляем оценки"] .orbit-node')
+            if node.get_attribute('aria-expanded') == 'false':
+                node.click()
             page.get_by_text('Проверить работы', exact=True).click()
 
         def shoot(number, seed=None):
@@ -113,8 +116,8 @@ def check(password):
         click('Начать')
         expect(dlg.locator('select')).to_have_value('1')
         assert dlg.locator('.paper-actions').evaluate("""el => {
-            const [a,b] = [...el.children].map(n=>n.getBoundingClientRect())
-            return Math.abs(a.left + b.right - innerWidth) < 16 && b.bottom <= innerHeight
+            const boxes = [...el.children].map(n=>n.getBoundingClientRect())
+            return boxes.every(b=>b.left>=0 && b.right<=innerWidth && b.bottom<=innerHeight)
         }""")
         click('Сканировать')
         expect(dlg.get_by_text('Стр. 1')).to_be_visible()
@@ -127,6 +130,7 @@ def check(password):
         click('Снять страницу')
         expect(dlg.get_by_role('status')).to_contain_text('уже загружен')
         shoot(2)
+        expect(dlg.get_by_text('В очереди', exact=False)).to_have_count(0, timeout=18000)
         check_camera()
         assert page.evaluate('window.streams.length') == 1
         page.reload()
@@ -138,12 +142,14 @@ def check(password):
         expect(dlg.locator('select')).to_have_value('2')
         dlg.locator('select').select_option(label='Пропуск Тест')
         assert page.evaluate('window.streams.every(s=>!s.active)')
-        click('Пропустить')
+        click('Пропустить остальных')
+        expect(dlg.get_by_text('К архиву →')).to_be_visible()
+        dlg.locator('select').select_option(value='2')
         expect(dlg.locator('select')).to_have_value('2')
         page.evaluate('window.deny=true')
         assert dlg.locator('.paper-actions').evaluate("""el => {
-            const [a,b] = [...el.children].map(n=>n.getBoundingClientRect())
-            return Math.abs(a.left + b.right - innerWidth) < 16 && b.bottom <= innerHeight
+            const boxes = [...el.children].map(n=>n.getBoundingClientRect())
+            return boxes.every(b=>b.left>=0 && b.right<=innerWidth && b.bottom<=innerHeight)
         }""")
         click('Сканировать')
         expect(dlg.get_by_role('status')).to_contain_text('Нет доступа')
@@ -151,43 +157,75 @@ def check(password):
         page.evaluate('window.deny=false')
         click('Повторить подключение')
         expect(dlg.get_by_label('Снять страницу')).to_be_enabled()
-        page.evaluate('window.drawSheet(9)')
+        page.evaluate("""() => {
+            const original = XMLHttpRequest.prototype.send
+            window.sent = []
+            window.hold = true
+            XMLHttpRequest.prototype.send = function(data) {
+                const upload = data instanceof FormData && data.get('action') === 'upload'
+                if (upload) window.sent.push(data.get('capture'))
+                if (upload && window.hold) window.release = () => {
+                    window.hold = false
+                    original.call(this, data)
+                }
+                else original.call(this, data)
+            }
+        }""")
+        shoot(1, 9)
+        shoot(2, 10)
+        assert page.evaluate('window.sent.length === 1 && window.hold')
+        click('Закончить')
+        expect(dlg.get_by_text('Осталось отправить 2')).to_be_visible()
+        assert page.evaluate('window.streams.every(s=>!s.active)')
         page.context.set_offline(True)
-        click('Снять страницу')
+        page.evaluate('window.release()')
         expect(dlg.get_by_role('status')).to_contain_text('Связь потеряна')
-        expect(dlg.get_by_text('Стр. 1')).to_be_visible()
         page.context.set_offline(False)
         click('Повторить загрузку')
-        expect(dlg.get_by_text('Стр. 2')).to_be_visible()
-        shoot(2, 10)
-        click('Закончить')
-        expect(dlg.get_by_text('Готово · 2')).to_be_visible()
+        expect(dlg.get_by_text('Готово · 2')).to_be_visible(timeout=20000)
+        assert page.evaluate('window.sent.length === 3 && window.sent[0] === window.sent[1] && window.sent[1] !== window.sent[2]')
         assert page.evaluate('window.streams.every(s=>!s.active)')
-        expect(dlg.get_by_text('К архиву')).to_be_visible(timeout=90000)
-        click('К архиву')
-        back = dlg.get_by_text('← К списку', exact=True)
-        assert back.evaluate('b=>Math.abs(b.getBoundingClientRect().left+b.offsetWidth/2-innerWidth/2)<10')
-        back.click()
-        click('К архиву')
-        dlg.get_by_label('Ключи, критерии и шкала без ФИО').fill('1. 123')
-        click('Сформировать архив')
-        expect(dlg.locator('a').first).to_be_visible(timeout=18000)
+        click('К архиву →')
+        expect(dlg.get_by_text('Ключи и система оценивания')).to_be_visible(timeout=18000)
+        assert not dlg.locator('textarea').count()
+        status = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
+        assert len(status['allGraphs']['1']['files_pk']) == 2
+        assert not any(p['title']=='Выставляем оценки' and p['checked'] for p in status['allLessons'][0]['fields']['puncts'])
+        dlg.get_by_label('Добавить файлы').set_input_files([
+            dict(name='keys.txt', mimeType='text/plain', buffer='1. 999'.encode()),
+            dict(name='scale.txt', mimeType='text/plain', buffer='Шкала 1–5'.encode()),
+            dict(name='extra.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4')])
+        expect(dlg.get_by_text('scale.txt')).to_be_visible()
+        dlg.get_by_label('Заменить').first.set_input_files(dict(name='correct.txt', mimeType='text/plain', buffer=b'1. 123'))
+        expect(dlg.get_by_text('correct.txt')).to_be_visible()
+        click('К проверке →')
+        expect(dlg.get_by_text('Материалы для проверки')).to_be_visible()
+        expect(dlg.get_by_role('alert')).to_contain_text('extra.pdf')
+        with page.expect_download() as handoff:
+            dlg.get_by_text('Скачать общий DOCX').click()
+        combined = Document(handoff.value.path())
+        text = ' '.join(p.text for p in combined.paragraphs)
+        assert '1. 123' in text and 'Шкала 1–5' in text and '999' not in text and 'Пример' not in text
+        assert len(combined.inline_shapes) == 4
+        page.reload()
+        enter()
+        click('Продолжить проверку')
         assert dlg.evaluate('e=>e.scrollWidth<=e.clientWidth')
         snapshot = page.request.get(ORIGIN + '/interface/get_journal').json()['result']
         files = snapshot['allFiles']
         graph = snapshot['allGraphs']['1']['files_pk']
-        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['docx', 'zip']
+        assert sorted(files[str(k)]['file'].split('.')[-1] for k in graph) == ['docx','docx','pdf','txt','txt','txt','zip']
+        assert any(p['title']=='Выставляем оценки' and p['checked'] for p in snapshot['allLessons'][0]['fields']['puncts'])
         assert not snapshot['allGraphs']['2']['files_pk']
         assert not snapshot['allLessons'][0]['fields']['homework_files_pk']
         assert not snapshot['allLessons'][0]['fields']['files_pk']
         with page.expect_download() as down:
             dlg.locator('a').first.click()
         with ZipFile(down.value.path()) as z:
-            assert z.read('Критерии.txt').decode() == '1. 123'
             names = [n for n in z.namelist() if n.endswith('.jpg')]
             ids = sorted({n.split('/')[0] for n in names})
             assert len(ids) == 2 and all(i.startswith('student-') and i[8:].isdigit() for i in ids)
-            assert names == [f'{i}/{n:03}.jpg' for i in ids for n in (1,2)] and len(z.namelist()) == 5
+            assert names == [f'{i}/{n:03}.jpg' for i in ids for n in (1,2)] and len(z.namelist()) == 4
             photos = [z.read(n) for n in names]
             assert len(set(photos)) == 4
         with page.expect_download() as down:
@@ -246,7 +284,7 @@ def check(password):
         other.locator('#password').fill(password)
         other.locator('button[type=submit]').click()
         expect(other.locator('.papers')).to_be_visible()
-        expect(other.get_by_text('ZIP и DOCX сохранены в графе')).to_be_visible()
+        expect(other.get_by_text('Сохранённые работы')).to_be_visible()
         expect(other.get_by_text('Сопряжение телефона')).to_have_count(0)
         dlg.locator('summary').filter(has_text='Сессия').click()
         dlg.get_by_text('Обновить', exact=True).click()
@@ -318,6 +356,18 @@ def check_gateway(state, password):
             assert request(url, 200).startswith(b'PK')
         for url in ('/interface/backup', '/admin/', '/mediafiles/../paper/session.json'):
             request(url, 404)
+        before = json.loads(request('/interface/get_journal', 200))['result']
+        scores = request('/interface/get_all_scores', 200)
+        changed = json.loads(request(api, 200, dict(form, action='edit', version=session['version'])))
+        assert changed['works'] == session['works'] and not changed['files']
+        saved = json.loads(request(api, 200, dict(form, action='archive', version=changed['version'])))
+        assert len(saved['files']) == 2 and saved['criteria'] == session['criteria']
+        fresh = json.loads(request(api, 200, dict(form, action='restart', version=saved['version'])))
+        assert not fresh['works'] and not fresh['files']
+        after = json.loads(request('/interface/get_journal', 200))['result']
+        assert scores == request('/interface/get_all_scores', 200)
+        assert set(before['allGraphs']['1']['files_pk']) < set(after['allGraphs']['1']['files_pk'])
+        print('Session restart OK')
         request('/logout/', 302, form)
         request(api, 401, photo)
         print('Public scanner gateway OK')

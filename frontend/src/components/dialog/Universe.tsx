@@ -74,7 +74,7 @@ export function Universe(props: UniverseProps) {
         if (!step.checked && (step.title !== next || halted)) continue
         const title = stepTitle(step.title)
         const detail = title === 'Проводим занятие' ? { content: props.description, symbol: '≡' }
-            : scanner && step.title === 'Выставляем оценки' ? { content: <PaperStart lesson={lesson} />, symbol: '▤' }
+            : scanner && step.title === 'Выставляем оценки' ? { content: <PaperStart lesson={lesson} keepOpen={() => setExpanded(prev => ({ ...prev, [step.title]: true }))} />, symbol: '▤' }
             : title === 'Задаем д/з' ? { content: props.homework, symbol: '⌂' } : {}
         stops.push({ ...step, ...detail, title, id: step.title, hint: hints[step.title] })
         if (step.title === 'Отмечаем присутствие') {

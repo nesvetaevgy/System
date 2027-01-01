@@ -22,8 +22,9 @@ from docx import Document
 from docx.shared import Mm, Pt
 from PIL import Image
 
-from data.models import File, Lesson, Score, Student
-from data.services import LESSON_MARKS, records
+from . import paper_keys
+from data.models import Lesson, Score, Student
+from data.services import LESSON_MARKS
 
 lock = threading.RLock()
 worker = ThreadPoolExecutor(max_workers=1)
@@ -94,7 +95,17 @@ def process(root, key, generation, points, rotation):
             if page['generation'] == generation:
                 if photo:
                     (root / (key + '.jpg')).write_bytes(photo)
-                page.update(result, busy=False)
+                page.update(result, busy=False, failed=False)
+                save(root, state)
+    except Exception:
+        with lock:
+            state = load(root)
+            try:
+                _, page = locate(state, key)
+            except ValueError:
+                return
+            if page['generation'] == generation:
+                page.update(busy=False, failed=True, problems=['Не удалось обработать страницу'])
                 save(root, state)
     finally:
         with lock:
@@ -121,6 +132,7 @@ def exports(root, state):
         for student, work in sorted(state['works'].items(), key=lambda item: int(item[0])):
             folder = f'student-{int(student)}'
             for i, page in enumerate(work['pages'], 1):
+                check(not page.get('failed'), 'Повторите обработку страницы.')
                 check(not page['busy'], 'Ещё идёт обработка страниц.')
                 photo = (root / (page['id'] + '.jpg')).read_bytes()
                 archive.writestr(f'{folder}/{i:03}.jpg', photo)
@@ -136,28 +148,33 @@ def exports(root, state):
                     picture.paragraph_format.line_spacing = 1.0
                     picture.add_run().add_picture(BytesIO(photo), int(image.width*scale), int(image.height*scale))
         check(len(document.inline_shapes), 'Нет снимков.')
-        if state['keys']:
-            archive.writestr('Критерии.txt', state['keys'])
     word = BytesIO()
     document.save(word)
     return {'zip': output.getvalue(), 'docx': word.getvalue()}
 
 
-def attach(root, state, lesson, graph):
+def save_materials(root, state, lesson, graph, request, action):
     created = []
-    materials = exports(root, state)
+    previous = (root / 'session.json').read_bytes()
     try:
+        materials = exports(root, state) if action == 'archive' else {}
         with transaction.atomic():
-            for extension, data in materials.items():
-                name = f'Работы-{lesson.pk}-{graph.pk}.{extension}'
-                attachment = File.objects.create(file=ContentFile(data, name=name))
-                created.append(attachment)
-                graph.files_pk.add(attachment)
-            state['files'] = records(created)
-            state['photos'] = True
+            if action == 'archive':
+                for extension, data in materials.items():
+                    name = f'Работы-{lesson.pk}-{graph.pk}.{extension}'
+                    state['files'].append(paper_keys.attach(graph, ContentFile(data, name=name), created))
+                state['photos'] = True
+            elif action == 'keys':
+                paper_keys.update_keys(graph, state, request, created)
+            else:
+                paper_keys.finalize(graph, lesson, state, created)
+            state['version'] += 1
+            save(root, state)
     except Exception:
         for f in created:
             f.file.delete(save=False)
+        if (root / 'session.json').read_bytes() != previous:
+            save(root, json.loads(previous))
         raise
 
 
@@ -223,15 +240,29 @@ def dispatch(request):
         paper_vision.decode(data)
     works = state['works']
     student = p.get('student', '')
+    capture = p.get('capture', '')
+    if action == 'upload' and capture:
+        check(bool(re.fullmatch('[a-f0-9-]{32,36}', capture)))
+        for page in works.get(student, {}).get('pages', []):
+            if page.get('capture') == capture:
+                check(page['id'] == sha256(data).hexdigest())
+                action = 'status'
+                break
     if action not in ('status', 'pair', 'unpair'):
         check(int(p['version']) == state['version'], 'Сессия изменилась. Обновите список.')
-        check(not state['files'] or action == 'clear', 'Архив уже сохранён.')
+        if state['files']:
+            check(action in ('clear', 'restart', 'edit', 'keys', 'finalize'), 'Архив уже сохранён.')
+        else:
+            check(action not in ('restart', 'edit', 'keys', 'finalize'))
         check(not state['paused'] or action in ('resume', 'clear'), 'Сначала продолжите сканирование.')
         if action in ('bind', 'skip', 'move'):
             check(student in roster)
             if student in state['skipped']:
                 state['skipped'].remove(student)
-        if action == 'bind':
+        if action == 'skip_rest':
+            check(not state['current'])
+            state['skipped'] = [k for k in roster if k not in works]
+        elif action == 'bind':
             previous = state['current']
             if previous and previous != student:
                 check(not works[previous]['pages'])
@@ -268,7 +299,11 @@ def dispatch(request):
             check(shutil.disk_usage(root).free > len(data) + 64 * 1024**2, 'Недостаточно места для снимка.')
             pages = works[student]['pages']
             (root / key).write_bytes(data)
-            pages.append(dict(id=key, busy=True, generation=secrets.token_hex(8), problems=[]))
+            pages.append(dict(id=key, capture=capture, busy=True, generation=secrets.token_hex(8), problems=[]))
+        elif action == 'retry':
+            _, page = locate(state, p['page'])
+            check(page.get('failed'))
+            page.update(failed=False, busy=True, generation=secrets.token_hex(8), problems=[])
         elif action in ('delete', 'adjust', 'up'):
             work, page = locate(state, p['page'])
             pages = work['pages']
@@ -289,22 +324,26 @@ def dispatch(request):
                 check(turn in range(4) and len(points) == 4)
                 paper_vision.rectify(paper_vision.decode((root / page['id']).read_bytes()), points)
                 page.update(points=points, rotation=turn, busy=True, generation=secrets.token_hex(8))
-        elif action == 'archive':
-            check(not state['current'] and set(roster) == set(works) | set(state['skipped']),
-                  'Завершите работы или пропустите оставшихся.')
-            check(len(p['keys']) <= 12000)
-            check(not any(name.casefold() in p['keys'].casefold() for name in roster.values()),
-                  'Уберите имена учеников из критериев.')
-            state['keys'] = p['keys']
-            attach(root, state, lesson, graph)
-        elif action == 'clear':
+        elif action in ('archive', 'keys', 'finalize'):
+            if action == 'archive':
+                check(not state['current'] and set(roster) == set(works) | set(state['skipped']),
+                      'Завершите работы или пропустите оставшихся.')
+            save_materials(root, state, lesson, graph, request, action)
+        elif action == 'edit':
+            state.update(files=[], finished=False, warnings=[])
+            state.pop('combined', None)
+        elif action in ('clear', 'restart'):
+            if action == 'restart':
+                root.rename(root.with_name(root.name + '-saved-' + secrets.token_hex(8)))
+                root.mkdir()
             state = dict(version=state['version'], current='', works={}, skipped=[], paused=False, files=[], keys='')
         elif action in ('pause', 'resume'):
             state['paused'] = action == 'pause'
         else:
             raise ValueError()
-        state['version'] += 1
-        save(root, state)
+        if action not in ('archive', 'keys', 'finalize'):
+            state['version'] += 1
+            save(root, state)
         if action in ('clear', 'delete'):
             for file in root.iterdir():
                 if re.fullmatch(r'[a-f0-9]{64}(\.jpg)?', file.name) and (action == 'clear' or file.stem == page['id']):
