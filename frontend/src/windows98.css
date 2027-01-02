@@ -238,7 +238,6 @@
     :is(#table, .report-scroll) { --bar-size: 12px; }
     #app { margin: 3px; height: calc(100dvh - 6px); padding-bottom: max(4px, env(safe-area-inset-bottom)); }
     #navigation .window-title button { width: 44px; height: 44px; }
-    #navigation .topbar:not(:has(.admin-link)) { display: none; }
     #navigation .top-actions { width: 100%; flex-wrap: wrap; }
     #app:has(.diary-review) #navigation .top-actions {
         flex-wrap: nowrap;

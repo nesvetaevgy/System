@@ -761,6 +761,21 @@ for grade in '45545':
             page.locator('.table-lesson_date').last.click()
             expect(reminder).to_have_count(0)
             editor.get_by_label('Закрыть').click()
+            # Remote navigation has no admin link or import controls.
+            for width, height in [(320, 720), (844, 390)]:
+                page.set_viewport_size({'width': width, 'height': height})
+                self.assertTrue(page.locator('.top-actions').evaluate("""bar => {
+                    const local = [...bar.children].filter(el => !el.matches('.file-action'))
+                    const buttons = [...bar.querySelectorAll('.file-action')]
+                    try {
+                        local.forEach(el => el.remove())
+                        return buttons.length === 3 && buttons.every(el => {
+                            const r = el.getBoundingClientRect()
+                            return r.width > 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+                        })
+                    } finally { bar.prepend(...local) }
+                }"""))
+            page.set_viewport_size({'width': 1440, 'height': 720})
             click('Резервная копия')
             for width in (320, 1440):
                 page.set_viewport_size({'width': width, 'height': 720})

@@ -175,9 +175,6 @@
     .top-actions:has(.admin-link) .logout span { display: none; }
 }
 @media (max-width: 960px) and (max-height: 480px) and (min-width: 640px) {
-    #navigation:not(:has(.admin-link)) { display: flex; align-items: center; gap: 4px; }
-    #navigation:not(:has(.admin-link)) .topbar { order: 1; background: none; margin: 0; padding: 0; }
-    #navigation:not(:has(.admin-link)) :is(.brand, .logout span) { display: none; }
     .mobile-filters { flex: 1; min-width: 0; }
     .logout { background: var(--surface); }
 }
