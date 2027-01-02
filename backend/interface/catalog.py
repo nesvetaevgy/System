@@ -19,13 +19,13 @@ def grant_key(request):
 
 @sensitive_post_parameters('password')
 @require_POST
-def catalog_access(request):
-    if request.public_journal or not request.journal_token:
+def catalog_access(request, export_only=False):
+    if (request.public_journal and not export_only) or not request.journal_token:
         raise PermissionDenied
     if not allowed_attempt('catalog'):
         return JsonResponse({'error': 'Повторите вход через минуту.'}, status=429)
     user = authenticate(request, username=request.POST.get('username'), password=request.POST.get('password'))
-    if not user or not user.is_staff or not user.is_active:
+    if not user or not user.is_staff or not user.is_active or (export_only and not user.is_superuser):
         return JsonResponse({'error': 'Проверьте учётную запись Django.'}, status=403)
     cache.set(grant_key(request), (user.pk, user.get_session_auth_hash()), 900)
     return JsonResponse({'ok': True})

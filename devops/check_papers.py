@@ -356,7 +356,8 @@ def check_gateway(state, password):
             url = '/mediafiles/' + quote(item['fields']['file'])
             request(url, 401, guest=True)
             assert request(url, 200).startswith(b'PK')
-        for url in ('/interface/backup', '/admin/', '/mediafiles/../paper/session.json'):
+        request('/interface/backup', 405)
+        for url in ('/admin/', '/mediafiles/../paper/session.json'):
             request(url, 404)
         before = json.loads(request('/interface/get_journal', 200))['result']
         scores = request('/interface/get_all_scores', 200)

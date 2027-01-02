@@ -208,7 +208,7 @@ def preview(params):
 @never_cache
 @require_POST
 def ktp(request):
-    if request.public_journal or not request.journal_token:
+    if not request.journal_token:
         raise PermissionDenied
     params = request.POST
     try:

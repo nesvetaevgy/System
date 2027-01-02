@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { checkSession, csrfToken } from '../../session'
+import { checkSession, csrfToken, isLocal } from '../../session'
 import { finishEdits } from '../../utils'
 import { Window98 } from '../dialog/Window98'
 
@@ -46,7 +46,7 @@ function BackupDialog({ close }: { close: () => void }) {
                 return response
             }
             if (credentials) {
-                await post('catalog_access', credentials)
+                await post('export_access', credentials)
                 setLogin(undefined)
             }
             const body = new FormData()
@@ -90,6 +90,7 @@ function BackupDialog({ close }: { close: () => void }) {
             </> : <>
                 <div>ZIP содержит личные данные. Храните его в защищённом месте.</div>
                 <button type="button" disabled={busy} onClick={() => run('save')}>Сохранить</button>
+                {isLocal() && <>
                 <button type="button" disabled={busy} onClick={() => picker.current?.click()}>Восстановить</button>
                 <input hidden ref={picker} type="file" accept=".zip" aria-label="Архив журнала" onChange={event => {
                     const chosen = event.target.files?.[0]
@@ -99,6 +100,7 @@ function BackupDialog({ close }: { close: () => void }) {
                     setFile(chosen)
                     run('preview', chosen)
                 }} />
+                </>}
             </>}
             {busy && <div role="status">Подождите…</div>}
             {error && <div role="alert">{error}</div>}

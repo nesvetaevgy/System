@@ -17,6 +17,7 @@ urlpatterns = [
     path('papers', papers),
     path('backup', backup),
     path('catalog_access', catalog_access),
+    path('export_access', catalog_access, {'export_only': True}),
     path('change_catalog', change_catalog),
     path('dnevnik', dnevnik),
     path('get_journal', views.get_journal),

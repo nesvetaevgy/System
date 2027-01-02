@@ -71,7 +71,7 @@ function MaterialsDialog({ selectedSubjectPk: subject, selectedClassPk: group, y
             if (login) {
                 const credentials = new FormData()
                 for (const key of ['username', 'password']) credentials.set(key, String(form.get(key)))
-                await post('catalog_access', credentials)
+                await post('export_access', credentials)
                 setLogin(false)
             }
             const body = new FormData()

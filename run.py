@@ -95,7 +95,7 @@ def start_services(mode='dev'):
     ports = ['-p', '127.0.0.1:80:80', '-p', '127.0.0.1:8000:8001'] if mode == 'dev' else ['-p', '127.0.0.1:8088:8088']
     programs = ROOT.parent / 'Школа' / 'Рабочие программы'
     templates = []
-    if mode == 'dev' and programs.is_dir():
+    if programs.is_dir():
         templates = ['--mount', f'type=bind,source={programs},target=/programs,readonly']
     scans = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'SchoolJournal' / 'Scans'
     scans.mkdir(parents=True, exist_ok=True)
@@ -179,7 +179,7 @@ def verify_gateway():
         ('https', '/interface/get_journal', 401),
         ('https', '/interface/papers', 401),
         ('https', '/mediafiles/probe.jpg', 401),
-        ('https', '/interface/backup', 404),
+        ('https', '/interface/backup', 401),
         ('https', '/admin/', 404),
     ):
         connection = http.client.HTTPConnection(HOST, 8088, timeout=HTTP_TIMEOUT)

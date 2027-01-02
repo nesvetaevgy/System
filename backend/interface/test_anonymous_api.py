@@ -17,9 +17,7 @@ class AnonymousApiTests(SimpleTestCase):
             for route in urlpatterns:
                 name = str(route.pattern)
                 path = "/interface/" + name
-                hidden = public and name in {"dnevnik", "yandex_export", "catalog_access", "change_catalog",
-                                             "backup", "materials", "performance", "programs", "analysis", "graph_analysis",
-                                             "ktp"}
+                hidden = public and name in {"dnevnik", "yandex_export", "catalog_access", "change_catalog", "graph_analysis"}
                 with self.subTest(path=path, public=public):
                     if name.startswith("get_") or name == "memo_profile":
                         response = client.get(path)

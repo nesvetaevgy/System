@@ -187,7 +187,7 @@ def percent(n, d):
 @require_POST
 @transaction.atomic
 def analysis(request):
-    if request.public_journal or not request.journal_token:
+    if not request.journal_token:
         raise PermissionDenied
     p = request.POST
     try:

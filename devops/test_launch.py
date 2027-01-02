@@ -94,7 +94,7 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('JOURNAL_SCANNER=1', args)
         self.assertIn('JOURNAL_PAPER_DIR=/scans', args)
         self.assertTrue(any(arg.endswith('target=/scans') for arg in args))
-        self.assertFalse(any('target=/programs' in arg for arg in args))
+        self.assertTrue(any(arg.endswith('target=/programs,readonly') for arg in args))
         self.assertEqual([x for x in args if x.startswith('127.')], ['127.0.0.1:8088:8088'])
         verify.assert_called_once()
 
@@ -163,7 +163,7 @@ class LauncherTests(unittest.TestCase):
         return response
 
     def test_gateway_checks_https_and_anonymous_access(self):
-        self.connection.getresponse.side_effect = [self.gateway_response(s) for s in (403, 200, 401, 401, 401, 404, 404)]
+        self.connection.getresponse.side_effect = [self.gateway_response(s) for s in (403, 200, 401, 401, 401, 401, 404)]
         verify_gateway()
         self.assertEqual(self.connection.request.call_count, 7)
         self.assertEqual(self.connection.close.call_count, 7)

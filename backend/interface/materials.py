@@ -81,7 +81,7 @@ def lesson_text(lesson, archive, folder):
 @never_cache
 @require_POST
 def materials(request):
-    if request.public_journal or not request.journal_token:
+    if not request.journal_token:
         raise PermissionDenied
     grant = cache.get(grant_key(request))
     user = get_user_model().objects.filter(pk=grant[0], is_active=True, is_staff=True,

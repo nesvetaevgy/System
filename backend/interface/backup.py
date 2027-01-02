@@ -17,7 +17,7 @@ from .catalog import grant_key
 
 @require_POST
 def backup(request):
-    if request.public_journal or not request.journal_token:
+    if not request.journal_token or (request.public_journal and request.POST.get("action") != "save"):
         raise PermissionDenied
     grant = cache.get(grant_key(request))
     user = get_user_model().objects.filter(pk=grant[0], is_active=True, is_staff=True,

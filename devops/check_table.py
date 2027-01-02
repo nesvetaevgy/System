@@ -84,7 +84,7 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
         ident = subprocess.check_output([
             'docker', 'run', '--rm', '-d', '--init', '-p', f'127.0.0.1:{port}:{target}',
             '--mount', f'type=bind,source={base},target=/state' + (',readonly' if mode == 'main' else ''),
-            *(['--mount', f'type=bind,source={programs},target=/programs,readonly'] if mode == 'dev' else []),
+            '--mount', f'type=bind,source={programs},target=/programs,readonly',
             '-e', 'JOURNAL_MODE=' + mode, image,
         ], text=True).strip()
         addModuleCleanup(subprocess.run, ['docker', 'stop', ident], check=False)
@@ -104,9 +104,10 @@ get_user_model().objects.create_superuser('catalog_test', password=sys.stdin.rea
             probe(port, path, status)
     probe(18086, '/health/', 403, 'http')
     for path in ('/interface/dnevnik', '/interface/yandex_export', '/interface/change_catalog', '/interface/catalog_access',
-                 '/interface/backup', '/interface/materials', '/interface/performance', '/interface/programs',
-                 '/interface/analysis', '/interface/graph_analysis', '/interface/ktp'):
+                 '/interface/graph_analysis'):
         probe(18086, path, 404)
+    for name in ('export_access', 'backup', 'materials', 'performance', 'programs', 'analysis', 'ktp'):
+        probe(18086, '/interface/' + name, 401)
 
 
 def snapshot():

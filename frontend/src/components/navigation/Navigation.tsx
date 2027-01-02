@@ -110,9 +110,11 @@ export default function Navigation(props: NavigationProps) {
                 {isLocal() && <>
                     <YandexImport group={props.selectedClassPk} subject={props.selectedSubjectPk} year={props.year} />
                     <Dnevnik />
-                    <Backups />
-                    <Materials {...props} />
-                    <Reports {...props} />
+                </>}
+                <Backups />
+                <Materials {...props} />
+                <Reports {...props} />
+                {isLocal() && <>
                     <a className="admin-link" href="http://127.0.0.1:8000/admin/" target="_blank"
                         rel="noopener noreferrer" aria-label="Администрирование" title="Администрирование">
                         <svg viewBox="0 0 24 24" aria-hidden="true">

@@ -94,7 +94,7 @@ def teacher_name(notes):
 @never_cache
 @require_POST
 def performance(request, *, build=report, export=docx, mime=DOCX, filename="performance.docx"):
-    if request.public_journal or not request.journal_token:
+    if not request.journal_token:
         raise PermissionDenied
     params = request.POST
     try:

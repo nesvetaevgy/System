@@ -36,6 +36,37 @@ class BackupTests(SignedInJournal, TransactionTestCase):
         self.archive = BytesIO()
         backups.create(connection.connection, self.media, self.archive)
 
+    def test_remote_export_requires_superuser_and_never_restores(self):
+        from .test_journal_access import PUBLIC, HOST
+        from django.test import Client
+        from django.core.cache import cache
+        cache.clear()
+        password = secrets.token_urlsafe(24)
+        self.user.set_password(password)
+        self.user.save()
+        client = Client(enforce_csrf_checks=True, **PUBLIC)
+        client.get('/login/')
+        def post(path, **data):
+            return client.post(path, data, HTTP_ORIGIN='https://' + HOST,
+                               HTTP_X_CSRFTOKEN=client.cookies['csrftoken'].value)
+        with patch('web.access.password_hash', return_value=self.user.password):
+            self.assertEqual(post('/login/', password=password).status_code, 302)
+            endpoint = '/interface/backup'
+            self.assertEqual(client.post(endpoint, {'action': 'save'}, HTTP_ORIGIN='https://' + HOST).status_code, 403)
+            self.assertEqual(post(endpoint, action='save').status_code, 403)
+            self.assertEqual(post('/interface/materials').status_code, 403)
+            self.assertEqual(post('/interface/export_access', username='admin', password=password).status_code, 200)
+            with self.settings(MEDIA_ROOT=self.media, STATE_DIR=self.state):
+                with closing(post(endpoint, action='save')) as response:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertTrue(b''.join(response.streaming_content).startswith(b'PK'))
+            for action in ('preview', 'restore'):
+                self.assertEqual(post(endpoint, action=action).status_code, 403)
+            self.user.is_superuser = False
+            self.user.save()
+            self.assertEqual(post(endpoint, action='save').status_code, 403)
+            self.assertEqual(post('/interface/export_access', username='admin', password=password).status_code, 403)
+
     def test_access_and_preview(self):
         with self.settings(MEDIA_ROOT=self.media, STATE_DIR=self.state):
             response = self.client.post('/interface/backup', {'action': 'save'})
